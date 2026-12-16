@@ -1,0 +1,11 @@
+{
+  "name": "obada-gaming",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Obada Gaming portal — browser games, starting with Tornado Maze (3D).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "npx --yes serve -l 8080 ."
+  }
+}

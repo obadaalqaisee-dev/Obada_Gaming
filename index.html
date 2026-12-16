@@ -1,455 +1,220 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Obada Gaming Portal</title>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Orbitron:wght@500;700&display=swap" rel="stylesheet">
-    <style>
-        /* إعدادات الموقع الأساسية */
-        :root {
-            --primary: #d4af37; /* لون ذهبي ملكي */
-            --bg-dark: #0a0a0a;
-            --bg-panel: #111111;
-        }
-        
-        body, html { 
-            margin: 0; padding: 0; width: 100%; height: 100%; 
-            background-color: var(--bg-dark); color: #fff; 
-            font-family: 'Orbitron', sans-serif; overflow-x: hidden;
-            touch-action: none; /* لمنع تقريب الشاشة بالخطأ */
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Obada Gaming — Royal Game Portal</title>
+  <meta name="description" content="Obada Gaming — a royal portal of free browser games. Play Tornado Maze: 50 stages of 3D maze escape on desktop and mobile.">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Obada Gaming — Royal Game Portal">
+  <meta property="og:description" content="Free browser games. Escape 50 3D mazes in Tornado Maze.">
+  <meta property="og:image" content="assets/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="site.webmanifest">
 
-        /* --- شريط التنقل (Navbar) --- */
-        header {
-            background: rgba(10, 10, 10, 0.95); border-bottom: 2px solid var(--primary);
-            padding: 15px 30px; display: flex; justify-content: space-between; align-items: center;
-            position: fixed; width: 100%; top: 0; z-index: 100; box-sizing: border-box;
-        }
-        .logo { font-family: 'Cinzel', serif; font-size: 1.8rem; color: var(--primary); font-weight: bold; }
-        .nav-links { display: flex; gap: 20px; }
-        .nav-links a { color: #fff; text-decoration: none; font-size: 1rem; transition: 0.3s; }
-        .nav-links a:hover { color: var(--primary); }
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Orbitron:wght@500;700&family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
 
-        /* --- محتوى الموقع الرئيسي --- */
-        #websiteContent {
-            padding-top: 100px; display: flex; flex-direction: column; align-items: center;
-            min-height: 100vh;
-        }
-        
-        .hero-section {
-            text-align: center; margin-bottom: 40px;
-        }
-        .hero-section h1 { font-family: 'Cinzel', serif; font-size: 3rem; color: var(--primary); margin: 0; }
-        .hero-section p { color: #aaa; font-size: 1.2rem; }
-
-        .games-grid {
-            display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 30px; width: 85%; max-width: 1200px; padding-bottom: 50px;
-        }
-
-        .game-card {
-            background: var(--bg-panel); border: 1px solid var(--primary);
-            border-radius: 10px; overflow: hidden; text-align: center;
-            box-shadow: 0 5px 15px rgba(212, 175, 55, 0.1); transition: 0.3s;
-        }
-        .game-card:hover { transform: translateY(-10px); box-shadow: 0 10px 25px rgba(212, 175, 55, 0.3); }
-        .game-card-img {
-            background: #222; height: 150px; display: flex; justify-content: center; align-items: center;
-            border-bottom: 1px solid #333; font-size: 3rem;
-        }
-        .game-card-info { padding: 20px; }
-        .game-card-info h3 { margin: 0 0 10px 0; color: var(--primary); font-family: 'Cinzel', serif; }
-        .game-card-info p { margin: 0 0 20px 0; color: #ccc; font-size: 0.9rem; }
-        
-        select.level-select {
-            width: 100%; padding: 10px; margin-bottom: 15px; border-radius: 5px;
-            background: #222; color: #fff; border: 1px solid var(--primary); font-family: 'Orbitron', sans-serif;
-        }
-        button.play-btn {
-            background: var(--primary); color: #000; width: 100%; padding: 12px;
-            border: none; border-radius: 5px; font-weight: bold; cursor: pointer; transition: 0.3s;
-            font-family: 'Orbitron', sans-serif; font-size: 1.1rem;
-        }
-        button.play-btn:hover { background: #f1c40f; }
-
-        /* --- حاوية اللعبة (تغطي الشاشة عند اللعب) --- */
-        #gameOverlay {
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: #e0e0e0; /* خلفية نهارية مضيئة كما طلبنا سابقاً */
-            display: none; z-index: 200;
-        }
-        
-        .game-header {
-            position: absolute; top: 15px; left: 15px; right: 15px;
-            display: flex; justify-content: space-between; align-items: center; z-index: 210;
-        }
-        
-        #exitGameBtn {
-            background: rgba(0,0,0,0.8); color: var(--primary); border: 1px solid var(--primary);
-            padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold;
-            font-family: 'Orbitron', sans-serif;
-        }
-        #exitGameBtn:hover { background: var(--primary); color: #000; }
-        
-        #timerDisplay {
-            background: rgba(255, 255, 255, 0.8); color: #000; padding: 5px 15px;
-            border-radius: 5px; font-weight: bold; border: 2px solid #000; font-size: 1.2rem;
-        }
-
-        /* --- أزرار الموبايل داخل اللعبة --- */
-        #mobileControls {
-            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
-            display: grid; grid-template-columns: 70px 70px 70px; grid-template-rows: 70px 70px; gap: 10px; z-index: 210;
-        }
-        .ctrl-btn {
-            background: rgba(0,0,0,0.6); border: 3px solid var(--primary); border-radius: 50%;
-            color: var(--primary); font-size: 2rem; display: flex; justify-content: center; align-items: center; user-select: none;
-        }
-        .ctrl-btn:active { background: rgba(212, 175, 55, 0.8); color: #000; }
-        #btnUp { grid-column: 2; grid-row: 1; }
-        #btnLeft { grid-column: 1; grid-row: 2; }
-        #btnDown { grid-column: 2; grid-row: 2; }
-        #btnRight { grid-column: 3; grid-row: 2; }
-
-        @media (min-width: 769px) { #mobileControls { display: none; } }
-
-        /* شاشة الفوز داخل اللعبة */
-        #victoryScreen {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(0, 0, 0, 0.85); display: none; flex-direction: column;
-            justify-content: center; align-items: center; z-index: 220; text-align: center;
-        }
-        #victoryScreen h2 { color: var(--primary); font-size: 3rem; margin-bottom: 10px; text-shadow: 0 0 20px var(--primary); }
-        #victoryScreen p { color: #fff; font-size: 1.5rem; margin-bottom: 30px; }
-        .vic-btns { display: flex; gap: 15px; }
-        .vic-btn { padding: 15px 30px; font-size: 1.1rem; cursor: pointer; border: none; border-radius: 5px; font-family: 'Orbitron', sans-serif; font-weight: bold;}
-        .btn-next { background: var(--primary); color: #000; }
-        .btn-menu { background: #333; color: #fff; }
-    </style>
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }
+  </script>
+  <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main" data-i18n="nav.games">Games</a>
 
-    <!-- شريط التنقل للموقع -->
-    <header>
-        <div class="logo">Obada Gaming</div>
-        <div class="nav-links">
-            <a href="#">Home</a>
-            <a href="#">Games</a>
-            <a href="#">About</a>
+  <header class="site-header">
+    <a class="logo" href="#home" aria-label="Obada Gaming">
+      <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/favicon.svg#mark"/></svg>
+      <span>Obada <b>Gaming</b></span>
+    </a>
+    <nav class="nav" id="siteNav" aria-label="Main">
+      <a href="#home" data-i18n="nav.home">Home</a>
+      <a href="#games" data-i18n="nav.games">Games</a>
+      <a href="#about" data-i18n="nav.about">About</a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-btn" id="soundBtn" type="button" data-i18n-attr="aria-label:nav.sound;title:nav.sound" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-on" d="M3 10v4h4l5 4V6L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/><path class="i-off" d="M3 10v4h4l5 4V6L7 10H3zm13.6 2 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/></svg>
+      </button>
+      <button class="lang-btn" id="langBtn" type="button" data-i18n="nav.lang" data-i18n-attr="aria-label:nav.langLabel">العربية</button>
+      <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-controls="siteNav" aria-expanded="false" data-i18n-attr="aria-label:nav.menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="home">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <p class="kicker" data-i18n="hero.kicker">Browser games · No download</p>
+        <h1 data-i18n="hero.title">Welcome to the Royal Portal</h1>
+        <p class="hero-sub" data-i18n="hero.subtitle">Hand-crafted games you can play instantly on any device. Developed by Obada.</p>
+        <div class="hero-cta">
+          <button class="btn btn-gold" id="heroPlay" type="button" data-i18n="hero.play">Play Tornado Maze</button>
+          <button class="btn btn-ghost" id="heroContinue" type="button" hidden></button>
         </div>
-    </header>
+        <dl class="stats">
+          <div><dt data-i18n="stats.cleared">Stages cleared</dt><dd id="statCleared">0/50</dd></div>
+          <div><dt data-i18n="stats.stars">Stars earned</dt><dd id="statStars">0</dd></div>
+          <div><dt data-i18n="stats.time">Total best time</dt><dd id="statTime">—</dd></div>
+        </dl>
+      </div>
+    </section>
 
-    <!-- محتوى الموقع -->
-    <div id="websiteContent">
-        <div class="hero-section">
-            <h1>Welcome to the Royal Portal</h1>
-            <p>Development by Obada</p>
-        </div>
+    <!-- Games -->
+    <section class="section" id="games" aria-labelledby="gamesTitle">
+      <header class="section-head">
+        <h2 id="gamesTitle" data-i18n="games.title">Games</h2>
+        <p data-i18n="games.subtitle">Pick a game and jump right in.</p>
+      </header>
 
-        <div class="games-grid">
-            <!-- بطاقة اللعبة -->
-            <div class="game-card">
-                <div class="game-card-img">🌪️</div>
-                <div class="game-card-info">
-                    <h3>Tornado Maze</h3>
-                    <p>A fast-paced 3D escape adventure.</p>
-                    <select id="stageSelect" class="level-select">
-                        <!-- المراحل الـ 50 -->
-                    </select>
-                    <button class="play-btn" onclick="openGame()">PLAY NOW</button>
-                </div>
+      <div class="games-grid">
+        <article class="game-card">
+          <div class="game-art art-tornado" aria-hidden="true">
+            <div class="art-maze"></div>
+            <div class="art-funnel"></div>
+            <div class="art-ball"></div>
+          </div>
+          <div class="game-info">
+            <h3 data-i18n="tm.title">Tornado Maze</h3>
+            <ul class="tags">
+              <li data-i18n="tm.tag1">3D</li><li data-i18n="tm.tag2">50 stages</li><li data-i18n="tm.tag3">Mobile ready</li>
+            </ul>
+            <p data-i18n="tm.desc">Escape 50 handcrafted 3D mazes.</p>
+            <div class="progress" aria-hidden="true"><span id="tmProgressBar"></span></div>
+            <p class="progress-text" id="tmProgressText"></p>
+            <div class="card-actions">
+              <button class="btn btn-gold" id="tmPlay" type="button" data-i18n="tm.play">Play now</button>
+              <button class="btn btn-ghost" id="tmStages" type="button" data-i18n="tm.stages">Choose stage</button>
             </div>
+          </div>
+        </article>
 
-            <!-- بطاقة وهمية للعبة أخرى (لإعطاء شكل الموقع) -->
-            <div class="game-card" style="opacity: 0.6;">
-                <div class="game-card-img">⚔️</div>
-                <div class="game-card-info">
-                    <h3>Shadow Fighter</h3>
-                    <p>Coming Soon to the portal.</p>
-                    <select class="level-select" disabled><option>Locked</option></select>
-                    <button class="play-btn" style="background: #555; cursor: not-allowed;" disabled>LOCKED</button>
-                </div>
+        <article class="game-card is-locked" aria-disabled="true">
+          <div class="game-art art-shadow" aria-hidden="true"><span>⚔️</span></div>
+          <div class="game-info">
+            <h3 data-i18n="sf.title">Shadow Fighter</h3>
+            <p data-i18n="sf.desc">A fast arcade brawler. Coming soon to the portal.</p>
+            <div class="card-actions">
+              <button class="btn btn-disabled" type="button" disabled data-i18n="sf.soon">Coming soon</button>
             </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- About -->
+    <section class="section about" id="about" aria-labelledby="aboutTitle">
+      <div class="about-grid">
+        <div>
+          <h2 id="aboutTitle" data-i18n="about.title">About</h2>
+          <p data-i18n="about.text">Obada Gaming is a small independent game portal.</p>
         </div>
+        <div class="controls-card">
+          <h3 data-i18n="about.controls">Controls</h3>
+          <dl class="keys">
+            <div><dt data-i18n="about.move">Move</dt><dd data-i18n="about.moveKeys">Arrows / WASD / Gamepad</dd></div>
+            <div><dt data-i18n="about.pause">Pause</dt><dd><kbd>P</kbd> / <kbd>Esc</kbd></dd></div>
+            <div><dt data-i18n="about.restart">Restart</dt><dd><kbd>R</kbd></dd></div>
+            <div><dt data-i18n="about.map">Toggle map</dt><dd><kbd>M</kbd></dd></div>
+          </dl>
+          <p class="muted" data-i18n="about.touch">On touch screens use the on-screen pad.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p id="footerRights"></p>
+    <button class="link-btn" id="resetBtn" type="button" data-i18n="footer.reset">Reset progress</button>
+  </footer>
+
+  <!-- Stage picker -->
+  <dialog class="modal" id="stageDialog" aria-labelledby="stageDialogTitle">
+    <div class="modal-head">
+      <h2 id="stageDialogTitle" data-i18n="stage.title">Choose a stage</h2>
+      <button class="icon-btn" type="button" data-close data-i18n-attr="aria-label:stage.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z"/></svg>
+      </button>
+    </div>
+    <div class="stage-groups" id="stageGroups"></div>
+  </dialog>
+
+  <!-- Game -->
+  <div class="game" id="game" hidden>
+    <div class="hud">
+      <button class="hud-btn" id="exitBtn" type="button"><span aria-hidden="true" class="flip">←</span> <span data-i18n="hud.exit">Exit</span></button>
+      <div class="hud-center">
+        <span class="hud-stage" id="hudStage"></span>
+        <span class="hud-timer" id="hudTimer" role="timer" aria-live="off">0.0s</span>
+        <span class="hud-sub" id="hudSub"></span>
+      </div>
+      <div class="hud-right">
+        <button class="hud-btn" id="mapBtn" type="button" aria-pressed="true" data-i18n-attr="aria-label:hud.map;title:hud.map">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5.1 9 3 3 5v16l6-2.1 6 2.1 6-2V3zM15 19l-6-2.1V5l6 2.1z"/></svg>
+        </button>
+        <button class="hud-btn" id="pauseBtn" type="button" data-i18n-attr="aria-label:hud.pause;title:hud.pause">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+        </button>
+      </div>
+    </div>
+    <canvas class="minimap" id="minimap" aria-hidden="true"></canvas>
+    <div class="hint" id="hint" aria-live="polite"></div>
+    <div class="toast" id="toast" aria-live="assertive"></div>
+
+    <div class="dpad" id="dpad" aria-hidden="true">
+      <button type="button" class="dpad-btn" data-dir="up" tabindex="-1">▲</button>
+      <button type="button" class="dpad-btn" data-dir="left" tabindex="-1">◀</button>
+      <button type="button" class="dpad-btn" data-dir="down" tabindex="-1">▼</button>
+      <button type="button" class="dpad-btn" data-dir="right" tabindex="-1">▶</button>
     </div>
 
-    <!-- واجهة اللعبة (تغطي الشاشة عند البدء) -->
-    <div id="gameOverlay">
-        <div class="game-header">
-            <button id="exitGameBtn" onclick="closeGame()">&#8592; Exit to Website</button>
-            <div id="timerDisplay">0s</div>
+    <div class="panel-backdrop" id="pausePanel" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <h2 id="pauseTitle" data-i18n="pause.title">Paused</h2>
+        <div class="panel-btns">
+          <button class="btn btn-gold" type="button" id="resumeBtn" data-i18n="pause.resume">Resume</button>
+          <button class="btn btn-ghost" type="button" id="restartBtn" data-i18n="pause.restart">Restart</button>
+          <button class="btn btn-ghost" type="button" id="pauseExitBtn" data-i18n="pause.exit">Exit to website</button>
         </div>
-        
-        <div id="mobileControls">
-            <div id="btnUp" class="ctrl-btn">▲</div>
-            <div id="btnLeft" class="ctrl-btn">◀</div>
-            <div id="btnDown" class="ctrl-btn">▼</div>
-            <div id="btnRight" class="ctrl-btn">▶</div>
-        </div>
-
-        <div id="victoryScreen">
-            <h2>VICTORY!</h2>
-            <p id="victoryTime">Time: 0s</p>
-            <div class="vic-btns">
-                <button class="vic-btn btn-next" onclick="nextStage()">Next Stage</button>
-                <button class="vic-btn btn-menu" onclick="closeGame()">Website Menu</button>
-            </div>
-        </div>
+      </div>
     </div>
 
-    <!-- مكتبة اللعبة ثلاثية الأبعاد -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script>
-        // --- تهيئة قائمة المراحل في الموقع ---
-        window.onload = () => {
-            const select = document.getElementById('stageSelect');
-            for(let i = 1; i <= 50; i++) {
-                let opt = document.createElement('option');
-                opt.value = i;
-                opt.innerHTML = `Stage ${i} - ${i <= 10 ? 'Easy' : i <= 30 ? 'Medium' : 'Hard'}`;
-                select.appendChild(opt);
-            }
-        };
+    <div class="panel-backdrop" id="winPanel" hidden>
+      <div class="panel panel-win" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+        <h2 id="winTitle" data-i18n="win.title">Victory!</h2>
+        <div class="stars" id="winStars" aria-hidden="true"><span>★</span><span>★</span><span>★</span></div>
+        <p class="win-time" id="winTime"></p>
+        <p class="win-record" id="winRecord" hidden data-i18n="win.record">New record!</p>
+        <p class="muted" id="winMeta"></p>
+        <div class="panel-btns">
+          <button class="btn btn-gold" type="button" id="nextBtn" data-i18n="win.next">Next stage</button>
+          <button class="btn btn-ghost" type="button" id="retryBtn" data-i18n="win.retry">Retry</button>
+          <button class="btn btn-ghost" type="button" id="winMenuBtn" data-i18n="win.menu">Website menu</button>
+        </div>
+      </div>
+    </div>
 
-        // --- إدارة الموقع وفتح اللعبة ---
-        const gameOverlay = document.getElementById('gameOverlay');
-        let currentStage = 1;
+    <div class="panel-backdrop" id="errorPanel" hidden>
+      <div class="panel" role="alertdialog" aria-modal="true">
+        <p id="errorText"></p>
+        <div class="panel-btns"><button class="btn btn-gold" type="button" id="errorClose" data-i18n="win.menu">Website menu</button></div>
+      </div>
+    </div>
+  </div>
 
-        function openGame() {
-            currentStage = parseInt(document.getElementById('stageSelect').value);
-            gameOverlay.style.display = 'block';
-            document.body.style.overflow = 'hidden'; // منع تمرير الموقع أثناء اللعب
-            initGame();
-        }
+  <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
 
-        function closeGame() {
-            gameActive = false;
-            cancelAnimationFrame(animationId);
-            clearInterval(timerInterval);
-            gameOverlay.style.display = 'none';
-            document.getElementById('victoryScreen').style.display = 'none';
-            document.body.style.overflow = 'auto'; // استعادة تمرير الموقع
-            if (renderer) renderer.domElement.remove(); // تنظيف مساحة العمل
-        }
-
-        function nextStage() {
-            document.getElementById('victoryScreen').style.display = 'none';
-            if(currentStage < 50) {
-                currentStage++;
-                document.getElementById('stageSelect').value = currentStage;
-                renderer.domElement.remove();
-                initGame();
-            } else {
-                alert("You completed all 50 stages! You are a master!");
-                closeGame();
-            }
-        }
-
-        // --- متغيرات اللعبة ثلاثية الأبعاد (نفس النسخة المحسنة تماماً) ---
-        let scene, camera, renderer, player, mazeGroup, goalMarker;
-        let gameActive = false, animationId, timerInterval;
-        let startTime;
-        
-        const cellSize = 4;
-        const playerSpeed = 0.25; 
-        const playerRadius = 0.8;
-        let keys = { up: false, down: false, left: false, right: false };
-        let mazeGrid = []; 
-
-        function initGame() {
-            scene = new THREE.Scene();
-            scene.background = new THREE.Color(0xf0f0f0); // إضاءة نهارية
-
-            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
-            
-            renderer = new THREE.WebGLRenderer({ antialias: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            
-            // إدراج الكانفاس (شاشة اللعبة) كأول عنصر داخل الـ overlay ليكون بالخلف
-            renderer.domElement.style.position = 'absolute';
-            renderer.domElement.style.top = '0';
-            renderer.domElement.style.left = '0';
-            renderer.domElement.style.zIndex = '205';
-            gameOverlay.insertBefore(renderer.domElement, gameOverlay.firstChild);
-
-            // الإضاءة الساطعة
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
-            scene.add(ambientLight);
-            const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
-            dirLight.position.set(10, 20, 10);
-            scene.add(dirLight);
-
-            // اللاعب المضيء
-            const playerGeo = new THREE.SphereGeometry(playerRadius, 32, 32);
-            const playerMat = new THREE.MeshBasicMaterial({ color: 0x00aaff }); 
-            player = new THREE.Mesh(playerGeo, playerMat);
-            player.position.set(cellSize * 1.5, playerRadius, cellSize * 1.5);
-            scene.add(player);
-
-            generateMazeForStage(currentStage);
-            setupControls();
-
-            // المؤقت
-            startTime = Date.now();
-            document.getElementById('timerDisplay').innerText = `0s`;
-            timerInterval = setInterval(() => {
-                let s = Math.floor((Date.now() - startTime) / 1000);
-                document.getElementById('timerDisplay').innerText = `${s}s`;
-            }, 1000);
-
-            gameActive = true;
-            animate();
-        }
-
-        // بناء المتاهة
-        function generateMazeForStage(stage) {
-            mazeGroup = new THREE.Group();
-            let rows = 9 + (Math.floor(stage / 2) * 2); 
-            let cols = rows;
-
-            mazeGrid = Array(rows).fill().map(() => Array(cols).fill(1)); 
-
-            function carve(r, c) {
-                mazeGrid[r][c] = 0; 
-                const dirs = [[-2,0],[2,0],[0,-2],[0,2]].sort(() => Math.random() - 0.5);
-                for(let [dr, dc] of dirs) {
-                    let nr = r + dr, nc = c + dc;
-                    if(nr > 0 && nr < rows-1 && nc > 0 && nc < cols-1 && mazeGrid[nr][nc] === 1) {
-                        mazeGrid[r + dr/2][c + dc/2] = 0;
-                        carve(nr, nc);
-                    }
-                }
-            }
-            carve(1, 1); 
-            mazeGrid[rows-2][cols-2] = 0; // النهاية
-
-            const wallGeo = new THREE.BoxGeometry(cellSize, cellSize, cellSize); 
-            const wallMat = new THREE.MeshStandardMaterial({ color: 0x555555 }); 
-            const floorGeo = new THREE.PlaneGeometry(cellSize, cellSize);
-            const floorMat = new THREE.MeshStandardMaterial({ color: 0xcccccc }); 
-            const goalMat = new THREE.MeshBasicMaterial({ color: 0xffcc00 }); 
-
-            for (let i = 0; i < rows; i++) {
-                for (let j = 0; j < cols; j++) {
-                    let x = j * cellSize + (cellSize/2);
-                    let z = i * cellSize + (cellSize/2);
-
-                    let floor = new THREE.Mesh(floorGeo, floorMat);
-                    floor.rotation.x = -Math.PI / 2;
-                    floor.position.set(x, 0, z);
-                    mazeGroup.add(floor);
-
-                    if (mazeGrid[i][j] === 1) {
-                        let wall = new THREE.Mesh(wallGeo, wallMat);
-                        wall.position.set(x, cellSize/2, z);
-                        mazeGroup.add(wall);
-                    }
-                }
-            }
-            
-            // خط النهاية
-            let goalX = (cols-2) * cellSize + (cellSize/2);
-            let goalZ = (rows-2) * cellSize + (cellSize/2);
-            goalMarker = new THREE.Mesh(floorGeo, goalMat);
-            goalMarker.rotation.x = -Math.PI / 2;
-            goalMarker.position.set(goalX, 0.01, goalZ);
-            mazeGroup.add(goalMarker);
-
-            scene.add(mazeGroup);
-        }
-
-        // أزرار التحكم
-        function setupControls() {
-            keys = { up: false, down: false, left: false, right: false };
-            
-            window.onkeydown = (e) => {
-                if(e.key === 'ArrowUp' || e.key === 'w') keys.up = true;
-                if(e.key === 'ArrowDown' || e.key === 's') keys.down = true;
-                if(e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
-                if(e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
-            };
-            window.onkeyup = (e) => {
-                if(e.key === 'ArrowUp' || e.key === 'w') keys.up = false;
-                if(e.key === 'ArrowDown' || e.key === 's') keys.down = false;
-                if(e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
-                if(e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
-            };
-
-            const addPointer = (id, key) => {
-                const btn = document.getElementById(id);
-                btn.onpointerdown = (e) => { e.preventDefault(); keys[key] = true; };
-                btn.onpointerup = (e) => { e.preventDefault(); keys[key] = false; };
-                btn.onpointercancel = (e) => { e.preventDefault(); keys[key] = false; };
-            };
-            addPointer('btnUp', 'up'); addPointer('btnDown', 'down');
-            addPointer('btnLeft', 'left'); addPointer('btnRight', 'right');
-        }
-
-        // التصادم (الانزلاق المرن)
-        function getWallAt(x, z) {
-            let col = Math.floor(x / cellSize);
-            let row = Math.floor(z / cellSize);
-            if(row >= 0 && row < mazeGrid.length && col >= 0 && col < mazeGrid[0].length) {
-                return mazeGrid[row][col] === 1;
-            }
-            return true;
-        }
-
-        function checkCollision(newX, newZ) {
-            let m = playerRadius * 0.8; 
-            if(getWallAt(newX + m, newZ + m)) return true;
-            if(getWallAt(newX - m, newZ + m)) return true;
-            if(getWallAt(newX + m, newZ - m)) return true;
-            if(getWallAt(newX - m, newZ - m)) return true;
-            return false;
-        }
-
-        // دورة التحديث
-        function animate() {
-            if (!gameActive) return;
-            animationId = requestAnimationFrame(animate);
-
-            let dx = 0, dz = 0;
-            if (keys.up) dz -= playerSpeed;
-            if (keys.down) dz += playerSpeed;
-            if (keys.left) dx -= playerSpeed;
-            if (keys.right) dx += playerSpeed;
-
-            if (dx !== 0 && !checkCollision(player.position.x + dx, player.position.z)) {
-                player.position.x += dx;
-            }
-            if (dz !== 0 && !checkCollision(player.position.x, player.position.z + dz)) {
-                player.position.z += dz;
-            }
-
-            let targetCamX = player.position.x;
-            let targetCamZ = player.position.z + 15; 
-            camera.position.x += (targetCamX - camera.position.x) * 0.1;
-            camera.position.z += (targetCamZ - camera.position.z) * 0.1;
-            camera.position.y = 20; 
-            camera.lookAt(player.position);
-
-            let distToGoal = Math.hypot(player.position.x - goalMarker.position.x, player.position.z - goalMarker.position.z);
-            if (distToGoal < cellSize * 0.8) {
-                gameActive = false;
-                clearInterval(timerInterval);
-                let timeSpent = Math.floor((Date.now() - startTime) / 1000);
-                document.getElementById('victoryTime').innerText = `Stage ${currentStage} Cleared in ${timeSpent}s`;
-                document.getElementById('victoryScreen').style.display = 'flex';
-            }
-
-            renderer.render(scene, camera);
-        }
-
-        // تحديث الحجم عند تغيير أبعاد الشاشة
-        window.addEventListener('resize', () => {
-            if (camera && renderer && gameActive) {
-                camera.aspect = window.innerWidth / window.innerHeight;
-                camera.updateProjectionMatrix();
-                renderer.setSize(window.innerWidth, window.innerHeight);
-            }
-        });
-    </script>
+  <noscript><p class="noscript">Obada Gaming needs JavaScript enabled to play games. / يحتاج الموقع إلى تفعيل JavaScript لتشغيل الألعاب.</p></noscript>
 </body>
 </html>
