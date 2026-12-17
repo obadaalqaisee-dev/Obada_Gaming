@@ -10,6 +10,8 @@ import { Arcade } from './arcade.js';
 import { maze, setMazeHooks, nextStageToPlay } from './maze-ui.js';
 import { api } from './api.js';
 import { initFx, reveal, countTo } from './fx.js';
+import { playSplash } from './splash.js';
+import { ACHIEVEMENTS, xpFor, levelOf, rankOf, check as checkAchievements, notePlayStarted, noteRunFinished, noteMazeWin, onProgressChange } from './progress.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = {
@@ -364,8 +366,26 @@ el.resetBtn.addEventListener('click', () => {
   if (confirm(t('footer.resetConfirm'))) { store.resetProgress(); renderAll(); }
 });
 
+function renderLevel() {
+  const xp = store.xp, L = levelOf(xp), a = xp - xpFor(L), b = xpFor(L + 1) - xpFor(L);
+  $('#levelBadge').textContent = L;
+  $('#levelTitle').textContent = `${t('level.n', { n: L })} · ${t(`rank.${rankOf(L)}`)}`;
+  $('#levelXp').textContent = t('level.xp', { a: Math.round(a), b });
+  $('#levelBar').style.width = `${Math.min(100, (a / b) * 100)}%`;
+  $('#achCount').textContent = `${store.achievementCount()}/${ACHIEVEMENTS.length}`;
+}
+
+function renderAchievements() {
+  const grid = $('#achGrid');
+  grid.innerHTML = ACHIEVEMENTS.map((a) => `<div class="ach${store.hasAchievement(a.id) ? ' is-on' : ''}" data-reveal><span class="ach-ico">${a.icon}</span><span><b>${esc(t(`ach.${a.id}`))}</b><small>${esc(t(`ach.${a.id}.d`))}</small></span></div>`).join('')
+    + `<p class="ach-progress">${esc(t('ach.progress', { a: store.achievementCount(), b: ACHIEVEMENTS.length }))}</p>`;
+  reveal(grid);
+}
+
+onProgressChange(() => { renderLevel(); renderAchievements(); });
+
 function renderAll() {
-  renderStats(); renderFeatured(); renderRecent(); renderChips(); renderGrid(); renderHof(); renderFooter();
+  renderStats(); renderFeatured(); renderRecent(); renderChips(); renderGrid(); renderHof(); renderFooter(); renderLevel(); renderAchievements();
 }
 
 // ---------------------------------------------------------------- launching games
@@ -373,18 +393,24 @@ function renderAll() {
 const arcade = new Arcade($('#arcade'), {
   onExit: () => requestClose(),
   onScore: () => { refreshGlobal(); if (ui.scope === 'global') renderHof(); },
+  onFinish: (id, score, { difficulty }) => noteRunFinished(id, score, difficulty),
+  onStart: () => notePlayStarted(),
 });
 
 let openId = null;
 
-function launch(id) {
+async function launch(id) {
   const g = byId(id);
   if (!g || openId) return;
   sfx.unlock();
   openId = id;
   if (history.state?.overlay !== true) history.pushState({ overlay: true }, '', `#play=${id}`);
   document.body.classList.add('is-playing');
-  if (g.type === 'maze') maze.open(nextStageToPlay());
+  if (g.type === 'maze') maze.warmUp();
+  // Cinematic intro: TORNADO GAMING · OBADA, then the game's title card.
+  await playSplash(g, { long: g.type === 'maze' });
+  if (openId !== id) return; // closed (e.g. back button) during the intro
+  if (g.type === 'maze') { maze.open(nextStageToPlay()); notePlayStarted(); }
   else arcade.open(g);
 }
 
@@ -414,6 +440,7 @@ setMazeHooks({
   },
   onClose: () => {},
   onProgress: () => { renderStats(); refreshGlobal(); },
+  onWin: (stars) => noteMazeWin(stars),
   requestClose,
 });
 
@@ -422,6 +449,7 @@ window.addEventListener('popstate', () => { if (openId) closeOverlay({ fromHisto
 // ---------------------------------------------------------------- boot
 
 initFx();
+checkAchievements();
 applySound(store.muted);
 applyLang(detectLang(store.lang));
 restartAuto();

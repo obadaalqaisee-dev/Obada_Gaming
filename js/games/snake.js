@@ -34,7 +34,7 @@ export default {
         layout();
         snake = [{ x: 6, y: 10 }, { x: 5, y: 10 }, { x: 4, y: 10 }];
         dir = 'right'; queue = []; food = null; food = freeCell(); gold = null;
-        stepT = 0; stepInterval = 0.13; eaten = 0; dying = 0; time = 0;
+        stepT = 0; stepInterval = ({ easy: 0.17, normal: 0.13, hard: 0.1 }[api.difficulty] ?? 0.13); eaten = 0; dying = 0; time = 0;
         parts.clear(); floats.clear();
         api.setScore(0); info();
       },
@@ -72,7 +72,7 @@ export default {
             parts.burst(cx, cy, '#ff5252', 12, 140);
             floats.add(cx, cy - 10, '+10');
             food = freeCell();
-            stepInterval = Math.max(0.06, stepInterval - 0.0025);
+            stepInterval = Math.max(({ easy: 0.085, normal: 0.06, hard: 0.045 }[api.difficulty] ?? 0.06), stepInterval - 0.0025);
             if (eaten % 5 === 0) { gold = { ...freeCell(), t: 6 }; api.toast(api.t('snake.gold')); }
             info();
           } else snake.pop();

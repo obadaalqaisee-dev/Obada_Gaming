@@ -44,7 +44,7 @@ export default {
       F.unit = w / 680;
     }
 
-    function speed() { return (430 + level * 22) * F.unit * (slow > 0 ? 0.65 : 1); }
+    function speed() { return (430 + level * 22) * api.dm * F.unit * (slow > 0 ? 0.65 : 1); }
 
     function newBall(stuck = true) {
       return { x: paddle.x, y: paddle.y - 12 * F.unit, vx: 0, vy: 0, r: 7 * F.unit, stuck };
@@ -94,7 +94,7 @@ export default {
     return {
       reset() {
         layout();
-        level = 1; lives = 3; wide = 0; slow = 0; time = 0; clearing = 0; pointerX = null;
+        level = 1; lives = ({ easy: 5, normal: 3, hard: 2 }[api.difficulty] ?? 3); wide = 0; slow = 0; time = 0; clearing = 0; pointerX = null;
         paddle = { x: F.x + F.w / 2, y: F.y + F.h - 30 * F.unit, w: 110 * F.unit, h: 14 * F.unit };
         parts.clear(); floats.clear();
         api.setScore(0);

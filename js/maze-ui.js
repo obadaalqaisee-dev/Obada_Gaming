@@ -234,6 +234,7 @@ function onWin({ stage, time, par }) {
   const stars = starsFor(time, par);
   const { record, previousBest } = store.recordRun(stage, time, stars);
   api.submitScore('maze', store.totalStars()).then(() => hooks.onProgress?.());
+  hooks.onWin?.(stars);
   const final = stage >= TOTAL_STAGES;
 
   el.winTitle.textContent = final ? t('final.title') : t('win.title');

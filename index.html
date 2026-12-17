@@ -24,7 +24,10 @@
   <link rel="stylesheet" href="css/style.css">
 
   <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js" } }
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    } }
   </script>
   <script type="module" src="js/app.js"></script>
 </head>
@@ -48,6 +51,7 @@
       <a href="#home" data-i18n="nav.home">Home</a>
       <a href="#games" data-i18n="nav.games">Games</a>
       <a href="#hall" data-i18n="nav.halloffame">Hall of Fame</a>
+      <a href="#achievements" data-i18n="nav.achievements">Achievements</a>
       <a href="#about" data-i18n="nav.about">About</a>
     </nav>
     <div class="header-actions">
@@ -87,6 +91,14 @@
             <button class="btn btn-ghost player-chip" id="playerBtn" type="button" data-i18n-attr="title:player.edit">
               <span aria-hidden="true">👤</span> <span id="playerName"></span>
             </button>
+          </div>
+          <div class="level-card" id="levelCard">
+            <div class="level-badge" id="levelBadge">1</div>
+            <div class="level-info">
+              <div class="level-top"><b id="levelTitle"></b><span id="levelXp"></span></div>
+              <div class="level-bar"><span id="levelBar"></span></div>
+            </div>
+            <a class="level-ach" href="#achievements">🏅 <span id="achCount">0</span></a>
           </div>
           <dl class="stats">
             <div><dt data-i18n="stats.games">Games</dt><dd id="statGames">0</dd></div>
@@ -147,6 +159,15 @@
       </div>
     </section>
 
+    <!-- Achievements -->
+    <section class="section" id="achievements" aria-labelledby="achTitle">
+      <header class="section-head" data-reveal>
+        <h2 id="achTitle" data-i18n="ach.title">Achievements</h2>
+        <p data-i18n="ach.subtitle">Earn badges and XP across every game.</p>
+      </header>
+      <div class="ach-grid" id="achGrid"></div>
+    </section>
+
     <!-- About -->
     <section class="section about" id="about" aria-labelledby="aboutTitle">
       <div class="about-grid">
@@ -188,6 +209,9 @@
         <span class="hud-sub" data-a="info"></span>
       </div>
       <div class="hud-right">
+        <button class="hud-btn" data-a="fullscreen" type="button" data-i18n-attr="aria-label:hud.fullscreen;title:hud.fullscreen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg>
+        </button>
         <button class="hud-btn" data-a="pauseBtn" type="button" data-i18n-attr="aria-label:hud.pause;title:hud.pause">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
         </button>
@@ -205,11 +229,25 @@
     <button type="button" class="action-btn" data-a="action" hidden tabindex="-1" aria-hidden="true">⚔</button>
 
     <div class="panel-backdrop" data-a="start" hidden>
-      <div class="panel" role="dialog" aria-modal="true">
+      <div class="panel panel-brief" role="dialog" aria-modal="true">
+        <canvas class="start-cover" data-a="startCover" aria-hidden="true"></canvas>
         <h2 data-a="startTitle"></h2>
+        <p class="start-tag" data-a="startTag"></p>
+        <ul class="start-feats" data-a="startFeats"></ul>
+        <span class="brief-h" data-i18n="splash.mission">HOW TO PLAY</span>
         <p data-a="startDesc"></p>
+        <span class="brief-h" data-i18n="splash.controls">CONTROLS</span>
         <p class="how" data-a="startHow"></p>
         <p class="muted" data-a="startBest"></p>
+        <div class="diff-picker" data-a="diff" role="group" data-i18n-attr="aria-label:diff.label">
+          <span class="diff-label" data-i18n="diff.label">Difficulty</span>
+          <div class="diff-btns">
+            <button type="button" data-diff="easy" aria-pressed="false"><b>🟢</b> <span data-i18n="diff.easy">Easy</span></button>
+            <button type="button" data-diff="normal" aria-pressed="true"><b>🟡</b> <span data-i18n="diff.normal">Normal</span></button>
+            <button type="button" data-diff="hard" aria-pressed="false"><b>🔴</b> <span data-i18n="diff.hard">Hard</span></button>
+          </div>
+          <small class="muted" data-i18n="diff.hint">Harder = more points (×0.75 · ×1 · ×1.5)</small>
+        </div>
         <div class="panel-btns">
           <button class="btn btn-gold btn-lg" type="button" data-a="play" data-i18n="arc.play">Play</button>
           <button class="btn btn-ghost" type="button" data-a="menu" data-i18n="arc.menu">Back to games</button>
@@ -234,6 +272,7 @@
         <p class="win-record" data-a="overRecord" hidden data-i18n="arc.record">New high score!</p>
         <p class="muted" data-a="overBest"></p>
         <p class="muted" data-a="overRank"></p>
+        <p class="over-diff" data-a="overDiff"></p>
         <p class="global-rank" data-a="overGlobal" aria-live="polite"></p>
         <div class="panel-btns">
           <button class="btn btn-gold" type="button" data-a="retry" data-i18n="arc.retry">Play again</button>
@@ -324,6 +363,7 @@
   </div>
 
   <canvas class="confetti" id="confetti" aria-hidden="true"></canvas>
+  <div class="ach-toasts" id="achToasts" aria-live="polite"></div>
 
   <noscript><p class="noscript">Obada Gaming needs JavaScript enabled to play games. / يحتاج الموقع إلى تفعيل JavaScript لتشغيل الألعاب.</p></noscript>
 </body>

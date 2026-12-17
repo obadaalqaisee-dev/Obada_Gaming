@@ -68,7 +68,7 @@ export default {
 
     function addWall(z) {
       // Pick an open window that is reachable from the last one.
-      const width = Math.max(2, 5 - Math.floor(dist / 900));
+      const width = Math.max(({ easy: 3, normal: 2, hard: 2 }[api.difficulty] ?? 2), ({ easy: 6, normal: 5, hard: 4 }[api.difficulty] ?? 5) - Math.floor(dist / 900));
       const start = (lastFree + randInt(-3, 3) + SLOTS) % SLOTS;
       const free = new Set();
       for (let i = 0; i < width; i++) free.add((start + i) % SLOTS);
@@ -125,7 +125,7 @@ export default {
         const ax = api.axis().x || held;
         // Left on screen = counter-clockwise in tube space (camera is rolled with the ship).
         angle += ax * dt * 4.2;
-        speed = Math.min(70, 26 + time * 0.7);
+        speed = Math.min(70 * api.dm, (26 + time * 0.7) * api.dm);
         const dz = speed * dt;
         dist += dz;
         hue = (hue + dt * 0.05) % 1;

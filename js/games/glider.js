@@ -120,9 +120,9 @@ export default {
         P.vy += (-ax.y * 18 - P.vy) * Math.min(1, dt * 4);
         P.x = clamp(P.x + P.vx * dt, -45, 45);
         P.y = clamp(P.y + P.vy * dt, 0, 34);
-        speed = Math.min(62, 30 + time * 0.55 + combo * 0.6);
+        speed = Math.min(62 * api.dm, (30 + time * 0.55 + combo * 0.6) * (0.85 + api.dm * 0.15));
         P.z -= speed * dt;
-        energy -= dt * (0.055 + time * 0.0004);
+        energy -= dt * (0.055 + time * 0.0004) * api.dm;
 
         glider.position.set(P.x, P.y, P.z);
         glider.rotation.z += (-P.vx * 0.035 - glider.rotation.z) * Math.min(1, dt * 6);

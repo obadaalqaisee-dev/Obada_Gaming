@@ -109,7 +109,7 @@ export default {
 
     function newLevel() {
       L = buildLevel(level);
-      timeMax = timeLeft = 30 + L.n * 5 + L.turns * 4;
+      timeMax = timeLeft = Math.round((30 + L.n * 5 + L.turns * 4) / api.dm);
       solved = 0; moves = 0; cursor = { x: 1, y: L.source.y };
       layout();
       beam = trace(L);
