@@ -29,6 +29,14 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
+  <div class="intro" id="intro" aria-hidden="true">
+    <div class="intro-inner">
+      <svg class="intro-mark" viewBox="0 0 64 64"><use href="assets/favicon.svg#mark"/></svg>
+      <div class="intro-word">OBADA <b>GAMING</b></div>
+      <div class="intro-bar"><span></span></div>
+    </div>
+  </div>
+  <canvas class="fx-bg" id="fxBg" aria-hidden="true"></canvas>
   <a class="skip-link" href="#games" data-i18n="nav.games">Games</a>
 
   <header class="site-header">
@@ -47,6 +55,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
         <input type="search" id="headerSearch" autocomplete="off" data-i18n-attr="placeholder:nav.search;aria-label:nav.search">
       </label>
+      <span class="net-pill" id="netPill" hidden><i aria-hidden="true"></i><span data-i18n="net.online">Online</span></span>
       <button class="icon-btn" id="soundBtn" type="button" data-i18n-attr="aria-label:nav.sound;title:nav.sound" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-on" d="M3 10v4h4l5 4V6L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/><path class="i-off" d="M3 10v4h4l5 4V6L7 10H3zm13.6 2 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/></svg>
       </button>
@@ -61,10 +70,17 @@
     <!-- Hero with featured carousel -->
     <section class="hero" id="home">
       <div class="hero-bg" aria-hidden="true"></div>
+      <div class="hero-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="hero-floaters" aria-hidden="true">
+        <span style="--x:6%;--y:72%;--d:0s;--s:1.1">🎮</span><span style="--x:16%;--y:14%;--d:-3s;--s:.9">👑</span>
+        <span style="--x:46%;--y:88%;--d:-6s;--s:.8">🪐</span><span style="--x:90%;--y:12%;--d:-2s;--s:1">💎</span>
+        <span style="--x:94%;--y:70%;--d:-8s;--s:.9">⚔️</span><span style="--x:60%;--y:6%;--d:-5s;--s:.7">🌪️</span>
+        <span style="--x:30%;--y:50%;--d:-10s;--s:.6">⭐</span><span style="--x:76%;--y:92%;--d:-4s;--s:.8">🚀</span>
+      </div>
       <div class="hero-grid">
         <div class="hero-copy">
           <p class="kicker" data-i18n="hero.kicker">Free browser games · No downloads</p>
-          <h1 data-i18n="hero.title">Your Royal Arcade</h1>
+          <h1 class="hero-title" data-i18n="hero.title">Your Royal Arcade</h1>
           <p class="hero-sub" data-i18n="hero.subtitle"></p>
           <div class="hero-cta">
             <a class="btn btn-gold" href="#games" data-i18n="hero.browse">Browse all games</a>
@@ -73,10 +89,10 @@
             </button>
           </div>
           <dl class="stats">
-            <div><dt data-i18n="stats.games">Games</dt><dd id="statGames">6</dd></div>
-            <div><dt data-i18n="stats.plays">Games played</dt><dd id="statPlays">0</dd></div>
+            <div><dt data-i18n="stats.games">Games</dt><dd id="statGames">0</dd></div>
+            <div><dt id="statPlayersLabel" data-i18n="stats.players">Players</dt><dd id="statPlayers">1</dd></div>
+            <div><dt id="statPlaysLabel" data-i18n="stats.plays">Games played</dt><dd id="statPlays">0</dd></div>
             <div><dt data-i18n="stats.records">High scores</dt><dd id="statRecords">0</dd></div>
-            <div><dt data-i18n="stats.stars">Maze stars</dt><dd id="statStars">0</dd></div>
           </dl>
         </div>
         <div class="featured" id="featured" aria-roledescription="carousel" data-i18n-attr="aria-label:hero.featured">
@@ -86,6 +102,12 @@
       </div>
     </section>
 
+    <!-- Live ticker of the latest scores (server mode) -->
+    <div class="ticker" id="ticker" hidden aria-label="Latest scores">
+      <span class="ticker-label"><i aria-hidden="true"></i><span data-i18n="ticker.live">LIVE</span></span>
+      <div class="ticker-viewport"><div class="ticker-track" id="tickerTrack"></div></div>
+    </div>
+
     <!-- Recently played -->
     <section class="section section-tight" id="recentSection" hidden aria-labelledby="recentTitle">
       <h2 class="row-title" id="recentTitle" data-i18n="continue.title">Continue playing</h2>
@@ -94,11 +116,11 @@
 
     <!-- Library -->
     <section class="section" id="games" aria-labelledby="gamesTitle">
-      <header class="section-head">
+      <header class="section-head" data-reveal>
         <h2 id="gamesTitle" data-i18n="games.title">All games</h2>
         <p data-i18n="games.subtitle">Pick a game and jump right in.</p>
       </header>
-      <div class="library-tools">
+      <div class="library-tools" data-reveal>
         <div class="chips" id="catChips" role="toolbar"></div>
         <label class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
@@ -111,11 +133,15 @@
 
     <!-- Hall of fame -->
     <section class="section" id="hall" aria-labelledby="hallTitle">
-      <header class="section-head">
+      <header class="section-head" data-reveal>
         <h2 id="hallTitle" data-i18n="hof.title">Hall of Fame</h2>
         <p data-i18n="hof.subtitle">Top 10 scores for every game on this device.</p>
       </header>
-      <div class="hof">
+      <div class="hof" data-reveal>
+        <div class="hof-scope" id="hofScope" hidden role="group">
+          <button type="button" data-scope="global" aria-pressed="true">🌍 <span data-i18n="hof.global">Global</span></button>
+          <button type="button" data-scope="local" aria-pressed="false">📱 <span data-i18n="hof.local">This device</span></button>
+        </div>
         <div class="hof-tabs" id="hofTabs" role="tablist"></div>
         <div class="hof-panel" id="hofPanel" role="tabpanel"></div>
       </div>
@@ -124,11 +150,11 @@
     <!-- About -->
     <section class="section about" id="about" aria-labelledby="aboutTitle">
       <div class="about-grid">
-        <div>
+        <div data-reveal>
           <h2 id="aboutTitle" data-i18n="about.title">About</h2>
           <p data-i18n="about.text"></p>
         </div>
-        <div class="controls-card">
+        <div class="controls-card" data-reveal>
           <h3 data-i18n="about.controls">Controls</h3>
           <dl class="keys">
             <div><dt data-i18n="about.move">Move</dt><dd data-i18n="about.moveKeys">Arrows / WASD / Gamepad</dd></div>
@@ -208,6 +234,7 @@
         <p class="win-record" data-a="overRecord" hidden data-i18n="arc.record">New high score!</p>
         <p class="muted" data-a="overBest"></p>
         <p class="muted" data-a="overRank"></p>
+        <p class="global-rank" data-a="overGlobal" aria-live="polite"></p>
         <div class="panel-btns">
           <button class="btn btn-gold" type="button" data-a="retry" data-i18n="arc.retry">Play again</button>
           <button class="btn btn-ghost" type="button" data-a="menu" data-i18n="arc.menu">Back to games</button>

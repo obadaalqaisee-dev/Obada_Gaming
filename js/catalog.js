@@ -15,9 +15,19 @@ export const GAMES = [
     controls: {},
   },
   {
+    id: 'guard', type: 'arcade', titleKey: 'guard.title', descKey: 'guard.desc', howKey: 'guard.how',
+    keysKey: 'guard.keys', touchKey: 'guard.touch', cats: ['3d', 'action'], badge: 'new', accent: '#80d8ff',
+    controls: { action: true },
+  },
+  {
     id: 'fighter', type: 'arcade', titleKey: 'fighter.title', descKey: 'fighter.desc', howKey: 'fighter.how',
     keysKey: 'fighter.keys', touchKey: 'fighter.touch', cats: ['action'], badge: 'hot', accent: '#b388ff',
     controls: { pad: 'joystick', action: true },
+  },
+  {
+    id: 'jewels', type: 'arcade', titleKey: 'jewels.title', descKey: 'jewels.desc', howKey: 'jewels.how',
+    keysKey: 'jewels.keys', touchKey: 'jewels.touch', cats: ['puzzle', 'kids'], badge: 'new', accent: '#e040fb',
+    controls: {},
   },
   {
     id: 'orbit', type: 'arcade', titleKey: 'orbit.title', descKey: 'orbit.desc', howKey: 'orbit.how',

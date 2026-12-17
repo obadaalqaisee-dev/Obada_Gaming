@@ -8,6 +8,8 @@ import { GAMES, CATEGORIES, byId } from './catalog.js';
 import { mountThumb } from './thumbs.js';
 import { Arcade } from './arcade.js';
 import { maze, setMazeHooks, nextStageToPlay } from './maze-ui.js';
+import { api } from './api.js';
+import { initFx, reveal, countTo } from './fx.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = {
@@ -16,12 +18,13 @@ const el = {
   track: $('#featuredTrack'), dots: $('#featuredDots'), featured: $('#featured'),
   recentSection: $('#recentSection'), recentRow: $('#recentRow'),
   hofTabs: $('#hofTabs'), hofPanel: $('#hofPanel'),
-  statGames: $('#statGames'), statPlays: $('#statPlays'), statRecords: $('#statRecords'), statStars: $('#statStars'),
+  statGames: $('#statGames'), statPlays: $('#statPlays'), statRecords: $('#statRecords'), statPlayers: $('#statPlayers'),
+  statPlaysLabel: $('#statPlaysLabel'), netPill: $('#netPill'), ticker: $('#ticker'), tickerTrack: $('#tickerTrack'), hofScope: $('#hofScope'),
   playerBtn: $('#playerBtn'), playerName: $('#playerName'),
   footerRights: $('#footerRights'), footerGames: $('#footerGames'), resetBtn: $('#resetBtn'),
 };
 
-const ui = { cat: 'all', query: '', slide: 0, hof: GAMES[0].id };
+const ui = { cat: 'all', query: '', slide: 0, hof: GAMES[0].id, scope: 'local', global: null };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtDate = (ts) => new Date(ts).toLocaleDateString(getLang() === 'ar' ? 'ar' : 'en', { day: 'numeric', month: 'short' });
@@ -83,16 +86,37 @@ function tagsHTML(g) {
 // ---------------------------------------------------------------- stats & player
 
 function renderStats() {
-  el.statGames.textContent = GAMES.length;
-  el.statPlays.textContent = store.totalPlays().toLocaleString();
-  el.statRecords.textContent = GAMES.filter((g) => g.type !== 'maze' && store.bestScore(g.id) != null).length + (store.cleared() ? 1 : 0);
-  el.statStars.textContent = `${store.totalStars()}/${TOTAL_STAGES * 3}`;
+  const g = ui.global;
+  countTo(el.statGames, GAMES.length);
+  countTo(el.statPlayers, g ? g.players : 1);
+  countTo(el.statPlays, g ? g.plays : store.totalPlays());
+  el.statPlaysLabel.textContent = t(g ? 'stats.playsGlobal' : 'stats.plays');
+  countTo(el.statRecords, g ? g.scores : GAMES.filter((x) => x.type !== 'maze' && store.bestScore(x.id) != null).length + (store.cleared() ? 1 : 0));
+  el.statPlayers.parentElement.hidden = !g;
   el.playerName.textContent = `${t('player.label')}: ${store.nickname || t('player.anon')}`;
+}
+
+async function refreshGlobal() {
+  if (!api.online) return;
+  const [stats, recent] = await Promise.all([api.stats(), api.recent(14)]);
+  if (stats) { ui.global = stats; renderStats(); }
+  if (recent) renderTicker(recent.scores);
+}
+
+function renderTicker(scores) {
+  el.ticker.hidden = !scores?.length;
+  if (!scores?.length) return;
+  const items = scores.map((r) => {
+    const g = byId(r.game);
+    return `<span class="tick" style="--accent:${g?.accent || '#d4af37'}"><b>${esc(r.name)}</b> ${esc(t('ticker.scored'))} <em>${r.score.toLocaleString()}</em> · ${esc(g ? t(g.titleKey) : r.game)}</span>`;
+  }).join('');
+  el.tickerTrack.innerHTML = items + items; // duplicated for a seamless loop
+  el.tickerTrack.style.setProperty('--dur', `${Math.max(20, scores.length * 4)}s`);
 }
 
 el.playerBtn.addEventListener('click', () => {
   const name = prompt(t('player.prompt'), store.nickname);
-  if (name != null) { store.nickname = name; renderStats(); renderHof(); }
+  if (name != null) { store.nickname = name; api.saveName(store.nickname); renderStats(); renderHof(); }
 });
 
 // ---------------------------------------------------------------- featured carousel
@@ -188,6 +212,7 @@ function renderGrid() {
   el.grid.replaceChildren(...GAMES.map((g) => {
     const a = document.createElement('article');
     a.className = 'game-card';
+    a.dataset.reveal = '';
     a.dataset.id = g.id;
     a.style.setProperty('--accent', g.accent);
     const fav = store.isFav(g.id);
@@ -221,6 +246,7 @@ function renderGrid() {
   }));
   el.grid.querySelectorAll('.thumb').forEach((cv) => mountThumb(cv, cv.closest('.game-card').dataset.id));
   filterGrid();
+  reveal(el.grid);
 }
 
 function filterGrid() {
@@ -273,7 +299,30 @@ el.grid.addEventListener('pointerover', (e) => { if (e.target.closest('[data-id=
 
 // ---------------------------------------------------------------- hall of fame
 
+let hofToken = 0;
+async function renderGlobalHof(g) {
+  const token = ++hofToken;
+  el.hofPanel.innerHTML = `<div class="hof-loading"><span></span><span></span><span></span></div>`;
+  const data = await api.top(g.id, 10);
+  if (token !== hofToken) return;
+  const rows = (data?.scores || []).map((r, i) => {
+    const you = store.nickname && r.name === store.nickname;
+    return `<tr class="${i < 3 ? `top top-${i + 1}` : ''}${you ? ' is-you' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td>${esc(r.name)}</td><td>${g.type === 'maze' ? `${r.score}★` : r.score.toLocaleString()}</td><td>${fmtDate(r.date)}</td></tr>`;
+  }).join('');
+  const head = `<tr><th>${t('hof.rank')}</th><th>${t('hof.player')}</th><th>${t(g.type === 'maze' ? 'hof.stars' : 'hof.score')}</th><th>${t('hof.date')}</th></tr>`;
+  el.hofPanel.innerHTML = rows
+    ? `<table class="hof-table"><thead>${head}</thead><tbody>${rows}</tbody></table>`
+    : `<div class="hof-empty"><p>${esc(t('hof.emptyGlobal'))}</p><button class="btn btn-gold" type="button" data-play="${g.id}">▶ ${esc(t('card.play'))} ${esc(t(g.titleKey))}</button></div>`;
+}
+
+el.hofScope.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-scope]'); if (!b) return;
+  ui.scope = b.dataset.scope; renderHof();
+});
+
 function renderHof() {
+  el.hofScope.hidden = !api.online;
+  el.hofScope.querySelectorAll('[data-scope]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scope === ui.scope)));
   el.hofTabs.replaceChildren(...GAMES.map((g) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'hof-tab'; b.setAttribute('role', 'tab');
@@ -284,6 +333,7 @@ function renderHof() {
     return b;
   }));
   const g = byId(ui.hof);
+  if (api.online && ui.scope === 'global') { renderGlobalHof(g); return; }
   let rows = '', head = '';
   if (g.type === 'maze') {
     head = `<tr><th>${t('hof.stage')}</th><th>${t('hof.time')}</th><th>${t('hof.stars')}</th></tr>`;
@@ -322,7 +372,7 @@ function renderAll() {
 
 const arcade = new Arcade($('#arcade'), {
   onExit: () => requestClose(),
-  onScore: () => { renderStats(); },
+  onScore: () => { refreshGlobal(); if (ui.scope === 'global') renderHof(); },
 });
 
 let openId = null;
@@ -363,7 +413,7 @@ setMazeHooks({
     }
   },
   onClose: () => {},
-  onProgress: () => renderStats(),
+  onProgress: () => { renderStats(); refreshGlobal(); },
   requestClose,
 });
 
@@ -371,9 +421,20 @@ window.addEventListener('popstate', () => { if (openId) closeOverlay({ fromHisto
 
 // ---------------------------------------------------------------- boot
 
+initFx();
 applySound(store.muted);
 applyLang(detectLang(store.lang));
 restartAuto();
+
+// Backend (server mode): global leaderboards, live stats and the score ticker.
+api.connect().then((online) => {
+  el.netPill.hidden = !online;
+  if (!online) return;
+  ui.scope = 'global';
+  renderHof();
+  refreshGlobal();
+  setInterval(() => { if (!document.hidden && !openId) refreshGlobal(); }, 30000);
+});
 
 // Deep links: index.html#play=snake opens that game directly (back returns to the portal).
 const deep = location.hash.match(/^#play=([\w-]+)/);

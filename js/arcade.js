@@ -3,6 +3,7 @@
 import { t } from './i18n.js';
 import { store } from './storage.js';
 import { sfx } from './audio.js';
+import { api } from './api.js';
 
 const KEYMAP = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -22,7 +23,7 @@ export class Arcade {
       start: q('[data-a="start"]'), startTitle: q('[data-a="startTitle"]'), startDesc: q('[data-a="startDesc"]'),
       startHow: q('[data-a="startHow"]'), startBest: q('[data-a="startBest"]'), playBtn: q('[data-a="play"]'),
       pause: q('[data-a="pausePanel"]'), over: q('[data-a="overPanel"]'), overScore: q('[data-a="overScore"]'),
-      overBest: q('[data-a="overBest"]'), overRecord: q('[data-a="overRecord"]'), overRank: q('[data-a="overRank"]'),
+      overBest: q('[data-a="overBest"]'), overRecord: q('[data-a="overRecord"]'), overRank: q('[data-a="overRank"]'), overGlobal: q('[data-a="overGlobal"]'),
       joy: q('[data-a="joy"]'), knob: q('[data-a="knob"]'), dpad: q('[data-a="dpad"]'), actionBtn: q('[data-a="action"]'),
       toast: q('[data-a="toast"]'), error: q('[data-a="error"]'), errorText: q('[data-a="errorText"]'),
     };
@@ -86,6 +87,7 @@ export class Arcade {
     this.game.reset();
     this.state = 'playing';
     store.notePlay(this.entry.id);
+    api.notePlay(this.entry.id);
     sfx.start();
     this._loop();
   }
@@ -122,6 +124,14 @@ export class Arcade {
     this.el.overBest.textContent = t('arc.best', { n: (store.bestScore(id) ?? 0).toLocaleString() });
     this.el.overRecord.hidden = !record;
     this.el.overRank.textContent = rank > 0 && rank <= 10 ? t('arc.rank', { n: rank }) : '';
+    this.el.overGlobal.textContent = '';
+    if (this.score > 0 && api.online) {
+      const runEntry = this.entry;
+      api.submitScore(id, this.score).then((r) => {
+        if (r && this.entry === runEntry && this.state === 'over') this.el.overGlobal.textContent = t('arc.globalRank', { n: r.rank });
+        this.onScore?.(id, this.score, record, r);
+      });
+    }
     this.el.over.hidden = false;
     this.el.over.querySelector('button')?.focus();
     record ? sfx.win() : sfx.hit();

@@ -3,7 +3,7 @@ import { TOTAL_STAGES } from './maze.js';
 
 const KEY = 'obada-gaming:v1';
 const DEFAULTS = {
-  lang: null, muted: false, minimap: true, nickname: '',
+  lang: null, muted: false, minimap: true, nickname: '', playerId: '',
   tm: { best: {}, stars: {}, unlocked: 1 },
   scores: {},      // gameId -> [{ name, score, date }] (top 10, best first)
   plays: {},       // gameId -> number of runs started
@@ -61,6 +61,14 @@ export const store = {
   },
 
   // ---- portal-wide data
+  /** Random anonymous id that links this device's scores on the global leaderboard. */
+  get playerId() {
+    if (!state.playerId) {
+      const rnd = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      state.playerId = rnd; write();
+    }
+    return state.playerId;
+  },
   get nickname() { return state.nickname || ''; },
   set nickname(v) { state.nickname = String(v || '').trim().slice(0, 16); write(); },
 

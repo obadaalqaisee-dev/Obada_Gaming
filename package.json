@@ -1,11 +1,15 @@
 {
   "name": "obada-gaming",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "Obada Gaming portal — browser games, starting with Tornado Maze (3D).",
+  "description": "Obada Gaming \u2014 a royal games portal with 3D and 2D browser games, global leaderboards and a zero-dependency Node.js backend.",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
-    "start": "npx --yes serve -l 8080 ."
+    "start": "node --no-warnings server/server.js --open",
+    "serve": "node --no-warnings server/server.js",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
