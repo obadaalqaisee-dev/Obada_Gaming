@@ -1,0 +1,201 @@
+// Procedural cover art for each game card (drawn on a canvas, so no image files to download).
+const GOLD = '#d4af37', GOLD_HI = '#f3d36b';
+
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+const ART = {
+  glider(ctx, w, h, t) {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f6b26b'); g.addColorStop(0.55, '#f4a46b'); g.addColorStop(0.56, '#1d6f9a'); g.addColorStop(1, '#0f3f5c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(w * 0.28, h * 0.5, h * 0.16, Math.PI, 0); ctx.fill();
+    for (let i = 0; i < 6; i++) { ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); const y = h * 0.6 + i * 10; ctx.moveTo(((i * 40 + t * 30) % w) - 30, y); ctx.lineTo(((i * 40 + t * 30) % w) + 10, y); ctx.stroke(); }
+    ctx.fillStyle = '#5b4632'; ctx.beginPath(); ctx.moveTo(w * 0.72, h * 0.56); ctx.lineTo(w * 0.8, h * 0.3); ctx.lineTo(w * 0.88, h * 0.56); ctx.fill();
+    ctx.fillStyle = '#4f9a4a'; ctx.beginPath(); ctx.moveTo(w * 0.77, h * 0.37); ctx.lineTo(w * 0.8, h * 0.28); ctx.lineTo(w * 0.83, h * 0.37); ctx.fill();
+    for (let i = 0; i < 3; i++) { const s = 1 - i * 0.25; ctx.strokeStyle = `rgba(255,196,0,${1 - i * 0.25})`; ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.ellipse(w * (0.55 + i * 0.09), h * (0.36 - i * 0.04), 22 * s, 26 * s, 0, 0, 7); ctx.stroke(); }
+    const gx = w * 0.42, gy = h * 0.42 + Math.sin(t * 2) * 6, bank = Math.sin(t * 1.3) * 0.25;
+    ctx.save(); ctx.translate(gx, gy); ctx.rotate(bank);
+    ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.moveTo(-38, 4); ctx.lineTo(0, -6); ctx.lineTo(38, 4); ctx.lineTo(0, 0); ctx.fill();
+    ctx.fillStyle = '#f3d36b'; ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(5, 6); ctx.lineTo(-5, 6); ctx.fill();
+    ctx.restore();
+  },
+  tunnel(ctx, w, h, t) {
+    ctx.fillStyle = '#05010d'; ctx.fillRect(0, 0, w, h);
+    const cx = w / 2, cy = h / 2;
+    for (let i = 14; i > 0; i--) {
+      const z = (i - (t * 2) % 1) / 14; const r = 12 + (1 - z) * Math.max(w, h) * 0.75;
+      ctx.strokeStyle = `hsla(${(280 + i * 14 + t * 40) % 360}, 100%, 60%, ${0.9 - z * 0.6})`; ctx.lineWidth = 2 + (1 - z) * 3;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
+    }
+    ctx.fillStyle = '#ff2d75'; ctx.shadowColor = '#ff2d75'; ctx.shadowBlur = 16;
+    for (let a = 0; a < 12; a++) { if (a >= 2 && a <= 4) continue; const ang = a * Math.PI / 6 + t * 0.4; ctx.save(); ctx.translate(cx + Math.cos(ang) * h * 0.32, cy + Math.sin(ang) * h * 0.32); ctx.rotate(ang + Math.PI / 2); ctx.fillRect(-10, -5, 20, 10); ctx.restore(); }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#d4af37'; ctx.beginPath(); ctx.moveTo(cx, h * 0.72); ctx.lineTo(cx - 16, h * 0.86); ctx.lineTo(cx + 16, h * 0.86); ctx.fill();
+    ctx.fillStyle = '#40c4ff'; ctx.beginPath(); ctx.arc(cx, h * 0.88, 4 + Math.random() * 2, 0, 7); ctx.fill();
+  },
+  orbit(ctx, w, h, t) {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0c0a24'); g.addColorStop(1, '#1c1446');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) { ctx.fillStyle = `rgba(255,255,255,${(i * 37 % 10) / 12})`; ctx.fillRect((i * 97) % w, (i * 53) % h, 1.5, 1.5); }
+    const planets = [[0.3, 0.72, 22, '#4fc3f7', '#01579b'], [0.7, 0.38, 18, '#ff8a65', '#bf360c'], [0.25, 0.12, 14, '#aed581', '#33691e']];
+    for (const [px, py, r, a, b] of planets) {
+      ctx.setLineDash([3, 6]); ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.beginPath(); ctx.arc(px * w, py * h, r + 24, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+      const pg = ctx.createRadialGradient(px * w - r * 0.4, py * h - r * 0.4, 2, px * w, py * h, r); pg.addColorStop(0, a); pg.addColorStop(1, b);
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px * w, py * h, r, 0, 7); ctx.fill();
+    }
+    const ang = t * 2, sx = 0.3 * w + Math.cos(ang) * 46, sy = 0.72 * h + Math.sin(ang) * 46;
+    ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(128,216,255,.5)'; ctx.setLineDash([2, 5]); ctx.beginPath(); ctx.moveTo(0.3 * w + 30, 0.72 * h - 36); ctx.quadraticCurveTo(0.5 * w, 0.5 * h, 0.7 * w - 30, 0.38 * h + 20); ctx.stroke(); ctx.setLineDash([]);
+  },
+  mirror(ctx, w, h, t) {
+    ctx.fillStyle = '#050b18'; ctx.fillRect(0, 0, w, h);
+    const n = 5, c = Math.min(w, h) / (n + 1), x0 = (w - c * n) / 2, y0 = (h - c * n) / 2;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { ctx.fillStyle = (x + y) % 2 ? '#0e1a30' : '#0c1729'; ctx.fillRect(x0 + x * c, y0 + y * c, c, c); }
+    const P = (x, y) => [x0 + (x + 0.5) * c, y0 + (y + 0.5) * c];
+    const path = [[-0.6, 1], [2, 1], [2, 3], [4, 3]];
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [lw, a] of [[10, 0.18], [4, 0.5], [2, 1]]) { ctx.strokeStyle = '#40c4ff'; ctx.globalAlpha = a * (0.8 + Math.sin(t * 6) * 0.2); ctx.lineWidth = lw; ctx.beginPath(); path.forEach(([x, y], i) => { const [px, py] = P(x, y); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    for (const [x, y, rot] of [[2, 1, Math.PI / 4], [2, 3, -Math.PI / 4], [3, 0, Math.PI / 4 + t], [0, 3, -Math.PI / 4]]) {
+      const [px, py] = P(x, y); ctx.save(); ctx.translate(px, py); ctx.rotate(rot); ctx.fillStyle = '#e8f0f8'; ctx.fillRect(-c * 0.38, -3, c * 0.76, 6); ctx.restore();
+    }
+    const [kx, ky] = P(4, 3); ctx.fillStyle = '#e040fb'; ctx.shadowColor = '#e040fb'; ctx.shadowBlur = 18;
+    ctx.beginPath(); ctx.moveTo(kx, ky - 12); ctx.lineTo(kx + 9, ky); ctx.lineTo(kx, ky + 12); ctx.lineTo(kx - 9, ky); ctx.fill(); ctx.shadowBlur = 0;
+  },
+  maze(ctx, w, h, t) {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#dce9f5'); g.addColorStop(1, '#a9bfd4');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h * 0.62); ctx.scale(1, 0.55); ctx.rotate(Math.PI / 4);
+    const n = 7, c = Math.min(w, h) * 0.13;
+    const map = ['1111111', '1000101', '1110101', '1000001', '1011101', '1000100', '1111111'];
+    for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
+      const x = (q - n / 2) * c, y = (r - n / 2) * c;
+      ctx.fillStyle = map[r][q] === '1' ? '#b8994a' : (r + q) % 2 ? '#e9e4d8' : '#ddd6c6';
+      ctx.fillRect(x, y, c + 0.5, c + 0.5);
+    }
+    ctx.restore();
+    const bx = w * 0.42 + Math.sin(t * 1.5) * w * 0.05, by = h * 0.6;
+    ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(bx, by + 10, 14, 5, 0, 0, 7); ctx.fill();
+    const bg = ctx.createRadialGradient(bx - 5, by - 6, 2, bx, by, 15); bg.addColorStop(0, '#9fd0ff'); bg.addColorStop(1, '#0b5fc0');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bx, by, 14, 0, 7); ctx.fill();
+    // tornado
+    const tx = w * 0.7 + Math.sin(t * 2) * 8, ty = h * 0.55;
+    for (let i = 0; i < 7; i++) {
+      const k = i / 6; ctx.strokeStyle = `rgba(90,104,120,${0.85 - k * 0.4})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(tx + Math.sin(t * 6 + i) * 4, ty - i * 11, 6 + k * 26, 3 + k * 7, 0, 0, 7); ctx.stroke();
+    }
+  },
+  fighter(ctx, w, h, t) {
+    ctx.fillStyle = '#0c0a10'; ctx.fillRect(0, 0, w, h);
+    const v = ctx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.6); v.addColorStop(0, 'rgba(179,136,255,.25)'); v.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+    const px = w / 2, py = h * 0.58;
+    const enemies = [[0.18, 0.35, 16], [0.82, 0.3, 20], [0.15, 0.78, 12], [0.86, 0.75, 14], [0.5, 0.18, 11]];
+    for (const [ex, ey, r] of enemies) {
+      const x = ex * w + Math.sin(t * 2 + ex * 9) * 4, y = ey * h;
+      ctx.fillStyle = '#2a1838'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.fillStyle = '#ff3b3b'; ctx.shadowColor = '#ff3b3b'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(x - r * 0.3, y - 2, 2.5, 0, 7); ctx.arc(x + r * 0.3, y - 2, 2.5, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    }
+    const a = t * 3 % (Math.PI * 2);
+    ctx.fillStyle = 'rgba(243,211,107,.4)'; ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 56, a, a + 2); ctx.closePath(); ctx.fill();
+    const g = ctx.createRadialGradient(px - 4, py - 4, 2, px, py, 18); g.addColorStop(0, GOLD_HI); g.addColorStop(1, '#8a6c14');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, 18, 0, 7); ctx.fill();
+    ctx.fillStyle = GOLD; ctx.beginPath(); ctx.moveTo(px - 10, py - 16); ctx.lineTo(px - 10, py - 26); ctx.lineTo(px - 4, py - 20); ctx.lineTo(px, py - 28); ctx.lineTo(px + 4, py - 20); ctx.lineTo(px + 10, py - 26); ctx.lineTo(px + 10, py - 16); ctx.fill();
+  },
+  runner(ctx, w, h, t) {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0b1026'); g.addColorStop(1, '#3a2340');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff3c4'; ctx.shadowColor = '#fff3c4'; ctx.shadowBlur = 20; ctx.beginPath(); ctx.arc(w * 0.8, h * 0.25, 16, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = '#17112a';
+    for (let i = 0; i < 8; i++) { const x = ((i * 70 - t * 20) % (w + 70) + w + 70) % (w + 70) - 40; ctx.fillRect(x, h * 0.45 + (i % 3) * 12, 36, h); }
+    const off = (t * 90) % 260;
+    ctx.fillStyle = '#0d0a14';
+    for (let i = -1; i < 3; i++) { const x = i * 260 - off; ctx.fillRect(x, h * 0.72, 200, h); ctx.fillStyle = GOLD; ctx.fillRect(x, h * 0.72, 200, 3); ctx.fillStyle = '#0d0a14'; }
+    const jy = Math.abs(Math.sin(t * 2.4)) * 30;
+    ctx.fillStyle = GOLD; ctx.fillRect(w * 0.3 - 11, h * 0.72 - 34 - jy, 22, 22);
+    ctx.fillStyle = '#7a1212'; ctx.fillRect(w * 0.3 - 14, h * 0.72 - 28 - jy, 5, 18);
+    ctx.fillStyle = GOLD_HI;
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.ellipse(w * 0.55 + i * 26, h * 0.5 - Math.sin(i / 3 * Math.PI) * 18, Math.abs(Math.cos(t * 4 + i)) * 7 + 2, 8, 0, 0, 7); ctx.fill(); }
+  },
+  breaker(ctx, w, h, t) {
+    ctx.fillStyle = '#0b0d16'; ctx.fillRect(0, 0, w, h);
+    const cols = 8, bw = (w - 30) / cols, colors = ['#ff6b6b', '#9c6bff', '#3fa7ff', '#3fa7ff'];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < cols; c++) {
+      if ((r === 2 && c % 3 === 1)) continue;
+      ctx.fillStyle = colors[r]; rr(ctx, 15 + c * bw + 2, 18 + r * 18, bw - 4, 14, 3); ctx.fill();
+    }
+    const bx = w / 2 + Math.sin(t * 2) * w * 0.3, by = h * 0.55 + Math.cos(t * 3) * h * 0.12;
+    ctx.fillStyle = '#fff'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(bx, by, 6, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    const px = w / 2 + Math.sin(t * 2) * w * 0.25;
+    ctx.fillStyle = GOLD; rr(ctx, px - 40, h * 0.85, 80, 10, 5); ctx.fill();
+  },
+  snake(ctx, w, h, t) {
+    ctx.fillStyle = '#0d0b07'; ctx.fillRect(0, 0, w, h);
+    const c = Math.min(w, h) / 9;
+    for (let x = 0; x < w / c; x++) for (let y = 0; y < h / c; y++) if ((x + y) % 2) { ctx.fillStyle = 'rgba(255,255,255,.03)'; ctx.fillRect(x * c, y * c, c, c); }
+    const path = [[2, 5], [3, 5], [4, 5], [5, 5], [5, 4], [5, 3], [6, 3], [7, 3]];
+    const shift = Math.floor(t * 2) % 2;
+    path.forEach(([x, y], i) => { ctx.fillStyle = i === path.length - 1 ? GOLD_HI : `rgba(212,175,55,${0.45 + i * 0.07})`; rr(ctx, x * c + 2 + shift, y * c + 2, c - 4, c - 4, c * 0.3); ctx.fill(); });
+    ctx.fillStyle = '#e53935'; ctx.beginPath(); ctx.arc(9.5 * c, 3.5 * c, c * 0.35, 0, 7); ctx.fill();
+    ctx.fillStyle = GOLD_HI; ctx.shadowColor = GOLD_HI; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(2.5 * c, 2.5 * c, c * 0.38 * (1 + Math.sin(t * 5) * 0.1), 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+  },
+  memory(ctx, w, h, t) {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#120d1c'); g.addColorStop(1, '#060508');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    const cw = Math.min(w / 6, h / 2.6), ch = cw * 1.3, gap = 10;
+    const syms = ['👑', '', '💎', '', '🐉', '👑', '', '💎'];
+    const x0 = (w - (cw * 4 + gap * 3)) / 2, y0 = (h - (ch * 2 + gap)) / 2;
+    syms.forEach((s, i) => {
+      const x = x0 + (i % 4) * (cw + gap), y = y0 + Math.floor(i / 4) * (ch + gap);
+      const flip = i === 1 ? Math.abs(Math.cos(t * 1.5)) : 1;
+      ctx.save(); ctx.translate(x + cw / 2, y + ch / 2); ctx.scale(flip, 1);
+      if (s) { ctx.fillStyle = '#f4efe1'; rr(ctx, -cw / 2, -ch / 2, cw, ch, 6); ctx.fill(); ctx.font = `${cw * 0.5}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(s, 0, 2); }
+      else { ctx.fillStyle = '#3b2a5c'; rr(ctx, -cw / 2, -ch / 2, cw, ch, 6); ctx.fill(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.stroke(); ctx.fillStyle = GOLD; ctx.font = `800 ${cw * 0.35}px Cinzel, serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('O', 0, 2); }
+      ctx.restore();
+    });
+  },
+};
+
+const live = new Set();
+let raf = 0;
+
+/** Draws a game's cover into a canvas, animating it while it's visible (and motion is allowed). */
+export function mountThumb(canvas, id) {
+  const draw = ART[id];
+  if (!draw) return;
+  const ctx = canvas.getContext('2d');
+  const item = { canvas, ctx, draw, visible: false };
+  const size = () => {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth || 320, h = canvas.clientHeight || 180;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    item.w = w; item.h = h;
+  };
+  size();
+  item.size = size;
+  draw(ctx, item.w, item.h, 0.6);
+  live.add(item);
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([e]) => { item.visible = e.isIntersecting; kick(); }).observe(canvas);
+  }
+  new ResizeObserver(() => { size(); draw(ctx, item.w, item.h, performance.now() / 1000); }).observe(canvas);
+}
+
+function kick() {
+  if (raf || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const loop = (now) => {
+    let any = false;
+    for (const it of live) {
+      if (!it.canvas.isConnected) { live.delete(it); continue; }
+      if (!it.visible) continue;
+      any = true;
+      it.ctx.clearRect(0, 0, it.w, it.h);
+      it.draw(it.ctx, it.w, it.h, now / 1000);
+    }
+    raf = any && !document.hidden ? requestAnimationFrame(loop) : 0;
+  };
+  raf = requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });

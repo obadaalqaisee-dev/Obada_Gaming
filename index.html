@@ -3,15 +3,16 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Obada Gaming — Royal Game Portal</title>
-  <meta name="description" content="Obada Gaming — a royal portal of free browser games. Play Tornado Maze: 50 stages of 3D maze escape on desktop and mobile.">
+  <title>Obada Gaming — Free Online Games Portal</title>
+  <meta name="description" content="Obada Gaming — free online games in your browser: Tornado Maze 3D, Shadow Fighter, Crown Runner, Crown Breaker, Royal Snake and Royal Memory. No downloads, works on mobile and PC.">
   <meta name="theme-color" content="#0a0a0a">
   <meta name="color-scheme" content="dark">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Obada Gaming — Royal Game Portal">
-  <meta property="og:description" content="Free browser games. Escape 50 3D mazes in Tornado Maze.">
+  <meta property="og:title" content="Obada Gaming — Free Online Games Portal">
+  <meta property="og:description" content="Six free browser games — action, arcade, puzzle and 3D. Play instantly on any device.">
   <meta property="og:image" content="assets/og-image.png">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="keywords" content="online games, browser games, free games, ألعاب, ألعاب أونلاين, العاب مجانية, Obada Gaming">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
   <link rel="manifest" href="site.webmanifest">
@@ -28,7 +29,7 @@
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main" data-i18n="nav.games">Games</a>
+  <a class="skip-link" href="#games" data-i18n="nav.games">Games</a>
 
   <header class="site-header">
     <a class="logo" href="#home" aria-label="Obada Gaming">
@@ -38,9 +39,14 @@
     <nav class="nav" id="siteNav" aria-label="Main">
       <a href="#home" data-i18n="nav.home">Home</a>
       <a href="#games" data-i18n="nav.games">Games</a>
+      <a href="#hall" data-i18n="nav.halloffame">Hall of Fame</a>
       <a href="#about" data-i18n="nav.about">About</a>
     </nav>
     <div class="header-actions">
+      <label class="header-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+        <input type="search" id="headerSearch" autocomplete="off" data-i18n-attr="placeholder:nav.search;aria-label:nav.search">
+      </label>
       <button class="icon-btn" id="soundBtn" type="button" data-i18n-attr="aria-label:nav.sound;title:nav.sound" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-on" d="M3 10v4h4l5 4V6L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/><path class="i-off" d="M3 10v4h4l5 4V6L7 10H3zm13.6 2 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/></svg>
       </button>
@@ -52,64 +58,66 @@
   </header>
 
   <main id="main">
-    <!-- Hero -->
+    <!-- Hero with featured carousel -->
     <section class="hero" id="home">
       <div class="hero-bg" aria-hidden="true"></div>
-      <div class="hero-inner">
-        <p class="kicker" data-i18n="hero.kicker">Browser games · No download</p>
-        <h1 data-i18n="hero.title">Welcome to the Royal Portal</h1>
-        <p class="hero-sub" data-i18n="hero.subtitle">Hand-crafted games you can play instantly on any device. Developed by Obada.</p>
-        <div class="hero-cta">
-          <button class="btn btn-gold" id="heroPlay" type="button" data-i18n="hero.play">Play Tornado Maze</button>
-          <button class="btn btn-ghost" id="heroContinue" type="button" hidden></button>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <p class="kicker" data-i18n="hero.kicker">Free browser games · No downloads</p>
+          <h1 data-i18n="hero.title">Your Royal Arcade</h1>
+          <p class="hero-sub" data-i18n="hero.subtitle"></p>
+          <div class="hero-cta">
+            <a class="btn btn-gold" href="#games" data-i18n="hero.browse">Browse all games</a>
+            <button class="btn btn-ghost player-chip" id="playerBtn" type="button" data-i18n-attr="title:player.edit">
+              <span aria-hidden="true">👤</span> <span id="playerName"></span>
+            </button>
+          </div>
+          <dl class="stats">
+            <div><dt data-i18n="stats.games">Games</dt><dd id="statGames">6</dd></div>
+            <div><dt data-i18n="stats.plays">Games played</dt><dd id="statPlays">0</dd></div>
+            <div><dt data-i18n="stats.records">High scores</dt><dd id="statRecords">0</dd></div>
+            <div><dt data-i18n="stats.stars">Maze stars</dt><dd id="statStars">0</dd></div>
+          </dl>
         </div>
-        <dl class="stats">
-          <div><dt data-i18n="stats.cleared">Stages cleared</dt><dd id="statCleared">0/50</dd></div>
-          <div><dt data-i18n="stats.stars">Stars earned</dt><dd id="statStars">0</dd></div>
-          <div><dt data-i18n="stats.time">Total best time</dt><dd id="statTime">—</dd></div>
-        </dl>
+        <div class="featured" id="featured" aria-roledescription="carousel" data-i18n-attr="aria-label:hero.featured">
+          <div class="featured-track" id="featuredTrack"></div>
+          <div class="featured-dots" id="featuredDots" role="tablist"></div>
+        </div>
       </div>
     </section>
 
-    <!-- Games -->
+    <!-- Recently played -->
+    <section class="section section-tight" id="recentSection" hidden aria-labelledby="recentTitle">
+      <h2 class="row-title" id="recentTitle" data-i18n="continue.title">Continue playing</h2>
+      <div class="recent-row" id="recentRow"></div>
+    </section>
+
+    <!-- Library -->
     <section class="section" id="games" aria-labelledby="gamesTitle">
       <header class="section-head">
-        <h2 id="gamesTitle" data-i18n="games.title">Games</h2>
+        <h2 id="gamesTitle" data-i18n="games.title">All games</h2>
         <p data-i18n="games.subtitle">Pick a game and jump right in.</p>
       </header>
+      <div class="library-tools">
+        <div class="chips" id="catChips" role="toolbar"></div>
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2a8 8 0 0 1 6.3 12.9l5.4 5.4-1.4 1.4-5.4-5.4A8 8 0 1 1 10 2zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg>
+          <input type="search" id="search" autocomplete="off" data-i18n-attr="placeholder:games.search;aria-label:games.search">
+        </label>
+      </div>
+      <div class="games-grid" id="gamesGrid"></div>
+      <p class="empty" id="gamesEmpty" hidden data-i18n="games.empty">No games match your search.</p>
+    </section>
 
-      <div class="games-grid">
-        <article class="game-card">
-          <div class="game-art art-tornado" aria-hidden="true">
-            <div class="art-maze"></div>
-            <div class="art-funnel"></div>
-            <div class="art-ball"></div>
-          </div>
-          <div class="game-info">
-            <h3 data-i18n="tm.title">Tornado Maze</h3>
-            <ul class="tags">
-              <li data-i18n="tm.tag1">3D</li><li data-i18n="tm.tag2">50 stages</li><li data-i18n="tm.tag3">Mobile ready</li>
-            </ul>
-            <p data-i18n="tm.desc">Escape 50 handcrafted 3D mazes.</p>
-            <div class="progress" aria-hidden="true"><span id="tmProgressBar"></span></div>
-            <p class="progress-text" id="tmProgressText"></p>
-            <div class="card-actions">
-              <button class="btn btn-gold" id="tmPlay" type="button" data-i18n="tm.play">Play now</button>
-              <button class="btn btn-ghost" id="tmStages" type="button" data-i18n="tm.stages">Choose stage</button>
-            </div>
-          </div>
-        </article>
-
-        <article class="game-card is-locked" aria-disabled="true">
-          <div class="game-art art-shadow" aria-hidden="true"><span>⚔️</span></div>
-          <div class="game-info">
-            <h3 data-i18n="sf.title">Shadow Fighter</h3>
-            <p data-i18n="sf.desc">A fast arcade brawler. Coming soon to the portal.</p>
-            <div class="card-actions">
-              <button class="btn btn-disabled" type="button" disabled data-i18n="sf.soon">Coming soon</button>
-            </div>
-          </div>
-        </article>
+    <!-- Hall of fame -->
+    <section class="section" id="hall" aria-labelledby="hallTitle">
+      <header class="section-head">
+        <h2 id="hallTitle" data-i18n="hof.title">Hall of Fame</h2>
+        <p data-i18n="hof.subtitle">Top 10 scores for every game on this device.</p>
+      </header>
+      <div class="hof">
+        <div class="hof-tabs" id="hofTabs" role="tablist"></div>
+        <div class="hof-panel" id="hofPanel" role="tabpanel"></div>
       </div>
     </section>
 
@@ -118,15 +126,15 @@
       <div class="about-grid">
         <div>
           <h2 id="aboutTitle" data-i18n="about.title">About</h2>
-          <p data-i18n="about.text">Obada Gaming is a small independent game portal.</p>
+          <p data-i18n="about.text"></p>
         </div>
         <div class="controls-card">
           <h3 data-i18n="about.controls">Controls</h3>
           <dl class="keys">
             <div><dt data-i18n="about.move">Move</dt><dd data-i18n="about.moveKeys">Arrows / WASD / Gamepad</dd></div>
+            <div><dt>⚔ / ⤒</dt><dd><kbd>Space</kbd> / <kbd>Enter</kbd></dd></div>
             <div><dt data-i18n="about.pause">Pause</dt><dd><kbd>P</kbd> / <kbd>Esc</kbd></dd></div>
             <div><dt data-i18n="about.restart">Restart</dt><dd><kbd>R</kbd></dd></div>
-            <div><dt data-i18n="about.map">Toggle map</dt><dd><kbd>M</kbd></dd></div>
           </dl>
           <p class="muted" data-i18n="about.touch">On touch screens use the on-screen pad.</p>
         </div>
@@ -135,9 +143,84 @@
   </main>
 
   <footer class="site-footer">
+    <div class="footer-inner">
+      <a class="logo" href="#home"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="assets/favicon.svg#mark"/></svg><span>Obada <b>Gaming</b></span></a>
+      <nav class="footer-links" id="footerGames" aria-label="Games"></nav>
+    </div>
     <p id="footerRights"></p>
     <button class="link-btn" id="resetBtn" type="button" data-i18n="footer.reset">Reset progress</button>
   </footer>
+
+  <!-- Arcade (2D games) -->
+  <div class="arcade" id="arcade" hidden>
+    <canvas class="arcade-canvas" aria-hidden="true"></canvas>
+    <div class="hud">
+      <button class="hud-btn" data-a="exit" type="button"><span aria-hidden="true" class="flip">←</span> <span data-i18n="arc.exit">Exit</span></button>
+      <div class="hud-center">
+        <span class="hud-stage" data-a="title"></span>
+        <span class="hud-timer" data-a="score">0</span>
+        <span class="hud-sub" data-a="info"></span>
+      </div>
+      <div class="hud-right">
+        <button class="hud-btn" data-a="pauseBtn" type="button" data-i18n-attr="aria-label:hud.pause;title:hud.pause">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="toast toast-gold" data-a="toast" aria-live="polite"></div>
+
+    <div class="joystick" data-a="joy" hidden aria-hidden="true"><div class="joy-knob" data-a="knob"></div></div>
+    <div class="dpad" data-a="dpad" hidden aria-hidden="true">
+      <button type="button" class="dpad-btn" data-dir="up" tabindex="-1">▲</button>
+      <button type="button" class="dpad-btn" data-dir="left" tabindex="-1">◀</button>
+      <button type="button" class="dpad-btn" data-dir="down" tabindex="-1">▼</button>
+      <button type="button" class="dpad-btn" data-dir="right" tabindex="-1">▶</button>
+    </div>
+    <button type="button" class="action-btn" data-a="action" hidden tabindex="-1" aria-hidden="true">⚔</button>
+
+    <div class="panel-backdrop" data-a="start" hidden>
+      <div class="panel" role="dialog" aria-modal="true">
+        <h2 data-a="startTitle"></h2>
+        <p data-a="startDesc"></p>
+        <p class="how" data-a="startHow"></p>
+        <p class="muted" data-a="startBest"></p>
+        <div class="panel-btns">
+          <button class="btn btn-gold btn-lg" type="button" data-a="play" data-i18n="arc.play">Play</button>
+          <button class="btn btn-ghost" type="button" data-a="menu" data-i18n="arc.menu">Back to games</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel-backdrop" data-a="pausePanel" hidden>
+      <div class="panel" role="dialog" aria-modal="true">
+        <h2 data-i18n="arc.pause">Paused</h2>
+        <div class="panel-btns">
+          <button class="btn btn-gold" type="button" data-a="resume" data-i18n="arc.resume">Resume</button>
+          <button class="btn btn-ghost" type="button" data-a="retry" data-i18n="pause.restart">Restart</button>
+          <button class="btn btn-ghost" type="button" data-a="menu" data-i18n="arc.menu">Back to games</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel-backdrop" data-a="overPanel" hidden>
+      <div class="panel panel-win" role="dialog" aria-modal="true">
+        <h2 data-i18n="arc.gameover">Game over</h2>
+        <p class="muted" data-i18n="arc.score">Score</p>
+        <p class="big-score" data-a="overScore">0</p>
+        <p class="win-record" data-a="overRecord" hidden data-i18n="arc.record">New high score!</p>
+        <p class="muted" data-a="overBest"></p>
+        <p class="muted" data-a="overRank"></p>
+        <div class="panel-btns">
+          <button class="btn btn-gold" type="button" data-a="retry" data-i18n="arc.retry">Play again</button>
+          <button class="btn btn-ghost" type="button" data-a="menu" data-i18n="arc.menu">Back to games</button>
+        </div>
+      </div>
+    </div>
+    <div class="panel-backdrop" data-a="error" hidden>
+      <div class="panel" role="alertdialog" aria-modal="true">
+        <p data-a="errorText"></p>
+        <div class="panel-btns"><button class="btn btn-gold" type="button" data-a="menu" data-i18n="arc.menu">Back to games</button></div>
+      </div>
+    </div>
+  </div>
 
   <!-- Stage picker -->
   <dialog class="modal" id="stageDialog" aria-labelledby="stageDialogTitle">
