@@ -25,7 +25,7 @@ export default {
       const moving = planets.length > 6 && Math.random() < Math.min(0.5, 0.1 + planets.length * 0.015);
       const p = {
         x, y, r, orbit: r + rand(34, 46), col: pick(PALETTES), ring: Math.random() < 0.35,
-        spin: (Math.random() < 0.5 ? -1 : 1) * rand(1.6, 2.4) * (1 + Math.min(0.8, planets.length * 0.02)),
+        spin: (Math.random() < 0.5 ? -1 : 1) * rand(1.6, 2.4) * (1 + Math.min(0.8, planets.length * 0.02)) * api.dm,
         move: moving ? { amp: rand(40, Math.max(60, W() / 2 - margin)), speed: rand(0.6, 1.3), base: W() / 2, ph: rand(0, 6) } : null,
         id: planets.length,
       };

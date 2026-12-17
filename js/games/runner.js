@@ -59,7 +59,7 @@ export default {
         layout();
         plats = []; coins = []; spikes = [];
         P = { x: 160, y: 420, vy: 0, ground: true, jumps: 0, coyote: 0, buffer: 0, spin: 0, run: 0 };
-        speed = 360; dist = 0; coinCount = 0; time = 0; camX = 0; dead = 0; jumpHeld = false;
+        speed = 360 * api.dm; dist = 0; coinCount = 0; time = 0; camX = 0; dead = 0; jumpHeld = false;
         plats.push({ x: -200, w: 1300, y: 420 });
         genX = 1100;
         generate(2600);
@@ -78,7 +78,7 @@ export default {
         if (dead) { dead -= dt * 1.2; P.vy += GRAVITY * dt; P.y += P.vy * dt; if (dead <= 0) api.over(); return; }
         if (!api.held('action') && !api.held('up') && jumpHeld && !api.touch) jumpHeld = false;
 
-        speed = Math.min(780, 360 + time * 9);
+        speed = Math.min(780 * api.dm, (360 + time * 9) * api.dm);
         const dx = speed * dt;
         P.x += dx; dist += dx; camX = P.x - 160;
         P.run += dt * speed * 0.04;

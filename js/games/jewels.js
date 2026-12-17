@@ -173,7 +173,7 @@ export default {
     return {
       reset() {
         layout(); grid = freshBoard(); state = 'idle'; sel = null; kbd = false; cursor = [3, 3];
-        combo = 0; timeLeft = 60; time = 0; drag = null; moves = 0; overT = 0;
+        combo = 0; timeLeft = ({ easy: 90, normal: 60, hard: 45 }[api.difficulty] ?? 60); time = 0; drag = null; moves = 0; overT = 0;
         parts.clear(); floats.clear(); api.setScore(0); api.setInfo('');
       },
       resize() { layout(); },

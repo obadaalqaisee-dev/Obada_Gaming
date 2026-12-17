@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 import { store } from './storage.js';
 import { sfx } from './audio.js';
 import { api } from './api.js';
+import { drawThumb } from './thumbs.js';
 
 const KEYMAP = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -12,11 +13,18 @@ const KEYMAP = {
 };
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 
+export const DIFFICULTIES = { easy: 0.75, normal: 1, hard: 1.35 };
+export const SCORE_MULT = { easy: 0.75, normal: 1, hard: 1.5 };
+
 export class Arcade {
-  constructor(root, { onExit, onScore } = {}) {
+  constructor(root, { onExit, onScore, onFinish, onStart } = {}) {
+    this.onStart = onStart;
     this.root = root;
     this.onExit = onExit;
     this.onScore = onScore;
+    this.onFinish = onFinish;
+    this.difficulty = 'normal';
+    this.raw = 0;
     const q = (s) => root.querySelector(s);
     this.el = {
       canvas: q('.arcade-canvas'), title: q('[data-a="title"]'), score: q('[data-a="score"]'), info: q('[data-a="info"]'),
@@ -26,6 +34,7 @@ export class Arcade {
       overBest: q('[data-a="overBest"]'), overRecord: q('[data-a="overRecord"]'), overRank: q('[data-a="overRank"]'), overGlobal: q('[data-a="overGlobal"]'),
       joy: q('[data-a="joy"]'), knob: q('[data-a="knob"]'), dpad: q('[data-a="dpad"]'), actionBtn: q('[data-a="action"]'),
       toast: q('[data-a="toast"]'), error: q('[data-a="error"]'), errorText: q('[data-a="errorText"]'),
+      diff: q('[data-a="diff"]'), overDiff: q('[data-a="overDiff"]'), fsBtn: q('[data-a="fullscreen"]'),
     };
     this.ctx = this.el.canvas.getContext('2d');
     this.state = 'closed'; // closed | loading | ready | playing | paused | over
@@ -71,8 +80,10 @@ export class Arcade {
     if (this.state === 'closed') return;
     this.state = 'closed';
     cancelAnimationFrame(this._raf);
+    this.game?.onPause?.();
     this.game?.destroy?.();
     this.game = null;
+    if (document.fullscreenElement === this.root) document.exitFullscreen?.().catch(() => {});
     this.held.clear();
     this._resetJoy();
     this.root.hidden = true;
@@ -82,12 +93,14 @@ export class Arcade {
   start() {
     if (!this.game) return;
     this._hidePanels();
-    this.score = 0;
+    this.score = 0; this.raw = 0;
     this.el.score.textContent = '0';
+    this.root.dataset.difficulty = this.difficulty;
     this.game.reset();
     this.state = 'playing';
     store.notePlay(this.entry.id);
     api.notePlay(this.entry.id);
+    this.onStart?.(this.entry.id);
     sfx.start();
     this._loop();
   }
@@ -98,6 +111,7 @@ export class Arcade {
     cancelAnimationFrame(this._raf);
     this.held.clear();
     this._resetJoy();
+    this.game?.onPause?.();
     this.el.pause.hidden = false;
     this.el.pause.querySelector('button')?.focus();
   }
@@ -106,6 +120,7 @@ export class Arcade {
     if (this.state !== 'paused') return;
     this.el.pause.hidden = true;
     this.state = 'playing';
+    this.game?.onResume?.();
     this._loop();
   }
 
@@ -115,8 +130,10 @@ export class Arcade {
     if (this.state !== 'playing') return;
     this.state = 'over';
     cancelAnimationFrame(this._raf);
+    this.game?.onPause?.();
     this._renderOnce();
     const id = this.entry.id;
+    this.el.overDiff.textContent = `${t(`diff.${this.difficulty}`)} · ×${SCORE_MULT[this.difficulty]}`;
     const prevBest = store.bestScore(id);
     const rank = store.addScore(id, this.score);
     const record = this.score > 0 && (prevBest == null || this.score > prevBest);
@@ -132,6 +149,7 @@ export class Arcade {
         this.onScore?.(id, this.score, record, r);
       });
     }
+    this.onFinish?.(id, this.score, { record, difficulty: this.difficulty });
     this.el.over.hidden = false;
     this.el.over.querySelector('button')?.focus();
     record ? sfx.win() : sfx.hit();
@@ -167,9 +185,16 @@ export class Arcade {
       sfx,
       held: (a) => self.held.has(a) || self._gpHeld(a),
       axis: () => self._axis(),
-      setScore(n) { self.score = Math.max(0, Math.floor(n)); self.el.score.textContent = self.score.toLocaleString(); },
-      addScore(n) { this.setScore(self.score + n); },
-      get score() { return self.score; },
+      // Games work with raw points; the shown/saved score includes the difficulty multiplier.
+      setScore(n) { self.raw = Math.max(0, n); self.score = Math.floor(self.raw * SCORE_MULT[self.difficulty]); self.el.score.textContent = self.score.toLocaleString(); },
+      addScore(n) { this.setScore(self.raw + n); },
+      get score() { return self.raw; },
+      /** 'easy' | 'normal' | 'hard' */
+      get difficulty() { return self.difficulty; },
+      /** Intensity multiplier: 0.75 easy, 1 normal, 1.35 hard. */
+      get dm() { return DIFFICULTIES[self.difficulty]; },
+      pause: () => self.pause(),
+      get playing() { return self.state === 'playing'; },
       setInfo(text) { self.el.info.textContent = text; },
       toast: (text, ms = 1400) => self._toast(text, ms),
       shake: (s = 8) => { self._shake = Math.max(self._shake, s); },
@@ -207,6 +232,7 @@ export class Arcade {
   _draw(dt = 0) {
     const { ctx } = this;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.direction = 'ltr'; // numbers & HUD layouts stay left-to-right in Arabic too
     if (this._shake > 0.2) {
       ctx.translate((Math.random() - 0.5) * this._shake, (Math.random() - 0.5) * this._shake);
       this._shake *= Math.pow(0.002, dt);
@@ -226,12 +252,22 @@ export class Arcade {
     const e = this.entry;
     this.state = 'ready';
     this.el.startTitle.textContent = t(e.titleKey);
+    const tag = this.root.querySelector('[data-a="startTag"]');
+    tag.textContent = e.tagline ? t(e.tagline) : t(e.descKey);
+    this.root.querySelector('[data-a="startFeats"]').innerHTML = (e.features || []).map((k) => `<li>${t(k).replace(/[<>&]/g, '')}</li>`).join('');
+    requestAnimationFrame(() => drawThumb(this.root.querySelector('[data-a="startCover"]'), e.id, 1.5));
     this.el.startDesc.textContent = t(e.howKey);
     this.el.startHow.textContent = t(isTouch() ? e.touchKey : e.keysKey);
+    this.difficulty = store.difficulty(e.id);
+    this._syncDiff();
     const best = store.bestScore(e.id);
     this.el.startBest.textContent = best != null ? t('arc.best', { n: best.toLocaleString() }) : '';
     this.el.start.hidden = false;
     this.el.playBtn.focus();
+  }
+
+  _syncDiff() {
+    this.el.diff.querySelectorAll('[data-diff]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.diff === this.difficulty)));
   }
 
   _toast(text, ms) {
@@ -284,6 +320,16 @@ export class Arcade {
     r.querySelector('[data-a="exit"]').addEventListener('click', () => this.onExit?.());
     r.querySelector('[data-a="pauseBtn"]').addEventListener('click', () => this.pause());
     this.el.playBtn.addEventListener('click', () => { sfx.unlock(); this.start(); });
+    this.el.diff.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-diff]'); if (!b) return;
+      this.difficulty = b.dataset.diff;
+      store.setDifficulty(this.entry.id, this.difficulty);
+      this._syncDiff(); sfx.click();
+    });
+    this.el.fsBtn.addEventListener('click', () => {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      else this.root.requestFullscreen?.().catch(() => {});
+    });
     r.querySelectorAll('[data-a="resume"]').forEach((b) => b.addEventListener('click', () => this.resume()));
     r.querySelectorAll('[data-a="retry"]').forEach((b) => b.addEventListener('click', () => this.start()));
     r.querySelectorAll('[data-a="menu"]').forEach((b) => b.addEventListener('click', () => this.onExit?.()));

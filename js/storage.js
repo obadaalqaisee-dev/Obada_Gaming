@@ -9,6 +9,10 @@ const DEFAULTS = {
   plays: {},       // gameId -> number of runs started
   lastPlayed: {},  // gameId -> timestamp
   favorites: [],
+  difficulty: {},   // gameId -> 'easy' | 'normal' | 'hard'
+  xp: 0,
+  achievements: {}, // id -> unlock timestamp
+  stats: {},        // counters for achievements
 };
 
 function read() {
@@ -56,7 +60,7 @@ export const store = {
 
   resetProgress() {
     state.tm = structuredClone(DEFAULTS.tm);
-    state.scores = {}; state.plays = {}; state.lastPlayed = {};
+    state.scores = {}; state.plays = {}; state.lastPlayed = {}; state.xp = 0; state.achievements = {}; state.stats = {};
     write();
   },
 
@@ -96,6 +100,18 @@ export const store = {
   recent(limit = 6) {
     return Object.entries(state.lastPlayed).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id);
   },
+
+  difficulty(id) { return state.difficulty?.[id] || 'normal'; },
+  setDifficulty(id, d) { (state.difficulty ||= {})[id] = d; write(); },
+
+  get xp() { return state.xp || 0; },
+  addXp(n) { state.xp = (state.xp || 0) + Math.max(0, Math.round(n)); write(); return state.xp; },
+  hasAchievement(id) { return !!state.achievements?.[id]; },
+  unlock(id) { if (this.hasAchievement(id)) return false; (state.achievements ||= {})[id] = Date.now(); write(); return true; },
+  achievementCount() { return Object.keys(state.achievements || {}).length; },
+  stat(k) { return state.stats?.[k] || 0; },
+  bumpStat(k, n = 1) { (state.stats ||= {})[k] = (state.stats[k] || 0) + n; write(); return state.stats[k]; },
+  maxStat(k, v) { (state.stats ||= {}); if (v > (state.stats[k] || 0)) { state.stats[k] = v; write(); } return state.stats[k]; },
 
   isFav(id) { return state.favorites.includes(id); },
   toggleFav(id) {

@@ -1,21 +1,31 @@
 // The game library. Add a game here (plus js/games/<id>.js, strings and a thumbnail) to list it on the portal.
 export const GAMES = [
   {
-    id: 'maze', type: 'maze', titleKey: 'tm.title', descKey: 'tm.desc', cats: ['3d', 'puzzle'], badge: 'hot',
+    id: 'strike', type: 'arcade', three: true, titleKey: 'strike.title', descKey: 'strike.desc', howKey: 'strike.how',
+    keysKey: 'strike.keys', touchKey: 'strike.touch', cats: ['3d', 'action', 'shooter'], badge: 'hot', accent: '#ff5722',
+    controls: { pad: 'joystick', action: true }, tagline: 'strike.tagline', features: ['strike.f1', 'strike.f2', 'strike.f3'],
+  },
+  {
+    id: 'racer', type: 'arcade', three: true, titleKey: 'racer.title', descKey: 'racer.desc', howKey: 'racer.how',
+    keysKey: 'racer.keys', touchKey: 'racer.touch', cats: ['3d', 'racing'], badge: 'hot', accent: '#ffc400',
+    controls: { pad: 'dpad', action: true }, tagline: 'racer.tagline', features: ['racer.f1', 'racer.f2', 'racer.f3'],
+  },
+  {
+    id: 'maze', type: 'maze', titleKey: 'tm.title', descKey: 'tm.desc', howKey: 'tm.how', keysKey: 'about.moveKeys', touchKey: 'about.touch', cats: ['3d', 'puzzle'], badge: 'hot',
     accent: '#1e88ff',
   },
   {
-    id: 'glider', type: 'arcade', titleKey: 'glider.title', descKey: 'glider.desc', howKey: 'glider.how',
+    id: 'glider', type: 'arcade', three: true, titleKey: 'glider.title', descKey: 'glider.desc', howKey: 'glider.how',
     keysKey: 'glider.keys', touchKey: 'glider.touch', cats: ['3d', 'action'], badge: 'new', accent: '#ff8a50',
     controls: { pad: 'joystick' },
   },
   {
-    id: 'tunnel', type: 'arcade', titleKey: 'tunnel.title', descKey: 'tunnel.desc', howKey: 'tunnel.how',
+    id: 'tunnel', type: 'arcade', three: true, titleKey: 'tunnel.title', descKey: 'tunnel.desc', howKey: 'tunnel.how',
     keysKey: 'tunnel.keys', touchKey: 'tunnel.touch', cats: ['3d', 'arcade'], badge: 'new', accent: '#ff2d75',
     controls: {},
   },
   {
-    id: 'guard', type: 'arcade', titleKey: 'guard.title', descKey: 'guard.desc', howKey: 'guard.how',
+    id: 'guard', type: 'arcade', three: true, titleKey: 'guard.title', descKey: 'guard.desc', howKey: 'guard.how',
     keysKey: 'guard.keys', touchKey: 'guard.touch', cats: ['3d', 'action'], badge: 'new', accent: '#80d8ff',
     controls: { action: true },
   },
@@ -61,6 +71,6 @@ export const GAMES = [
   },
 ];
 
-export const CATEGORIES = ['all', 'fav', 'action', 'arcade', 'puzzle', 'classic', '3d', 'kids'];
+export const CATEGORIES = ['all', 'fav', 'shooter', 'racing', 'action', '3d', 'arcade', 'puzzle', 'classic', 'kids'];
 
 export const byId = (id) => GAMES.find((g) => g.id === id);

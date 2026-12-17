@@ -1,6 +1,6 @@
 # Obada Gaming 👑
 
-A royal-themed games portal: **12 original browser games** (4 in 3D), an animated bilingual (Arabic / English) interface, global leaderboards and a zero-dependency Node.js backend with a database.
+A royal-themed games portal: **14 original browser games** (6 in 3D, including a first-person shooter and a circuit racer), an animated bilingual (Arabic / English) interface, global leaderboards and a zero-dependency Node.js backend with a database.
 
 ## ▶ Run it / التشغيل
 
@@ -44,10 +44,12 @@ The site still works as a plain static site (e.g. GitHub Pages). Without the bac
 
 - **Protections:** game ids and scores are validated, names are sanitised, POSTs are rate-limited per IP, request bodies are size-limited, security headers are sent, and only `index.html`, `css/`, `js/` and `assets/` are served (server code and the database are never exposed). Responses are gzip-compressed with ETag caching.
 
-## Games (12)
+## Games (14)
 
 | Game | Type | Idea |
 |---|---|---|
+| 🔫 **Strike Force** | 3D FPS | First-person shooter: rifle + shotgun with recoil and reload, 3 robot classes that flank and shoot back, headshots, explosive barrels, waves, radar |
+| 🏎️ **Royal Racer** | 3D racing | 3-lap circuit race vs 5 AI drivers: gears, grip and drifting, nitro, guardrails, speedometer, minimap, lap records, engine sound |
 | 🌪️ **Tornado Maze** | 3D | 50 seeded maze stages, roaming tornadoes, par times & ★★★ |
 | 🪂 **Sky Glider** | 3D | Fly over a sunset archipelago, thread golden rings to refill energy |
 | 🌀 **Hyper Tunnel** | 3D | Race down a neon tube, rotate around the walls through the gaps |
@@ -61,7 +63,7 @@ The site still works as a plain static site (e.g. GitHub Pages). Without the bac
 | 🐍 **Royal Snake** | 2D classic | Snake with golden apples and swipe controls |
 | 🃏 **Royal Memory** | 2D puzzle | Card pairs against an hourglass, boards grow each level |
 
-Every game works with the keyboard, mouse, gamepad and touch (joystick, D-pad, action button, swipe or tap, depending on the game). Scores go into the **Hall of Fame**, global (server mode) or on this device (top 10 per game). Direct links such as `index.html#play=tunnel` open a game straight away.
+Every arcade game has an **Easy / Normal / Hard** selector on its briefing screen (speed, enemies, time and lives change; scores ×0.75 / ×1 / ×1.5), and every launch opens with the cinematic **TORNADO GAMING · OBADA** intro followed by the game's title card (tagline, features, how to play). Every game works with the keyboard, mouse, gamepad and touch (joystick, D-pad, action button, swipe or tap, depending on the game). Scores go into the **Hall of Fame**, global (server mode) or on this device (top 10 per game). Direct links such as `index.html#play=tunnel` open a game straight away.
 
 ## Features
 - English / Arabic UI with full RTL layout (auto-detected, switchable).
@@ -92,6 +94,8 @@ tests/              node:test: maze + puzzle generation, headless run of every 2
 ```
 
 ## Interface
+Player **levels and XP** (Squire → Emperor) and **16 achievements** with unlock toasts. A fullscreen button sits in every game.
+
 Animated intro, ember particle background that reacts to the mouse, a shimmering title, floating icons, a featured carousel, scroll-reveal sections, count-up stats, 3D card tilt with a light spot, button ripples, a live score ticker and an online indicator. Everything is available in Arabic (RTL) and English. All motion turns off when the device asks for reduced motion.
 
 ## Develop

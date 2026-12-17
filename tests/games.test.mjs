@@ -19,12 +19,12 @@ function fakeCtx() {
   });
 }
 
-function fakeApi(w, h, touch) {
+function fakeApi(w, h, touch, difficulty = 'normal') {
   const held = new Set();
   let score = 0, over = 0;
   return {
     api: {
-      w, h, touch, lang: 'en',
+      w, h, touch, lang: 'en', difficulty, dm: { easy: 0.75, normal: 1, hard: 1.35 }[difficulty],
       safe: { top: 76, bottom: touch ? 200 : 16, left: 12, right: 12 },
       t: (k, v) => k + (v ? JSON.stringify(v) : ''),
       sfx: new Proxy({}, { get: () => () => {} }),
@@ -42,11 +42,11 @@ function fakeApi(w, h, touch) {
 
 const ACTIONS = ['up', 'down', 'left', 'right', 'action'];
 
-for (const g of GAMES.filter((x) => x.type === 'arcade' && !['glider', 'tunnel', 'guard'].includes(x.id))) {
-  for (const [w, h, touch] of [[1280, 800, false], [390, 844, true]]) {
-    test(`${g.id} runs (${w}x${h})`, async () => {
+for (const g of GAMES.filter((x) => x.type === 'arcade' && !x.three)) {
+  for (const [w, h, touch, diff] of [[1280, 800, false, 'normal'], [390, 844, true, 'easy'], [1024, 768, false, 'hard']]) {
+    test(`${g.id} runs (${w}x${h}, ${diff})`, async () => {
       const mod = await import(`../js/games/${g.id}.js`);
-      const harness = fakeApi(w, h, touch);
+      const harness = fakeApi(w, h, touch, diff);
       const game = mod.default.create(harness.api);
       game.resize?.(w, h);
       game.reset();

@@ -43,7 +43,7 @@ export default {
 
     function buildLevel() {
       const [c, r, tl] = levelSpec();
-      cols = c; rows = r; timeLeft = timeMax = tl;
+      cols = c; rows = r; timeLeft = timeMax = Math.round(tl / api.dm);
       const pairs = (c * r) / 2;
       const syms = shuffle(SYMBOLS.slice()).slice(0, pairs);
       cards = shuffle([...syms, ...syms]).map((s) => ({ s, flip: 0, target: 0, done: false, shake: 0 }));

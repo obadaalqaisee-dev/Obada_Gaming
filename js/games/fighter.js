@@ -42,7 +42,7 @@ export default {
       else if (side === 2) { x = rand(A.x, A.x + A.w); y = A.y + A.h + T.r; }
       else { x = A.x - T.r; y = rand(A.y, A.y + A.h); }
       const scale = 1 + Math.min(0.6, wave * 0.03);
-      enemies.push({ kind, ...T, x, y, vx: 0, vy: 0, hp: T.hp + (kind === 'boss' ? wave : 0), max: T.hp + (kind === 'boss' ? wave : 0), speed: T.speed * scale, hitT: 0, wob: Math.random() * 6 });
+      enemies.push({ kind, ...T, x, y, vx: 0, vy: 0, hp: T.hp + (kind === 'boss' ? wave : 0), max: T.hp + (kind === 'boss' ? wave : 0), speed: T.speed * scale * api.dm, hitT: 0, wob: Math.random() * 6 });
     }
 
     function swing() {
@@ -64,7 +64,7 @@ export default {
     return {
       reset() {
         layout();
-        P = { x: A.x + A.w / 2, y: A.y + A.h / 2, r: 15, fx: 1, fy: 0, hp: 5, inv: 0, swing: 0, cd: 0, hitSet: null, dead: 0, step: 0 };
+        P = { x: A.x + A.w / 2, y: A.y + A.h / 2, r: 15, fx: 1, fy: 0, hp: ({ easy: 7, normal: 5, hard: 3 }[api.difficulty] ?? 5), inv: 0, swing: 0, cd: 0, hitSet: null, dead: 0, step: 0 };
         enemies = []; hearts = []; wave = 0; combo = 1; comboT = 0; time = 0; banner = null;
         parts.clear(); floats.clear();
         api.setScore(0);
@@ -137,7 +137,7 @@ export default {
             const roll = Math.random();
             const kind = wave >= 4 && roll < 0.16 ? 'brute' : wave >= 2 && roll < 0.45 ? 'runner' : 'grunt';
             spawn(kind); waveLeft--;
-            spawnT = Math.max(0.25, 1.1 - wave * 0.06) * rand(0.6, 1.3);
+            spawnT = (Math.max(0.25, 1.1 - wave * 0.06) * rand(0.6, 1.3)) / api.dm;
           }
         } else if (!enemies.length && !banner) {
           api.addScore(50 * wave);

@@ -84,7 +84,7 @@ export default {
       const trail = new THREE.Mesh(trailGeo, trailMat);
       trail.scale.setScalar(size * 0.8);
       scene.add(m, trail);
-      const speed = (kind === 'big' ? 2.6 : kind === 'comet' ? 6 : 3.6) * (1 + wave * 0.07);
+      const speed = (kind === 'big' ? 2.6 : kind === 'comet' ? 6 : 3.6) * (1 + wave * 0.07) * api.dm;
       const vel = pos.clone().negate().normalize().multiplyScalar(speed);
       meteors.push({ m, trail, kind, size, vel, spin: tmp.randomDirection().clone().multiplyScalar(rand(1, 3)), hp: kind === 'big' ? 2 : 1 });
     }
@@ -134,7 +134,7 @@ export default {
       reset() {
         for (const mt of meteors || []) removeMeteor(mt);
         for (const l of lasers || []) scene.remove(l.line);
-        meteors = []; lasers = []; hp = 5; wave = 0; time = 0; combo = 1; comboT = 0; cd = 0; dead = 0; flash = 0; aim = null;
+        meteors = []; lasers = []; hp = ({ easy: 7, normal: 5, hard: 3 }[api.difficulty] ?? 5); wave = 0; time = 0; combo = 1; comboT = 0; cd = 0; dead = 0; flash = 0; aim = null;
         sparkLife.fill(0);
         api.setScore(0);
         startWave();
@@ -172,7 +172,7 @@ export default {
             spawnT -= dt;
             if (spawnT <= 0) {
               spawnMeteor(Math.random() < 0.05 ? 'comet' : undefined); toSpawn--;
-              spawnT = Math.max(0.28, 1.25 - wave * 0.08) * rand(0.6, 1.3);
+              spawnT = (Math.max(0.28, 1.25 - wave * 0.08) * rand(0.6, 1.3)) / api.dm;
             }
           } else if (!meteors.length && !banner) startWave();
         }
