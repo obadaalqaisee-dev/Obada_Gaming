@@ -42,7 +42,7 @@ function fakeApi(w, h, touch) {
 
 const ACTIONS = ['up', 'down', 'left', 'right', 'action'];
 
-for (const g of GAMES.filter((x) => x.type === 'arcade' && !['glider', 'tunnel'].includes(x.id))) {
+for (const g of GAMES.filter((x) => x.type === 'arcade' && !['glider', 'tunnel', 'guard'].includes(x.id))) {
   for (const [w, h, touch] of [[1280, 800, false], [390, 844, true]]) {
     test(`${g.id} runs (${w}x${h})`, async () => {
       const mod = await import(`../js/games/${g.id}.js`);

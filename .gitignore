@@ -1,0 +1,4 @@
+# Local database (scores, players) created by the server
+data/
+node_modules/
+.DS_Store

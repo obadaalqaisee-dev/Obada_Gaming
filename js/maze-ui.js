@@ -2,6 +2,7 @@
 import { t } from './i18n.js';
 import { store } from './storage.js';
 import { sfx } from './audio.js';
+import { api } from './api.js';
 import { TOTAL_STAGES, difficultyOf, formatTime, starsFor } from './maze.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -116,6 +117,7 @@ async function openGame(stage) {
   el.game.hidden = false;
   document.body.classList.add('is-playing');
   store.notePlay('maze');
+  api.notePlay('maze');
   hooks.onOpen?.();
   hidePanels();
   updateHudLabels();
@@ -231,6 +233,7 @@ function onWin({ stage, time, par }) {
   game.state = 'won';
   const stars = starsFor(time, par);
   const { record, previousBest } = store.recordRun(stage, time, stars);
+  api.submitScore('maze', store.totalStars()).then(() => hooks.onProgress?.());
   const final = stage >= TOTAL_STAGES;
 
   el.winTitle.textContent = final ? t('final.title') : t('win.title');

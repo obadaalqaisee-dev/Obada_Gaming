@@ -4,6 +4,35 @@ const GOLD = '#d4af37', GOLD_HI = '#f3d36b';
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
 
 const ART = {
+  guard(ctx, w, h, t) {
+    ctx.fillStyle = '#030212'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 50; i++) { ctx.fillStyle = `rgba(255,255,255,${(i * 31 % 10) / 12})`; ctx.fillRect((i * 89) % w, (i * 61) % h, 1.4, 1.4); }
+    const cx = w / 2, cy = h * 0.58, R = h * 0.26;
+    const ag = ctx.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.4); ag.addColorStop(0, 'rgba(79,195,247,.4)'); ag.addColorStop(1, 'rgba(79,195,247,0)');
+    ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(cx, cy, R * 1.4, 0, 7); ctx.fill();
+    const pg = ctx.createRadialGradient(cx - R * 0.4, cy - R * 0.4, 4, cx, cy, R); pg.addColorStop(0, '#5ab4f0'); pg.addColorStop(1, '#0f3f75');
+    ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+    ctx.fillStyle = '#4f9a4a'; ctx.beginPath(); ctx.ellipse(cx - R * 0.3 + Math.sin(t * 0.5) * 6, cy - R * 0.1, R * 0.35, R * 0.2, 0.4, 0, 7); ctx.fill();
+    const rocks = [[0.12, 0.2, 9], [0.85, 0.18, 12], [0.78, 0.8, 7], [0.2, 0.75, 8]];
+    rocks.forEach(([rx, ry, r], i) => {
+      const k = ((t * 0.25 + i * 0.25) % 1), x = rx * w + (cx - rx * w) * k * 0.5, y = ry * h + (cy - ry * h) * k * 0.5;
+      ctx.strokeStyle = 'rgba(255,112,67,.5)'; ctx.lineWidth = r; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - (cx - x) * 0.25, y - (cy - y) * 0.25); ctx.stroke();
+      ctx.fillStyle = '#8d6e63'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    });
+    if (Math.sin(t * 5) > 0.3) { ctx.strokeStyle = '#80d8ff'; ctx.lineWidth = 2; ctx.shadowColor = '#80d8ff'; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(cx + R * 0.7, cy - R * 0.7); ctx.lineTo(w * 0.83, h * 0.22); ctx.stroke(); ctx.shadowBlur = 0; }
+  },
+  jewels(ctx, w, h, t) {
+    const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#160a22'); g.addColorStop(1, '#07040c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    const cols = ['#ff5c7a', '#4fc3f7', '#69f0ae', '#ffd54a', '#ce93d8', '#ff9e57'];
+    const n = 7, c = Math.min(w / (n + 1), h / 4.6), x0 = (w - c * n) / 2, y0 = (h - c * 4) / 2;
+    for (let r = 0; r < 4; r++) for (let q = 0; q < n; q++) {
+      const k = (r * 3 + q * 5) % 6; const pulse = r === 1 && q >= 2 && q <= 4 ? 1 + Math.sin(t * 6) * 0.15 : 1;
+      const x = x0 + (q + 0.5) * c, y = y0 + (r + 0.5) * c + (r === 1 && q >= 2 && q <= 4 ? -Math.abs(Math.sin(t * 3)) * 4 : 0);
+      const rg = ctx.createRadialGradient(x - c * 0.12, y - c * 0.14, 1, x, y, c * 0.42); rg.addColorStop(0, '#fff'); rg.addColorStop(0.3, r === 1 && q >= 2 && q <= 4 ? cols[3] : cols[k]); rg.addColorStop(1, 'rgba(0,0,0,.6)');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(x, y, c * 0.38 * pulse, 0, 7); ctx.fill();
+    }
+  },
   glider(ctx, w, h, t) {
     const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f6b26b'); g.addColorStop(0.55, '#f4a46b'); g.addColorStop(0.56, '#1d6f9a'); g.addColorStop(1, '#0f3f5c');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
