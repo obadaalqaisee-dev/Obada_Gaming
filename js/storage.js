@@ -2,13 +2,21 @@
 import { TOTAL_STAGES } from './maze.js';
 
 const KEY = 'obada-gaming:v1';
-const DEFAULTS = { lang: null, muted: false, minimap: true, tm: { best: {}, stars: {}, unlocked: 1 } };
+const DEFAULTS = {
+  lang: null, muted: false, minimap: true, nickname: '',
+  tm: { best: {}, stars: {}, unlocked: 1 },
+  scores: {},      // gameId -> [{ name, score, date }] (top 10, best first)
+  plays: {},       // gameId -> number of runs started
+  lastPlayed: {},  // gameId -> timestamp
+  favorites: [],
+};
 
 function read() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!raw || typeof raw !== 'object') return structuredClone(DEFAULTS);
-    return { ...structuredClone(DEFAULTS), ...raw, tm: { ...structuredClone(DEFAULTS.tm), ...(raw.tm || {}) } };
+    const d = structuredClone(DEFAULTS);
+    return { ...d, ...raw, tm: { ...d.tm, ...(raw.tm || {}) }, favorites: Array.isArray(raw.favorites) ? raw.favorites : [] };
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -46,5 +54,46 @@ export const store = {
     return { record, previousBest };
   },
 
-  resetProgress() { state.tm = structuredClone(DEFAULTS.tm); write(); },
+  resetProgress() {
+    state.tm = structuredClone(DEFAULTS.tm);
+    state.scores = {}; state.plays = {}; state.lastPlayed = {};
+    write();
+  },
+
+  // ---- portal-wide data
+  get nickname() { return state.nickname || ''; },
+  set nickname(v) { state.nickname = String(v || '').trim().slice(0, 16); write(); },
+
+  /** Adds a score to the game's local top-10. Returns its 1-based rank, or 0 if it didn't place. */
+  addScore(id, score) {
+    if (!(score > 0)) return 0;
+    const list = (state.scores[id] ||= []);
+    const entry = { name: this.nickname || null, score, date: Date.now() };
+    list.push(entry);
+    list.sort((a, b) => b.score - a.score || a.date - b.date);
+    list.length = Math.min(list.length, 10);
+    write();
+    return list.indexOf(entry) + 1;
+  },
+  topScores(id) { return state.scores[id] || []; },
+  bestScore(id) { return state.scores[id]?.[0]?.score ?? null; },
+
+  notePlay(id) {
+    state.plays[id] = (state.plays[id] || 0) + 1;
+    state.lastPlayed[id] = Date.now();
+    write();
+  },
+  plays(id) { return state.plays[id] || 0; },
+  totalPlays() { return Object.values(state.plays).reduce((a, b) => a + b, 0); },
+  recent(limit = 6) {
+    return Object.entries(state.lastPlayed).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id);
+  },
+
+  isFav(id) { return state.favorites.includes(id); },
+  toggleFav(id) {
+    const i = state.favorites.indexOf(id);
+    if (i >= 0) state.favorites.splice(i, 1); else state.favorites.push(id);
+    write();
+    return i < 0;
+  },
 };

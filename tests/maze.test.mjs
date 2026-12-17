@@ -58,3 +58,15 @@ test('scoring helpers', () => {
   assert.equal(difficultyOf(11), 'medium');
   assert.equal(difficultyOf(31), 'hard');
 });
+
+test('prism path: every generated level is solvable and starts unsolved', async () => {
+  const { buildLevel, trace } = await import('../js/games/mirror.js');
+  for (let level = 1; level <= 40; level++) {
+    for (let k = 0; k < 10; k++) {
+      const L = buildLevel(level);
+      assert.equal(trace(L).hit, false, `level ${level} must not start solved`);
+      for (const row of L.grid) for (const c of row) if (c && c !== 'wall' && c.want) c.m = c.want;
+      assert.equal(trace(L).hit, true, `level ${level} must be solvable`);
+    }
+  }
+});
