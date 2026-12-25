@@ -1,6 +1,6 @@
 # Obada Gaming 👑
 
-A royal-themed games portal: **14 original browser games** (6 in 3D, including a first-person shooter and a circuit racer), an animated bilingual (Arabic / English) interface, global leaderboards and a zero-dependency Node.js backend with a database.
+A royal-themed games portal: **18 original browser games**, led by four large 3D games (racing, football, an FPS campaign and an open world), with an animated bilingual (Arabic / English) interface, global leaderboards and a zero-dependency Node.js backend with a database.
 
 ## ▶ Run it / التشغيل
 
@@ -38,16 +38,34 @@ The site still works as a plain static site (e.g. GitHub Pages). Without the bac
 | GET | `/api/stats` | players, plays, scores, best score per game |
 | GET | `/api/scores?game=<id>&limit=10` | global top players (best score per player) |
 | GET | `/api/scores/recent` | latest scores (live ticker) |
-| POST | `/api/scores` | `{ game, score, playerId, name }` returns `{ rank, best }` |
-| POST | `/api/plays` | `{ game, playerId }` |
+| POST | `/api/scores` | `{ game, score, playerId, name, run? }` returns `{ rank, best }`; studio games require `run` |
+| POST | `/api/plays` | `{ game, playerId }`; returns a signed `run` token for studio games |
 | POST | `/api/players` | `{ playerId, name }` renames a player everywhere |
 
 - **Protections:** game ids and scores are validated, names are sanitised, POSTs are rate-limited per IP, request bodies are size-limited, security headers are sent, and only `index.html`, `css/`, `js/` and `assets/` are served (server code and the database are never exposed). Responses are gzip-compressed with ETag caching.
 
-## Games (14)
+## The four studio games
+
+| | |
+|---|---|
+| ![Apex Dominion](docs/screenshots/apex.jpg) | ![Crown Football](docs/screenshots/football.jpg) |
+| **Apex Dominion** – circuit, street, sprint, drift and time-trial racing on 4 tracks, 6 cars, 10-event championship | **Crown Football** – 11 v 11 with offside, fouls, set pieces, cup, league career, shootouts and replays |
+| ![Iron Falcon](docs/screenshots/falcon.jpg) | ![Crown City](docs/screenshots/city.jpg) |
+| **Iron Falcon** – 4-mission FPS campaign, 5 weapons, soldiers that take cover and flank, a tank boss | **Crown City** – open world with 5 districts, traffic, police, day/night, 6 story missions and side jobs |
+
+They need a browser with **WebGL 2**. Graphics quality is chosen automatically and can be changed in each game's Settings (Low to Ultra, resolution, shadows, post effects, FPS counter). Keyboard + mouse, gamepad and touch are supported.
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): engine, game structure, how to add a game
+- [docs/ASSETS.md](docs/ASSETS.md): source and licence of every third-party file
+
+## All games (18)
 
 | Game | Type | Idea |
 |---|---|---|
+| 🏁 **Apex Dominion** | 3D racing | Championship racing with tyre-slip physics, weather and night races |
+| ⚽ **Crown Football** | 3D sports | Full 11-a-side football with cup, career and shootouts |
+| 🦅 **Iron Falcon** | 3D FPS | Four-mission campaign with tactical AI |
+| 🌆 **Crown City** | 3D open world | Drive, explore and take on missions in a living city |
 | 🔫 **Strike Force** | 3D FPS | First-person shooter: rifle + shotgun with recoil and reload, 3 robot classes that flank and shoot back, headshots, explosive barrels, waves, radar |
 | 🏎️ **Royal Racer** | 3D racing | 3-lap circuit race vs 5 AI drivers: gears, grip and drifting, nitro, guardrails, speedometer, minimap, lap records, engine sound |
 | 🌪️ **Tornado Maze** | 3D | 50 seeded maze stages, roaming tornadoes, par times & ★★★ |
@@ -63,13 +81,13 @@ The site still works as a plain static site (e.g. GitHub Pages). Without the bac
 | 🐍 **Royal Snake** | 2D classic | Snake with golden apples and swipe controls |
 | 🃏 **Royal Memory** | 2D puzzle | Card pairs against an hourglass, boards grow each level |
 
-Every arcade game has an **Easy / Normal / Hard** selector on its briefing screen (speed, enemies, time and lives change; scores ×0.75 / ×1 / ×1.5), and every launch opens with the cinematic **TORNADO GAMING · OBADA** intro followed by the game's title card (tagline, features, how to play). Every game works with the keyboard, mouse, gamepad and touch (joystick, D-pad, action button, swipe or tap, depending on the game). Scores go into the **Hall of Fame**, global (server mode) or on this device (top 10 per game). Direct links such as `index.html#play=tunnel` open a game straight away.
+Every arcade game has an **Easy / Normal / Hard** selector on its briefing screen (speed, enemies, time and lives change; scores ×0.75 / ×1 / ×1.5), and every launch opens with the cinematic **OBADA AL QAISEE PRESENTS** intro followed by the game's title card (tagline, features, how to play). Every game works with the keyboard, mouse, gamepad and touch (joystick, D-pad, action button, swipe or tap, depending on the game). Scores go into the **Hall of Fame**, global (server mode) or on this device (top 10 per game). Direct links such as `index.html#play=tunnel` open a game straight away.
 
 ## Features
 - English / Arabic UI with full RTL layout (auto-detected, switchable).
 - Responsive layout. Touch controls appear on any touch device, phone or tablet.
 - Phone back button exits the game. The game auto-pauses when the tab is hidden.
-- three.js is loaded lazily only when you press Play, so the portal itself loads instantly.
+- three.js ships with the site (no CDN) and is loaded only when you press Play, so the portal itself loads instantly and 3D games work offline.
 
 ## Project structure
 ```
@@ -77,6 +95,10 @@ index.html          markup + SEO / Open Graph meta
 css/style.css       all styles
 js/app.js           portal: carousel, library, search, favorites, hall of fame, launching
 js/catalog.js       the game library (add a game here)
+js/engine/          shared engine for the four studio games (see docs/ARCHITECTURE.md)
+js/games3d/<id>/    apex, football, falcon, city: simulation + presentation
+js/vendor/three/    three.js r160 and the addons in use
+assets/             models, HDRI lighting, sounds, covers (licences in docs/ASSETS.md)
 js/arcade.js        shared shell for arcade games: loop, HUD, panels, input, scores
 js/games/*.js       one file per arcade game (glider/tunnel use three.js)
 js/thumbs.js        procedural animated cover art for every card
@@ -94,12 +116,12 @@ tests/              node:test: maze + puzzle generation, headless run of every 2
 ```
 
 ## Interface
-Player **levels and XP** (Squire → Emperor) and **16 achievements** with unlock toasts. A fullscreen button sits in every game.
+Player **levels and XP** (Squire → Emperor) and **20 achievements** with unlock toasts. A fullscreen button sits in every game.
 
 Animated intro, ember particle background that reacts to the mouse, a shimmering title, floating icons, a featured carousel, scroll-reveal sections, count-up stats, 3D card tilt with a light spot, button ripples, a live score ticker and an online indicator. Everything is available in Arabic (RTL) and English. All motion turns off when the device asks for reduced motion.
 
 ## Develop
 ```bash
-npm test      # 24 tests: maze/puzzle generation, headless game runs, database + HTTP API
+npm test      # maze/puzzles, headless races, matches, missions and city days, engine, database + HTTP API
 npm start     # server + open browser
 ```

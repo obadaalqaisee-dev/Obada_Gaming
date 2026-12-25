@@ -57,6 +57,20 @@ test('HTTP API', async (t) => {
   r = await post('/api/scores', { game: 'maze', score: 151, playerId: 'abcdefgh-1234' });
   assert.equal(r.status, 400, 'maze stars are capped');
 
+  // Studio games need a signed, single-use run token and a plausible score.
+  const pid = 'abcdefgh-1234', sc = (score, run, game = 'apex', playerId = pid) => post('/api/scores', { game, score, playerId, run }).then(async (x) => [x.status, (await x.json()).error]);
+  assert.deepEqual(await sc(500), [400, 'run_required']);
+  const play = await (await post('/api/plays', { game: 'apex', playerId: pid })).json();
+  assert.ok(play.run, 'token issued');
+  assert.equal((await (await post('/api/plays', { game: 'snake', playerId: pid })).json()).run, undefined);
+  assert.deepEqual(await sc(500, `${play.run}x`), [400, 'bad_run']);
+  assert.deepEqual(await sc(500, play.run.replace('apex', 'city'), 'city'), [400, 'bad_run'], 'token is bound to its game');
+  assert.deepEqual(await sc(500, play.run, 'apex', 'someone-else-1'), [400, 'bad_run'], 'token is bound to its player');
+  assert.deepEqual(await sc(500, play.run), [400, 'implausible_score'], 'finishing in milliseconds is rejected');
+
+  const glb = await fetch(`${base}/assets/models/worker.glb`); assert.equal(glb.headers.get('content-type'), 'model/gltf-binary');
+  assert.equal((await fetch(`${base}/js/vendor/three/three.module.min.js`)).status, 200);
+
   const top = await (await fetch(`${base}/api/scores?game=jewels`)).json();
   assert.equal(top.scores[0].name, 'Obada', 'name is sanitised');
 

@@ -162,6 +162,7 @@ export class Renderer {
   }
 
   dispose() {
+    this.onLost = null; this.lost = true; // forceContextLoss() below fires a late event
     disposeTree(this.scene);
     this.composer?.dispose(); this.passes.forEach((p) => p.dispose?.());
     this.gl.dispose(); this.gl.forceContextLoss(); this.gl.domElement.remove();

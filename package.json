@@ -1,8 +1,8 @@
 {
   "name": "obada-gaming",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "Obada Gaming \u2014 a royal games portal with 3D and 2D browser games, global leaderboards and a zero-dependency Node.js backend.",
+  "description": "Obada Gaming — a royal games portal with 3D and 2D browser games, global leaderboards and a zero-dependency Node.js backend.",
   "type": "module",
   "scripts": {
     "start": "node --no-warnings server/server.js --open",

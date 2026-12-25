@@ -100,6 +100,8 @@ export class Studio {
   }
   applyGraphics() { this.renderer.settings = this.settings; this.renderer.applyQuality(); this.game?.qualityChanged?.(); this.renderer.render(0); }
 
+  /** Saves a score without leaving the game (open-ended games call it when the player quits). */
+  bank(score) { score = Math.floor(score * (SCORE_MULT[this.difficulty] || 1)); if (this.finished || !(score > 0)) return; this.finished = true; const id = this.entry.id; store.addScore(id, score); if (api.online) api.submitScore(id, score).then((r) => this.hooks.onScore?.(id, score, false, r)); this.hooks.onFinish?.(id, score, { difficulty: this.difficulty }); }
   /** End of a run → saves the score, awards XP and shows the results screen. */
   finish({ title, win, score = 0, stats = [], body = [], actions = [], kicker = '' }) {
     if (this.finished) return; this.finished = true; this.state = 'over'; this.input.enabled = false; this.input.unlock(); this.touchEl.hidden = true; this.pauseBtn.hidden = true; this.audio.stopLoops(); this.audio.stopMusic(); this.audio.fanfare(win);

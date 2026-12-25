@@ -3,7 +3,22 @@ const GOLD = '#d4af37', GOLD_HI = '#f3d36b';
 
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
 
+// Studio games use captures of real gameplay as cover art, with a slow pan so the cards feel alive.
+const COVERS = new Map();
+function cover(id) {
+  if (!COVERS.has(id)) { const im = new Image(); im.decoding = 'async'; im.onload = () => { for (const it of live) if (it.id === id) { it.draw(it.ctx, it.w, it.h, 0.6); } im.waiting?.forEach((f) => f()); }; im.src = `assets/covers/${id}.jpg`; im.waiting = []; COVERS.set(id, im); }
+  return COVERS.get(id);
+}
+const photo = (id) => (ctx, w, h, t) => {
+  const im = cover(id); ctx.fillStyle = '#0b0c10'; ctx.fillRect(0, 0, w, h);
+  if (!im.complete || !im.naturalWidth) { if (im.waiting.length < 24) im.waiting.push(() => photo(id)(ctx, w, h, t)); return; }
+  const z = 1.08 + Math.sin(t * 0.25) * 0.04, k = Math.max(w / im.naturalWidth, h / im.naturalHeight) * z, iw = im.naturalWidth * k, ih = im.naturalHeight * k;
+  ctx.drawImage(im, (w - iw) / 2 + Math.sin(t * 0.18) * (iw - w) * 0.45, (h - ih) / 2, iw, ih);
+  const g = ctx.createLinearGradient(0, h * 0.55, 0, h); g.addColorStop(0, 'rgba(5,5,8,0)'); g.addColorStop(1, 'rgba(5,5,8,.55)'); ctx.fillStyle = g; ctx.fillRect(0, h * 0.55, w, h * 0.45);
+};
+
 const ART = {
+  apex: photo('apex'), football: photo('football'), falcon: photo('falcon'), city: photo('city'),
   strike(ctx, w, h, t) {
     const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1b2440'); g.addColorStop(0.55, '#c26b4a'); g.addColorStop(0.62, '#f0a060'); g.addColorStop(0.63, '#4a4c50'); g.addColorStop(1, '#2a2b2e');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
@@ -236,7 +251,7 @@ export function mountThumb(canvas, id) {
   const draw = ART[id];
   if (!draw) return;
   const ctx = canvas.getContext('2d');
-  const item = { canvas, ctx, draw, visible: false };
+  const item = { canvas, ctx, draw, id, visible: false };
   const size = () => {
     const dpr = Math.min(devicePixelRatio || 1, 2);
     const w = canvas.clientWidth || 320, h = canvas.clientHeight || 180;

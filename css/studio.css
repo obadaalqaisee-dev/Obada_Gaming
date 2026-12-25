@@ -5,8 +5,8 @@
 .studio button{font:inherit;color:inherit;cursor:pointer}
 .studio button:focus-visible,.studio input:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
 .st-exit,.st-pausebtn{position:absolute;z-index:40;top:max(14px,env(safe-area-inset-top));width:40px;height:40px;border-radius:4px;border:1px solid var(--line);background:rgba(0,0,0,.45);opacity:.75;font-size:14px!important}
-.st-exit{inset-inline-end:14px}.st-pausebtn{inset-inline-end:62px}.st-exit:hover,.st-pausebtn:hover{opacity:1;border-color:var(--ac)}
-.studio.is-playing .st-exit{display:none}.studio.is-playing .st-pausebtn{inset-inline-end:14px}
+.st-exit{right:14px}.st-pausebtn{right:62px}.st-exit:hover,.st-pausebtn:hover{opacity:1;border-color:var(--ac)}
+.studio.is-playing .st-exit{display:none}.studio.is-playing .st-pausebtn{right:14px}
 .st-fps{position:absolute;z-index:60;top:4px;left:50%;transform:translateX(-50%);font:11px ui-monospace,monospace;color:#9f9;background:rgba(0,0,0,.6);padding:2px 8px;direction:ltr}
 /* loading */
 .st-load{position:absolute;inset:0;z-index:30;display:grid;place-content:center;justify-items:center;gap:16px;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--ac) 16%,#0a0a0d),#040405 70%);transition:opacity .45s}
@@ -69,3 +69,4 @@
 @media (max-width:640px){.st-body,.st-box header,.st-actions{padding-inline:16px}.st-main-l{max-width:none}.st-side{display:none}.st-main{background:linear-gradient(0deg,rgba(3,3,5,.92) 30%,rgba(3,3,5,.35))}.st-main-l{justify-content:flex-end;width:100%}.st-bar{grid-template-columns:90px 1fr}}
 @media (max-height:480px){.st-title{font-size:32px}.st-tag{display:none}.st-list{grid-template-columns:1fr 1fr}.st-btn{padding:7px 14px}.st-tbtn{width:48px;height:48px}.st-tbtn.big{width:62px;height:62px}.st-stick{width:104px;height:104px}.st-box header{padding-top:10px}.st-actions{padding-block:8px 10px}}
 @media (prefers-reduced-motion:reduce){.st-screen,.st-box,.st-main-l{transition:none}}
+@media(pointer:coarse){.st-sub{max-width:46vw;bottom:8px;font-size:12px}}
