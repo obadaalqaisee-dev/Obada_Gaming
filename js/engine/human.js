@@ -9,6 +9,7 @@ export const SKINS = [[0.62, 0.42, 0.29], [0.5, 0.31, 0.19], [0.36, 0.21, 0.12],
 export const HAIRS = [[0.02, 0.014, 0.01], [0.06, 0.032, 0.015], [0.2, 0.11, 0.04], [0.42, 0.28, 0.11], [0.3, 0.3, 0.3], [0.16, 0.05, 0.02]];
 const FINGER = /^(Index|Middle|Ring|Pinky|Thumb)\d/;
 const UPPER = /^(Abdomen|Torso|Chest|Neck|Head|Shoulder|UpperArm|LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)/;
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const templates = new Map(), clipCache = new Map();
 export const clearHumans = () => { templates.clear(); clipCache.clear(); };
 
@@ -127,6 +128,10 @@ export class Human {
     if (this.one) this.one.a.setEffectiveWeight(Math.max(0.0001, this.oneW));
     this.mixer.update(dt);
     if (this.aimPitch) { this.bones.Torso?.rotateX(-this.aimPitch * 0.5); this.bones.Chest?.rotateX(-this.aimPitch * 0.5); }
+  }
+  /** Bends a limb so bone→child points along a world direction (weight 0…1). Call after update(). */
+  aimBone(name, child, dx, dy, dz, w = 1) {
+    const b = this.bones[name], c = this.bones[child]; if (!b || !c || w <= 0) return; b.updateWorldMatrix(true, false); c.updateWorldMatrix(false, false); _a.setFromMatrixPosition(b.matrixWorld); _b.setFromMatrixPosition(c.matrixWorld).sub(_a).normalize(); _q.setFromUnitVectors(_b, _a.set(dx, dy, dz).normalize()); _q2.identity().slerp(_q, w); b.parent.getWorldQuaternion(_q); const inv = _q3.copy(_q).invert(); b.quaternion.premultiply(_q).premultiply(_q2).premultiply(inv); b.updateMatrix(); b.updateMatrixWorld(true);
   }
   _off(k) { const a = this.act[k]; if (a) { a.stop(); delete this.act[k]; } }
   /** Attach an object to a bone, compensating the rig's internal scale. */
