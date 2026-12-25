@@ -25,6 +25,7 @@ the hall of fame are shared by all three.
 | `audio.js` | Master / music / effects buses, lazy samples, positional sound, engine synth, generated music |
 | `assets.js` | Cached GLB (meshopt) and HDRI (PMREM) loading with progress |
 | `human.js` | One-draw-call characters, per-pixel kits and camouflage, locomotion blending, upper-body layers, two-bone IK |
+| `face.js` | Realistic heads: identities morphed from one anatomical head, painted skin / eyes / brows / stubble, hair, beards, headscarves |
 | `vehicles.js` | Lofted car bodies (7 types), clearcoat paint, lights, dents, dirt; full and traffic detail levels |
 | `sky.js` | Sky, clouds, stars, time-of-day presets, continuous day/night, rain and snow |
 | `fx.js` | Pooled GPU particles, explosions, tracers, decals, skid marks |

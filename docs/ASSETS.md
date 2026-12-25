@@ -23,6 +23,14 @@ Author **Quaternius** (https://quaternius.com), obtained through the npm package
 | `hooded_adventurer.glb` | Female pedestrians |
 | `tank_heavy.glb` | Iron Falcon tank boss |
 
+### Realistic head
+
+| File | Source and licence |
+|---|---|
+| `head.bin` | Head surface of the MakeHuman base body (**CC0 1.0**, https://github.com/makehumancommunity/makehuman), taken from `anatomy-female.glb` in `open-anatomy-3d` (models **CC BY 4.0**, https://github.com/MervinR07/open-anatomy-3d). Changes: head and neck cut out, welded, simplified to two detail levels and packed. No BodyParts3D or HuBMAP geometry is included. |
+
+Every face in the games is generated from it by `js/engine/face.js`. The identities are random, and none is modelled on a real person.
+
 ## HDRI lighting — CC0 1.0
 
 By **Poly Haven** (https://polyhaven.com/hdris), taken from `@pmndrs/assets@1.7.0` (CC0-1.0), which resizes them to 512×256 EXR.

@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, wrapAngle } from './math.js';
+import { buildFace, faceHead, faceUniforms, identity, loadHead, headReady } from './face.js';
 
-export const SKINS = [[0.62, 0.42, 0.29], [0.5, 0.31, 0.19], [0.36, 0.21, 0.12], [0.2, 0.11, 0.065], [0.72, 0.5, 0.37], [0.11, 0.06, 0.04]];
+export const SKINS = [[0.53, 0.35, 0.24], [0.5, 0.31, 0.19], [0.36, 0.21, 0.12], [0.2, 0.11, 0.065], [0.6, 0.41, 0.3], [0.11, 0.06, 0.04]];
 export const HAIRS = [[0.02, 0.014, 0.01], [0.06, 0.032, 0.015], [0.2, 0.11, 0.04], [0.42, 0.28, 0.11], [0.3, 0.3, 0.3], [0.16, 0.05, 0.02]];
 const FINGER = /^(Index|Middle|Ring|Pinky|Thumb)\d/;
 const UPPER = /^(Abdomen|Torso|Chest|Neck|Head|Shoulder|UpperArm|LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)/;
@@ -34,14 +35,16 @@ function smoothNormals(P, N, R) {
 }
 
 /** Standard material whose clothing zones (aZone > 0) are painted per pixel from the rest pose: kits, numbers, camouflage. */
-function clothMaterial(cloth) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 }); if (!cloth) return m;
+function clothMaterial(body, face) {
+  const cloth = face ? { id: `${body?.id || 'plain'}+face`, uniforms: { ...body?.uniforms, ...faceUniforms(face) }, head: `${body?.head || ''}\n${faceHead}`, body: body?.body || '' } : body;
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0 }); m.userData.env = 0.6; if (!cloth) return m;
   m.userData.u = {}; for (const [k, v] of Object.entries(cloth.uniforms)) m.userData.u[k] = { value: Array.isArray(v) ? new THREE.Color(...v) : v };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData.u);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRest; attribute float aZone; varying vec3 vRest; varying float vZone;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=aRest; vZone=aZone;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying float vZone;\n${Object.entries(cloth.uniforms).map(([k, v]) => `uniform ${Array.isArray(v) ? 'vec3' : typeof v === 'number' ? 'float' : 'sampler2D'} ${k};`).join('')}\n${cloth.head || ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\nif(vZone>0.5){ vec3 c=diffuseColor.rgb; vec3 R=vRest; bool arm=vZone>1.5; ${cloth.body} float wv=sin(R.x*900.0)*sin(R.y*900.0); diffuseColor.rgb=c*(0.96+0.05*wv); }`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${face ? 'if(vZone>2.5){ vec3 R=vRest; diffuseColor.rgb=vZone<3.5?paintFace(diffuseColor.rgb,R):vZone<4.5?paintEye(normalize(R)):vZone<5.5?paintHair(diffuseColor.rgb,R):vZone<6.5?paintScarf(diffuseColor.rgb,R):vZone<7.5?paintBeard(diffuseColor.rgb,R):vZone<8.5?paintScalpHair(diffuseColor.rgb,R):paintScarfEdge(diffuseColor.rgb,R); } else ' : ''}if(vZone>0.5){ vec3 c=diffuseColor.rgb; vec3 R=vRest; bool arm=vZone>1.5; ${cloth.body} float wv=sin(R.x*900.0)*sin(R.y*900.0); diffuseColor.rgb=c*(0.96+0.05*wv); }`);
+    if (face) s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(vZone>2.5) roughnessFactor=faceRough;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vZone>2.5&&vZone<3.5) totalEmissiveRadiance+=faceGlow*1.3;');
   };
   m.customProgramCacheKey = () => cloth.id; return m;
 }
@@ -59,7 +62,7 @@ function buildTemplate(gltf, look) {
   const ref = meshes.reduce((a, b) => (b.skeleton.bones.length > a.skeleton.bones.length ? b : a)), bones = ref.skeleton.bones, refInv = ref.skeleton.boneInverses;
   const P = [], N = [], C = [], SI = [], SW = [], RS = [], ZN = [], v = new THREE.Vector3(), n = new THREE.Vector3(), w = new THREE.Vector3(), tmp = new THREE.Vector3(), Q = new THREE.Matrix4(), NQ = new THREE.Matrix3(), BM = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, refInv[i]));
   for (const m of meshes) {
-    const mat = m.material, g = m.geometry; if (look.drop?.some((d) => mat.name === d || m.name.includes(d) || m.parent?.name.includes(d))) continue;
+    const mat = m.material, g = m.geometry; if (look.face && headReady() && /_Head/.test(`${m.name} ${m.parent?.name}`)) continue; if (look.drop?.some((d) => mat.name === d || m.name.includes(d) || m.parent?.name.includes(d))) continue;
     const map = m.skeleton.bones.map((b) => bones.indexOf(b)); const j = map.findIndex((x) => x >= 0);
     Q.copy(refInv[map[j]]).invert().multiply(m.skeleton.boneInverses[j]); NQ.getNormalMatrix(Q);
     const pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, idx = g.index;
@@ -79,15 +82,20 @@ function buildTemplate(gltf, look) {
     }
   }
   smoothNormals(P, N, RS);
+  const face = look.face && buildFace(look.face, look.fit); if (face) { // graft the realistic head: rigid on the Head bone, blending into the neck
+    const hb = bones.findIndex((b) => b.name === 'Head'), nb = bones.findIndex((b) => b.name === 'Neck'), inv = BM[hb].clone().invert(), nm = new THREE.Matrix3().getNormalMatrix(inv); for (let i = 0; i < face.zone.length; i++) { const k = i * 3; v.set(face.p[k], face.p[k + 1], face.p[k + 2]); const h = clamp((v.y - 1.52) / 0.05, 0, 1); v.applyMatrix4(inv); n.set(face.n[k], face.n[k + 1], face.n[k + 2]).applyMatrix3(nm).normalize(); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(face.c[k], face.c[k + 1], face.c[k + 2]); SI.push(hb, nb, 0, 0); SW.push(h, 1 - h, 0, 0); RS.push(face.rest[k], face.rest[k + 1], face.rest[k + 2]); ZN.push(face.zone[i]); }
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute('aRest', new THREE.Float32BufferAttribute(RS, 3)); g.setAttribute('aZone', new THREE.Float32BufferAttribute(ZN, 1)); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
-  const mesh = new THREE.SkinnedMesh(g, clothMaterial(look.cloth)); mesh.name = 'body'; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-  meshes.forEach((m) => m.removeFromParent()); src.add(mesh); mesh.bind(new THREE.Skeleton(bones, refInv), new THREE.Matrix4());
+  const mesh = new THREE.SkinnedMesh(g, clothMaterial(look.cloth, face ? look.face : null)); mesh.name = 'body'; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  const loose = []; src.traverse((o) => { if (o.isMesh) loose.push(o); }); loose.forEach((m) => m.removeFromParent()); // rigid props (e.g. a sword) too
+  src.add(mesh); mesh.bind(new THREE.Skeleton(bones, refInv), new THREE.Matrix4());
   return src;
 }
 
+export { identity };
 export async function humanTemplate(assets, look) {
   const key = look.key; if (templates.has(key)) return templates.get(key);
-  const gltf = await assets.model(look.model || 'adventurer');
+  const [gltf] = await Promise.all([assets.model(look.model || 'adventurer'), look.face ? loadHead() : null]);
   if (!templates.has(key)) templates.set(key, { scene: buildTemplate(gltf, look), clips: clipsOf(gltf, look.model || 'adventurer') });
   return templates.get(key);
 }
@@ -97,7 +105,7 @@ export class Human {
   constructor(tpl, { scale = 1, light = false, uniforms = null } = {}) {
     this.root = new THREE.Group(); this.model = SkeletonUtils.clone(tpl.scene); this.root.add(this.model); this.model.scale.multiplyScalar(scale);
     this.bones = {}; this.model.traverse((o) => { if (o.isBone) this.bones[o.name] = o; if (o.isSkinnedMesh) this.mesh = o; });
-    if (uniforms) { const src = this.mesh.material, m = this.mesh.material = src.clone(); m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; const u = {}; for (const [k, v] of Object.entries(src.userData.u || {})) u[k] = { value: v.value }; for (const [k, v] of Object.entries(uniforms)) u[k] = { value: v }; const inject = src.onBeforeCompile; m.onBeforeCompile = (sh, r) => { inject.call(src, sh, r); Object.assign(sh.uniforms, u); }; }
+    if (uniforms) { const src = this.mesh.material, m = this.mesh.material = src.clone(); m.userData.env = 0.6; m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; const u = {}; for (const [k, v] of Object.entries(src.userData.u || {})) u[k] = { value: v.value }; for (const [k, v] of Object.entries(uniforms)) u[k] = { value: v }; const inject = src.onBeforeCompile; m.onBeforeCompile = (sh, r) => { inject.call(src, sh, r); Object.assign(sh.uniforms, u); }; }
     this.mixer = new THREE.AnimationMixer(this.model); this.clips = tpl.clips; this.upperKey = light ? 'light' : 'upper'; this.act = {}; this.loco = { Idle_Neutral: 1 }; this.w = {}; this.pose = null; this.poseW = 0; this.one = null; this.oneW = 0; this.speed = 0; this.dir = 0; this.aimPitch = 0; this.phase = Math.random();
   }
   _a(name) { let a = this.act[name]; if (!a) { const c = this.clips[name]; if (!c) return null; a = this.act[name] = this.mixer.clipAction(c); a.play(); a.setEffectiveWeight(0); if (/^(Idle|Walk|Run)/.test(name)) a.time = this.phase * c.duration; } return a; }
@@ -150,17 +158,23 @@ export class Human {
 
 // ------------------------------------------------------------------ looks
 
+/** Everyday clothes: the source model's pauldrons are left out. */
+const NOPADS = (p) => (/^(Metal|Gold)$/.test(p.mat) && p.cy > 1.2 ? false : null);
+/** Where the head sits on each body. */
+const FIT = { hooded_adventurer: { top: 1.76, cz: 0.05, scale: 1.06 } };
 /** Everyday person: jacket / T-shirt, trousers / shorts, shoes, skin, hair. */
 export function civilianLook(r, id) {
-  const hue = () => new THREE.Color().setHSL(r(), 0.25 + r() * 0.4, 0.12 + r() * 0.3).toArray(), fem = r() < 0.35, skin = r.pick(SKINS), hair = r.pick(HAIRS), top = hue(), trim = hue(), pants = r.pick([[0.03, 0.045, 0.09], [0.02, 0.02, 0.025], [0.2, 0.16, 0.1], [0.08, 0.09, 0.1], [0.06, 0.08, 0.05]]), tee = r() < 0.55, beard = r() < 0.35;
-  if (fem) return { key: `civ${id}`, model: 'hooded_adventurer', drop: ['Sword'], colors: { Skin: skin, Brown: hair, Black: pants, LightBrown: top, DarkBrown: trim, Metal: trim, Gold: [0.5, 0.36, 0.1] } };
-  return { key: `civ${id}`, model: 'adventurer', drop: ['Backpack'], colors: { Skin: skin, Hair: hair, Eyebrows: hair, Green: top, LightGreen: trim, Brown: pants, Brown2: pants, Grey: [0.6, 0.6, 0.6], Black: r.pick([[0.02, 0.02, 0.02], [0.5, 0.5, 0.5], [0.15, 0.07, 0.03]]) },
+  const hue = () => new THREE.Color().setHSL(r(), 0.12 + r() * 0.38, 0.06 + r() * 0.24).toArray(), fem = r() < 0.4, skin = r.pick(SKINS), hr = r.pick(HAIRS), hair = (hr === HAIRS[4] && (fem || r() < 0.5)) || skin[0] < 0.25 ? HAIRS[0] : hr, top = hue(), trim = hue(), pants = r.pick([[0.03, 0.045, 0.09], [0.02, 0.02, 0.025], [0.2, 0.16, 0.1], [0.08, 0.09, 0.1], [0.06, 0.08, 0.05]]), tee = r() < 0.55, beard = r() < 0.35;
+  const face = identity(id * 13 + 5, { female: fem, skin, hair }); if (!fem) face.beard = beard ? (r() < 0.5 ? 1 : 0.6) : r() < 0.5 ? 0.3 : 0;
+  if (fem) return { key: `civ${id}`, face, fit: FIT.hooded_adventurer, model: 'hooded_adventurer', drop: ['Sword'], paint: (p) => NOPADS(p) ?? (/^LowerArm/.test(p.bone) && p.mat !== 'Skin' ? (face.style === 'hijab' ? top : skin) : null), colors: { Skin: skin, Brown: hair, Black: face.style === 'hijab' ? top : pants, LightBrown: top, DarkBrown: top.map((v) => v * 0.75), Metal: top.map((v) => v * 0.6), Gold: top.map((v) => v * 0.6) } };
+  return { key: `civ${id}`, face, model: 'adventurer', drop: ['Backpack'], colors: { Skin: skin, Hair: hair, Eyebrows: hair, Green: top, LightGreen: trim, Brown: pants, Brown2: pants, Grey: [0.6, 0.6, 0.6], Black: r.pick([[0.02, 0.02, 0.02], [0.5, 0.5, 0.5], [0.15, 0.07, 0.03]]) },
     paint: (p) => (tee && p.mat !== 'Skin' && /^LowerArm/.test(p.bone) ? skin : p.mat === 'Hair' && !beard && p.cy < 1.69 && p.cz > -0.02 ? false : null) };
 }
 /** Footballer: shirt pattern, number, sleeve trim, shorts, bare knees, socks with band, boots – painted per pixel. */
-export function footballerLook(kit, skinI, hairI, id, { keeper = false, beard = false, bald = false } = {}) {
+export function footballerLook(kit, skinI, hairI, id, { keeper = false, beard = false, bald = false, seed = undefined } = {}) {
   const skin = SKINS[skinI % SKINS.length], hair = HAIRS[hairI % HAIRS.length], L = (h) => new THREE.Color(h).toArray();
-  return { key: `fb${id}`, model: 'adventurer', drop: ['Backpack'], colors: { Skin: skin, Hair: hair, Eyebrows: hair }, zone: zoneOf,
+  const face = identity(seed ?? skinI * 31 + hairI * 7 + 3, { skin, hair }); face.beard = beard ? 1 : seed % 3 === 0 ? 0.45 : 0; if (bald) face.style = seed % 2 ? 'bald' : 'buzz'; else if (face.style === 'bald') face.style = 'crop';
+  return { key: `fb${id}`, face, model: 'adventurer', drop: ['Backpack'], colors: { Skin: skin, Hair: hair, Eyebrows: hair }, zone: zoneOf,
     paint: (p) => (p.mat === 'Hair' ? (p.cy < 1.69 && p.cz > -0.02 ? (beard ? hair : false) : bald ? false : hair) : p.mat === 'Skin' && keeper && /^(Wrist|Index|Middle|Ring|Pinky|Thumb)/.test(p.bone) ? [0.8, 0.8, 0.8] : null),
     cloth: { id: 'kit', uniforms: { kShirt: L(keeper ? kit.gk : kit.shirt), kTrim: L(keeper ? '#111111' : kit.trim), kShorts: L(keeper ? '#181818' : kit.shorts), kSocks: L(keeper ? kit.gk : kit.socks), kBoot: L(kit.boot || '#0c0c0c'), kSkin: skin, kNumCol: L(kit.num || kit.trim), kPat: keeper ? 0 : { plain: 0, stripes: 1, sash: 2, hoops: 3, halves: 4 }[kit.pattern || 'plain'], kKeeper: keeper ? 1 : 0, kNum: blank() },
       body: `
@@ -172,8 +186,9 @@ export function footballerLook(kit, skinI, hairI, id, { keeper = false, beard = 
 let _blank; const blank = () => (_blank ||= new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1)); const nums = new Map();
 export const shirtNumber = (n) => { if (!nums.has(n)) nums.set(n, numberTexture(n)); return nums.get(n); };
 /** Soldier in camouflage fatigues with a plate carrier; helmet and rifle are attached separately. */
-export function soldierLook(id, { a = [0.06, 0.07, 0.035], b = [0.03, 0.036, 0.02], c = [0.13, 0.115, 0.065], vest = [0.025, 0.028, 0.022], mask = false, skin = SKINS[1], pack = false } = {}) {
-  return { key: `sol${id}`, model: 'adventurer', drop: pack ? ['Gold'] : ['Backpack'], colors: { Skin: skin, Black: [0.02, 0.018, 0.015], Grey: [0.03, 0.03, 0.03] }, zone: (p) => (p.mat === 'Black' || p.mat === 'Grey' ? 0 : zoneOf(p)),
+export function soldierLook(id, { a = [0.06, 0.07, 0.035], b = [0.03, 0.036, 0.02], c = [0.13, 0.115, 0.065], vest = [0.025, 0.028, 0.022], mask = false, skin = SKINS[1], pack = false, seed = 0 } = {}) {
+  const face = identity(String(id).charCodeAt(0) * 3 + seed * 11, { skin, mask: mask ? 1 : 0, maskC: vest, style: 'buzz', beard: 0.6, age: 0.6 });
+  return { key: `sol${id}`, face, model: 'adventurer', drop: pack ? ['Gold'] : ['Backpack'], colors: { Skin: skin, Black: [0.02, 0.018, 0.015], Grey: [0.03, 0.03, 0.03] }, zone: (p) => (p.mat === 'Black' || p.mat === 'Grey' ? 0 : zoneOf(p)),
     paint: (p) => (p.mat === 'Hair' ? (mask ? vest : null) : p.mat === 'Skin' ? (/^(Head|Neck)/.test(p.bone) ? (mask && (p.y < 1.655 || p.z < 0.03) ? vest : null) : [0.03, 0.03, 0.028]) : null),
     cloth: { id: 'camo', uniforms: { cA: a, cB: b, cC: c, cV: vest }, head: 'float cn(vec3 p){ return sin(p.x*21.0+sin(p.y*17.0)*1.7)+sin(p.y*27.0-p.z*23.0+sin(p.x*31.0))+sin(p.z*19.0+p.x*13.0+p.y*9.0); }',
       body: `float n=cn(R),m=cn(R.zxy*1.35+3.0); c=n>0.75?cC:m>0.9?cB:cA; if(!arm&&R.y>1.08&&R.y<1.5&&abs(R.x)<0.215){ c=cV*(0.85+0.3*step(0.0,sin(R.y*95.0))); if(R.z>0.0&&R.y<1.27){ float u=fract(R.x*9.5+0.5); c=cV*(u<0.1?0.4:1.35); if(R.y>1.24) c=cV*0.6; } } if(R.y<0.14) c=vec3(0.02,0.018,0.015); if(!arm&&R.y>0.97&&R.y<1.02) c=vec3(0.02);` } };

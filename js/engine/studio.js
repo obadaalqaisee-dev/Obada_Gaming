@@ -16,6 +16,7 @@ import { playIntro } from './intro.js';
 import { sanitizeSettings, PRESET_IDS } from './quality.js';
 import { configureTextures, clearTextures, loadSurfaces } from './textures.js';
 import { clearHumans } from './human.js';
+import { setFaceDetail } from './face.js';
 import { clearVehicles } from './vehicles.js';
 
 export const SCORE_MULT = { easy: 0.75, normal: 1, hard: 1.5 };
@@ -34,6 +35,7 @@ export class Studio {
     try {
       this.renderer = new Renderer(root, this.settings); this.renderer.onLost = () => { this.pause(); this.ui.toast(T('Graphics context lost – recovering…', 'فُقد سياق الرسوميات – جارٍ الاستعادة…')); };
       configureTextures(this.renderer.q.texture, this.renderer.q.aniso); this.assets = new Assets(this.renderer); this.assets.onProgress = (p) => { bar.style.width = `${Math.round(p * 100)}%`; };
+      setFaceDetail(this.renderer.q.id === 'low' ? 1 : 0);
       this.input = new Input(root, this.settings); this.input.onUnlock = () => { if (this.state === 'playing') this.pause(); }; this.fx = new Effects(this.renderer);
       const self = this, ctx = this.ctx = { entry, renderer: this.renderer, scene: this.renderer.scene, assets: this.assets, audio: this.audio, input: this.input, ui: this.ui, fx: this.fx, settings: this.settings, T, shell: this, sky: null, get touch() { return self.input.device === 'touch'; }, save: { get: (def) => ({ ...def, ...store.studioSave(entry.id) }), set: (v) => store.setStudioSave(entry.id, v) } };
       const [mod] = await Promise.all([import(`../games3d/${entry.id}/index.js`), this.audio.load(['select', 'confirm', 'back']), this.renderer.q.id === 'low' ? null : this.assets.track(loadSurfaces(entry.surfaces || []))]); if (tok !== this.token) return;
