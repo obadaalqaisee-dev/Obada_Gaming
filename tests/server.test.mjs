@@ -68,7 +68,7 @@ test('HTTP API', async (t) => {
   assert.deepEqual(await sc(500, play.run, 'apex', 'someone-else-1'), [400, 'bad_run'], 'token is bound to its player');
   assert.deepEqual(await sc(500, play.run), [400, 'implausible_score'], 'finishing in milliseconds is rejected');
 
-  const glb = await fetch(`${base}/assets/models/worker.glb`); assert.equal(glb.headers.get('content-type'), 'model/gltf-binary');
+  const glb = await fetch(`${base}/assets/models/adventurer.glb`); assert.equal(glb.headers.get('content-type'), 'model/gltf-binary');
   assert.equal((await fetch(`${base}/js/vendor/three/three.module.min.js`)).status, 200);
 
   const top = await (await fetch(`${base}/api/scores?game=jewels`)).json();

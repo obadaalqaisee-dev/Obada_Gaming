@@ -28,7 +28,7 @@ the hall of fame are shared by all three.
 | `vehicles.js` | Lofted car bodies (7 types), clearcoat paint, lights, dents, dirt; full and traffic detail levels |
 | `sky.js` | Sky, clouds, stars, time-of-day presets, continuous day/night, rain and snow |
 | `fx.js` | Pooled GPU particles, explosions, tracers, decals, skid marks |
-| `textures.js`, `props.js` | Procedural PBR surfaces and facades; instanced trees, crowds, buildings, lamps, rocks |
+| `textures.js`, `props.js` | Poly Haven scanned surfaces with procedural fallbacks, facades; instanced trees, crowds, buildings, lamps, rocks |
 | `ui.js`, `math.js` | Menus and HUD toolkit with focus navigation and `T(en, ar)` strings; math and collision helpers |
 
 ## Simulation and presentation are separate
@@ -58,7 +58,7 @@ simulation's `events` into sound, particles, camera and HUD.
 - **Adaptive resolution** aims for 55+ fps by scaling the render size between 50 % and 100 %.
 - **Draw calls**: instancing, merged static geometry, spatial chunks for culling, one mesh per character, simplified traffic cars.
 - **Memory**: nothing 3D loads until a game starts, and closing one frees its geometry, textures, audio and GL context.
-- **Fallbacks**: Low skips post-processing and shadows; missing HDRIs or sounds are replaced or skipped; without WebGL 2 the player sees a clear message.
+- **Fallbacks**: Low skips post-processing and shadows; missing HDRIs, scanned textures or sounds are replaced or skipped; without WebGL 2 the player sees a clear message.
 
 ## Leaderboard protection
 

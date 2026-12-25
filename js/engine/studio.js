@@ -14,7 +14,7 @@ import { UI, T, h } from './ui.js';
 import { Effects } from './fx.js';
 import { playIntro } from './intro.js';
 import { sanitizeSettings, PRESET_IDS } from './quality.js';
-import { configureTextures, clearTextures } from './textures.js';
+import { configureTextures, clearTextures, loadSurfaces } from './textures.js';
 import { clearHumans } from './human.js';
 import { clearVehicles } from './vehicles.js';
 
@@ -36,7 +36,7 @@ export class Studio {
       configureTextures(this.renderer.q.texture, this.renderer.q.aniso); this.assets = new Assets(this.renderer); this.assets.onProgress = (p) => { bar.style.width = `${Math.round(p * 100)}%`; };
       this.input = new Input(root, this.settings); this.input.onUnlock = () => { if (this.state === 'playing') this.pause(); }; this.fx = new Effects(this.renderer);
       const self = this, ctx = this.ctx = { entry, renderer: this.renderer, scene: this.renderer.scene, assets: this.assets, audio: this.audio, input: this.input, ui: this.ui, fx: this.fx, settings: this.settings, T, shell: this, sky: null, get touch() { return self.input.device === 'touch'; }, save: { get: (def) => ({ ...def, ...store.studioSave(entry.id) }), set: (v) => store.setStudioSave(entry.id, v) } };
-      const [mod] = await Promise.all([import(`../games3d/${entry.id}/index.js`), this.audio.load(['select', 'confirm', 'back'])]); if (tok !== this.token) return;
+      const [mod] = await Promise.all([import(`../games3d/${entry.id}/index.js`), this.audio.load(['select', 'confirm', 'back']), this.renderer.q.id === 'low' ? null : this.assets.track(loadSurfaces(entry.surfaces || []))]); if (tok !== this.token) return;
       await intro.name; if (tok !== this.token) return; const game = await mod.default(ctx); if (tok !== this.token) { game.dispose?.(); return; } this.game = game;
       this.audio.apply(); this.last = performance.now(); this._loop(tok); await intro.done; if (tok !== this.token) return;
       load.classList.add('out'); setTimeout(() => load.remove(), 500); this.toMenu();

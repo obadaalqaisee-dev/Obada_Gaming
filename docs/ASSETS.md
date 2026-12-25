@@ -3,7 +3,7 @@
 Everything shipped in this repository is either original work made for Obada Gaming or third-party work whose licence
 allows modification, redistribution and commercial use. **No ripped game assets, commercial soundtracks, real club or
 league marks, or real-person likenesses are used.** `tests/engine.test.mjs` fails if a file in `assets/models`,
-`assets/hdri` or `assets/sfx` is missing from this page.
+`assets/hdri`, `assets/textures` or `assets/sfx` is missing from this page.
 
 ## Real players and clubs
 
@@ -22,7 +22,6 @@ Author **Quaternius** (https://quaternius.com), obtained through the npm package
 | `adventurer.glb` | Footballers, soldiers, player and male pedestrians (re-painted at run time) |
 | `hooded_adventurer.glb` | Female pedestrians |
 | `tank_heavy.glb` | Iron Falcon tank boss |
-| `worker.glb`, `monarch.glb` | Spare CC0 characters, not loaded by any game yet |
 
 ## HDRI lighting — CC0 1.0
 
@@ -30,14 +29,29 @@ By **Poly Haven** (https://polyhaven.com/hdris), taken from `@pmndrs/assets@1.7.
 
 | File | Used for |
 |---|---|
-| `city.exr` | spare |
 | `dawn.exr` | morning |
 | `night.exr` | night |
 | `park.exr` | day, overcast |
 | `sky.exr` | snow |
 | `sunset.exr` | sunset |
-| `venice.exr` | spare |
-| `warehouse.exr` | spare |
+
+## Photo-scanned PBR textures — CC0 1.0
+
+From **Poly Haven**, 1K versions converted to WebP: colour (`_d`), normal (`_n`) and roughness (`_r`). Loaded at Medium quality and above; Low uses the procedural versions.
+
+| Files | Poly Haven asset | Authors |
+|---|---|---|
+| `asphalt_d.webp`, `asphalt_n.webp`, `asphalt_r.webp` | [clean_asphalt](https://polyhaven.com/a/clean_asphalt) | Dimitrios Savva |
+| `grass_d.webp`, `grass_n.webp`, `grass_r.webp` | [leafy_grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
+| `sand_d.webp`, `sand_n.webp`, `sand_r.webp` | [sand_01](https://polyhaven.com/a/sand_01) | Rob Tuytel |
+| `rock_d.webp`, `rock_n.webp`, `rock_r.webp` | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers |
+| `cliff_d.webp`, `cliff_n.webp`, `cliff_r.webp` | [cliff_side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Jenelle van Heerden, Dario Barresi |
+| `snow_d.webp`, `snow_n.webp`, `snow_r.webp` | [snow_02](https://polyhaven.com/a/snow_02) | Rob Tuytel |
+| `brick_d.webp`, `brick_n.webp`, `brick_r.webp` | [white_sandstone_bricks_03](https://polyhaven.com/a/white_sandstone_bricks_03) | Rob Tuytel |
+| `paving_d.webp`, `paving_n.webp`, `paving_r.webp` | [concrete_pavement](https://polyhaven.com/a/concrete_pavement) | Charlotte Baglioni |
+| `plaster_d.webp`, `plaster_n.webp`, `plaster_r.webp` | [concrete_wall_003](https://polyhaven.com/a/concrete_wall_003) | Dimitrios Savva, Rico Cilliers |
+| `concrete_d.webp`, `concrete_n.webp`, `concrete_r.webp` | [concrete_floor_02](https://polyhaven.com/a/concrete_floor_02) | Rob Tuytel |
+| `wood_d.webp`, `wood_n.webp`, `wood_r.webp` | [weathered_planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva |
 
 ## Sound effects — CC0 1.0
 
@@ -118,6 +132,6 @@ listed in `more-sounds.json` at https://github.com/ChrisWu132/game-sfx.
 ## Original work in this repository
 
 Cars and their paint shaders, weapons, helmets, stadiums, tracks, terrain, the city, the mission levels, road, grass,
-brick, container and other PBR textures, building facades, foliage, crowds, sky and clouds, weather, particles, engine
+brick, container and other procedural PBR textures (also the fallback for the scanned ones), building facades, foliage, crowds, sky and clouds, weather, particles, engine
 sound synthesis, the generated music, kits, crests, icons, and all story text. `assets/covers/*.jpg` and
 `docs/screenshots/*.jpg` are captures of the running games.

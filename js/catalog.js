@@ -4,22 +4,22 @@ export const GAMES = [
   {
     id: 'apex', type: 'studio', titleKey: 'apex.title', descKey: 'apex.desc', howKey: 'apex.how', keysKey: 'apex.keys', touchKey: 'apex.touch',
     cats: ['3d', 'racing'], badge: 'new', accent: '#ff5a1f', theme: 'embers', tagline: 'apex.tagline', features: ['apex.f1', 'apex.f2', 'apex.f3'],
-    verify: { max: 150000, perMinute: 30000, minSeconds: 15 },
+    surfaces: ['asphalt', 'grass', 'sand', 'rock', 'cliff', 'paving', 'concrete'], verify: { max: 150000, perMinute: 30000, minSeconds: 15 },
   },
   {
     id: 'football', type: 'studio', titleKey: 'football.title', descKey: 'football.desc', howKey: 'football.how', keysKey: 'football.keys', touchKey: 'football.touch',
     cats: ['3d', 'sports'], badge: 'new', accent: '#3ddc84', theme: 'confetti', tagline: 'football.tagline', features: ['football.f1', 'football.f2', 'football.f3'],
-    verify: { max: 60000, perMinute: 12000, minSeconds: 20 },
+    surfaces: ['grass', 'concrete', 'sand', 'snow'], verify: { max: 60000, perMinute: 12000, minSeconds: 20 },
   },
   {
     id: 'falcon', type: 'studio', titleKey: 'falcon.title', descKey: 'falcon.desc', howKey: 'falcon.how', keysKey: 'falcon.keys', touchKey: 'falcon.touch',
     cats: ['3d', 'action', 'shooter'], badge: 'new', accent: '#e8b04a', theme: 'dust', tagline: 'falcon.tagline', features: ['falcon.f1', 'falcon.f2', 'falcon.f3'],
-    verify: { max: 90000, perMinute: 15000, minSeconds: 20 },
+    surfaces: ['asphalt', 'sand', 'snow', 'rock', 'brick', 'plaster', 'concrete', 'paving', 'wood'], verify: { max: 90000, perMinute: 15000, minSeconds: 20 },
   },
   {
     id: 'city', type: 'studio', titleKey: 'city.title', descKey: 'city.desc', howKey: 'city.how', keysKey: 'city.keys', touchKey: 'city.touch',
     cats: ['3d', 'action'], badge: 'new', accent: '#2ec5ff', theme: 'rain', tagline: 'city.tagline', features: ['city.f1', 'city.f2', 'city.f3'],
-    verify: { max: 150000, perMinute: 15000, minSeconds: 20 },
+    surfaces: ['asphalt', 'paving', 'concrete', 'grass', 'sand', 'rock', 'wood'], verify: { max: 150000, perMinute: 15000, minSeconds: 20 },
   },
   {
     id: 'strike', type: 'arcade', three: true, titleKey: 'strike.title', descKey: 'strike.desc', howKey: 'strike.how',
