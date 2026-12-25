@@ -9,7 +9,7 @@ export const SKINS = [[0.62, 0.42, 0.29], [0.5, 0.31, 0.19], [0.36, 0.21, 0.12],
 export const HAIRS = [[0.02, 0.014, 0.01], [0.06, 0.032, 0.015], [0.2, 0.11, 0.04], [0.42, 0.28, 0.11], [0.3, 0.3, 0.3], [0.16, 0.05, 0.02]];
 const FINGER = /^(Index|Middle|Ring|Pinky|Thumb)\d/;
 const UPPER = /^(Abdomen|Torso|Chest|Neck|Head|Shoulder|UpperArm|LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)/;
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3(), _r3 = new THREE.Vector3(), _r4 = new THREE.Vector3();
 const templates = new Map(), clipCache = new Map();
 export const clearHumans = () => { templates.clear(); clipCache.clear(); };
 
@@ -132,6 +132,15 @@ export class Human {
   /** Bends a limb so bone→child points along a world direction (weight 0…1). Call after update(). */
   aimBone(name, child, dx, dy, dz, w = 1) {
     const b = this.bones[name], c = this.bones[child]; if (!b || !c || w <= 0) return; b.updateWorldMatrix(true, false); c.updateWorldMatrix(false, false); _a.setFromMatrixPosition(b.matrixWorld); _b.setFromMatrixPosition(c.matrixWorld).sub(_a).normalize(); _q.setFromUnitVectors(_b, _a.set(dx, dy, dz).normalize()); _q2.identity().slerp(_q, w); b.parent.getWorldQuaternion(_q); const inv = _q3.copy(_q).invert(); b.quaternion.premultiply(_q).premultiply(_q2).premultiply(inv); b.updateMatrix(); b.updateMatrixWorld(true);
+  }
+  /** Two-bone IK: places the end joint at a world target; pole = preferred elbow / knee direction. */
+  reach(upper, lower, end, tx, ty, tz, px, py, pz, lenB = 0) {
+    const a = this.bones[upper], b = this.bones[lower]; if (!a || !b) return; a.updateWorldMatrix(true, true); const A = _r1.setFromMatrixPosition(a.matrixWorld), B = _r2.setFromMatrixPosition(b.matrixWorld), l1 = A.distanceTo(B), l2 = lenB || B.distanceTo(_r3.setFromMatrixPosition(this.bones[end].matrixWorld)); const D = _r3.set(tx, ty, tz).sub(A), d = Math.min(D.length(), (l1 + l2) * 0.999); D.normalize(); const c = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), h = l1 * Math.sqrt(Math.max(0, 1 - c * c)); const P = _r4.set(px, py, pz); P.addScaledVector(D, -P.dot(D)).normalize(); const ex = D.x * l1 * c + P.x * h, ey = D.y * l1 * c + P.y * h, ez = D.z * l1 * c + P.z * h, Ax = A.x, Ay = A.y, Az = A.z; this.aimBone(upper, lower, ex, ey, ez); this.aimBone(lower, end, tx - Ax - ex, ty - Ay - ey, tz - Az - ez);
+  }
+  /** Kneel: lowers the hips and re-plants the legs (0 = standing, 1 = crouched). Call after update(). */
+  kneel(k) {
+    if (k < 0.02) return; this.root.updateMatrixWorld(true); const s = this.root.getWorldScale(_r1).y, yaw = this.root.rotation.y, sn = Math.sin(yaw), cs = Math.cos(yaw), hip = this.bones.Body, w = (o, v) => v.setFromMatrixPosition(o.matrixWorld); const shift = (b, dx, dy, dz) => { const v = w(b, new THREE.Vector3()); v.x += dx; v.y += dy; v.z += dz; b.parent.worldToLocal(v); b.position.copy(v); b.updateMatrixWorld(true); };
+    shift(hip, 0, -0.44 * k * s, 0); shift(this.bones.FootL, sn * 0.3 * k * s, 0, cs * 0.3 * k * s); shift(this.bones.FootR, -sn * 0.28 * k * s, 0.03 * k, -cs * 0.28 * k * s); for (const q of ['L', 'R']) { const f = w(this.bones[`Foot${q}`], new THREE.Vector3()), L = 0.44 * s; this.reach(`UpperLeg${q}`, `LowerLeg${q}`, `Foot${q}`, f.x, f.y + 0.06, f.z, sn, q === 'R' ? -0.5 : 0.35, cs, L); }
   }
   _off(k) { const a = this.act[k]; if (a) { a.stop(); delete this.act[k]; } }
   /** Attach an object to a bone, compensating the rig's internal scale. */
