@@ -397,6 +397,24 @@ const arcade = new Arcade($('#arcade'), {
   onStart: () => notePlayStarted(),
 });
 
+// The large 3D games run in their own shell, downloaded only when one is launched.
+let studio = null;
+async function openStudio(g) {
+  try {
+    const { Studio } = await import('./engine/studio.js');
+    if (openId !== g.id) return;
+    studio ||= new Studio({
+      onExit: () => requestClose(), onStart: () => notePlayStarted(),
+      onScore: () => { refreshGlobal(); if (ui.scope === 'global') renderHof(); },
+      onFinish: (id, score, { difficulty }) => noteRunFinished(id, score, difficulty),
+    });
+    window.__obada.studio = studio;
+    await studio.open(g);
+  } catch (err) {
+    console.error(err); alert(t('error.load')); requestClose();
+  }
+}
+
 let openId = null;
 
 async function launch(id) {
@@ -406,8 +424,9 @@ async function launch(id) {
   openId = id;
   if (history.state?.overlay !== true) history.pushState({ overlay: true }, '', `#play=${id}`);
   document.body.classList.add('is-playing');
+  if (g.type === 'studio') { openStudio(g); return; } // has its own cinematic opening
   if (g.type === 'maze') maze.warmUp();
-  // Cinematic intro: TORNADO GAMING · OBADA, then the game's title card.
+  // Cinematic intro: OBADA AL QAISEE PRESENTS, then the game's title card.
   await playSplash(g, { long: g.type === 'maze' });
   if (openId !== id) return; // closed (e.g. back button) during the intro
   if (g.type === 'maze') { maze.open(nextStageToPlay()); notePlayStarted(); }
@@ -420,6 +439,7 @@ function closeOverlay({ fromHistory = false } = {}) {
   const g = byId(openId);
   openId = null;
   if (g.type === 'maze') maze.close({ fromHistory });
+  else if (g.type === 'studio') studio?.close();
   else arcade.close();
   document.body.classList.remove('is-playing');
   if (!fromHistory && history.state?.overlay === true) history.back();

@@ -1,14 +1,14 @@
 // Cinematic launch sequence shown before every game:
-//   1) black screen, tornado vortex, "TORNADO GAMING · OBADA" slams in
+//   1) black screen, tornado vortex, "OBADA AL QAISEE — PRESENTS" slams in
 //   2) the game's title card: cover art, tagline, features, how to play, controls
 // Skippable (tap / click / any key) after a short moment.
 import { t } from './i18n.js';
 import { sfx } from './audio.js';
 import { drawThumb } from './thumbs.js';
 
-const BRAND_1 = 'TORNADO';
-const BRAND_2 = 'GAMING';
-const BRAND_3 = 'OBADA';
+const BRAND_1 = 'OBADA';
+const BRAND_2 = 'AL QAISEE';
+const BRAND_3 = 'PRESENTS';
 
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,7 +28,7 @@ function ensure() {
 export function playSplash(game, { long = false } = {}) {
   const root = ensure();
   const touch = matchMedia('(pointer: coarse)').matches;
-  const letters = (word, cls) => [...word].map((ch, i) => `<span class="${cls}" style="--i:${i}">${ch}</span>`).join('');
+  const letters = (word, cls) => [...word].map((ch, i) => `<span class="${cls}" style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
   const feats = (game.features || []).map((k) => `<li>${esc(t(k))}</li>`).join('');
   const cats = game.cats.map((c) => `<span>${esc(t(`cat.${c}`))}</span>`).join('');
   root.style.setProperty('--accent', game.accent || '#d4af37');
@@ -37,11 +37,11 @@ export function playSplash(game, { long = false } = {}) {
     <div class="sp-stage sp-brand-stage">
       <div class="sp-vortex" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <div class="sp-shock" aria-hidden="true"></div>
-      <div class="sp-brand" aria-label="${BRAND_1} ${BRAND_2} ${BRAND_3}">
+      <div class="sp-brand" dir="ltr" aria-label="${BRAND_1} ${BRAND_2} ${BRAND_3}">
         <div class="sp-word sp-w1">${letters(BRAND_1, 'sp-l')}</div>
         <div class="sp-word sp-w2">${letters(BRAND_2, 'sp-l2')}</div>
         <div class="sp-plate"><i></i><span>${BRAND_3}</span><i></i></div>
-        <div class="sp-presents">${esc(t('splash.presents'))}</div>
+        <div class="sp-presents">TORNADO GAMING STUDIO</div>
       </div>
       <div class="sp-sparks" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<b style="--a:${(i / 26) * 360}deg;--d:${(i % 5) * 40}ms"></b>`).join('')}</div>
     </div>
@@ -64,7 +64,11 @@ export function playSplash(game, { long = false } = {}) {
   requestAnimationFrame(() => drawThumb(root.querySelector('.sp-cover canvas'), game.id, 1.2));
 
   return new Promise((resolve) => {
-    if (reduced()) { root.hidden = true; resolve(); return; }
+    if (reduced()) { // no motion: a still title card instead of the animation
+      root.className = 'splash sp-still';
+      setTimeout(() => { root.hidden = true; root.className = 'splash'; root.innerHTML = ''; resolve(); }, 1500);
+      return;
+    }
     const timers = [];
     let done = false;
     const finish = () => {

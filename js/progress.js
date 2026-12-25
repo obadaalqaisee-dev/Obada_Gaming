@@ -9,8 +9,9 @@ export const ACHIEVEMENTS = [
   { id: 'score_1k', icon: '⭐' }, { id: 'score_10k', icon: '🌟' }, { id: 'hard_mode', icon: '🔥' }, { id: 'royal', icon: '💎' },
   { id: 'sharpshooter', icon: '🎯' }, { id: 'podium', icon: '🏆' }, { id: 'speed_demon', icon: '⚡' }, { id: 'defender', icon: '🛡️' },
   { id: 'jeweler', icon: '💠' }, { id: 'maze_10', icon: '🌪️' }, { id: 'maze_stars', icon: '✨' }, { id: 'night_owl', icon: '🦉' },
+  { id: 'apex_king', icon: '🏁' }, { id: 'golden_boot', icon: '⚽' }, { id: 'falcon_hero', icon: '🦅' }, { id: 'city_legend', icon: '🌆' },
 ];
-const GAME_GOALS = { sharpshooter: ['strike', 3000], podium: ['racer', 4000], speed_demon: ['tunnel', 1500], defender: ['guard', 2000], jeweler: ['jewels', 5000] };
+const GAME_GOALS = { sharpshooter: ['strike', 3000], podium: ['racer', 4000], speed_demon: ['tunnel', 1500], defender: ['guard', 2000], jeweler: ['jewels', 5000], apex_king: ['apex', 6000], golden_boot: ['football', 3000], falcon_hero: ['falcon', 5000], city_legend: ['city', 5000] };
 
 /** Cumulative XP needed to reach level L: 50·(L−1)·L  (100, 300, 600, 1000…). */
 export const xpFor = (L) => 50 * (L - 1) * L;

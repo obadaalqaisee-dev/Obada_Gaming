@@ -13,6 +13,8 @@ const DEFAULTS = {
   xp: 0,
   achievements: {}, // id -> unlock timestamp
   stats: {},        // counters for achievements
+  studio: {},       // gameId -> save data of the large 3D games
+  studioSettings: null, // graphics / audio / control settings shared by the large 3D games
 };
 
 function read() {
@@ -60,7 +62,7 @@ export const store = {
 
   resetProgress() {
     state.tm = structuredClone(DEFAULTS.tm);
-    state.scores = {}; state.plays = {}; state.lastPlayed = {}; state.xp = 0; state.achievements = {}; state.stats = {};
+    state.scores = {}; state.plays = {}; state.lastPlayed = {}; state.xp = 0; state.achievements = {}; state.stats = {}; state.studio = {};
     write();
   },
 
@@ -100,6 +102,12 @@ export const store = {
   recent(limit = 6) {
     return Object.entries(state.lastPlayed).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id);
   },
+
+  /** Save data of a studio game (career, unlocks, missions…). Always returns a fresh object. */
+  studioSave(id) { const v = state.studio?.[id]; return v && typeof v === 'object' ? structuredClone(v) : {}; },
+  setStudioSave(id, v) { (state.studio ||= {})[id] = structuredClone(v); write(); },
+  get studioSettings() { return state.studioSettings || null; },
+  set studioSettings(v) { state.studioSettings = v; write(); },
 
   difficulty(id) { return state.difficulty?.[id] || 'normal'; },
   setDifficulty(id, d) { (state.difficulty ||= {})[id] = d; write(); },

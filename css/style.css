@@ -844,3 +844,7 @@ html[dir='rtl'] .ticker-track { animation-name: marquee-rtl; }
 @keyframes ach-out { to { opacity: 0; transform: translateY(-10px); } }
 /* When a game has both a D-pad and an action button, keep them apart. */
 .arcade.has-action .dpad { left: calc(14px + env(safe-area-inset-left, 0px)); transform: none; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(2, 64px); gap: 8px; }
+
+/* Reduced motion: still version of the launch title. */
+.sp-still .sp-game-stage, .sp-still .sp-vortex, .sp-still .sp-shock, .sp-still .sp-sparks, .sp-still .sp-skip { display: none; }
+.sp-still .sp-l, .sp-still .sp-l2, .sp-still .sp-plate, .sp-still .sp-presents { opacity: 1; transform: none; filter: none; }

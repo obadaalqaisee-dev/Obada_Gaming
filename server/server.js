@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from './db.js';
@@ -22,12 +23,14 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf
 const GAME_IDS = new Set(GAMES.map((g) => g.id));
 const MAX_SCORE = { maze: 150 }; // maze reports total stars
 const DEFAULT_MAX = 50_000_000;
+const VERIFY = Object.fromEntries(GAMES.filter((g) => g.verify).map((g) => [g.id, g.verify]));
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+  '.glb': 'model/gltf-binary', '.exr': 'image/x-exr', '.mp3': 'audio/mpeg',
 };
 // Only these top-level paths are served — never server code, data or git internals.
 const PUBLIC = /^\/(index\.html|site\.webmanifest|robots\.txt|(css|js|assets)\/[\w\-./]+)$/;
@@ -86,6 +89,26 @@ function limited(ip, max = 40, windowMs = 60_000) {
 }
 setInterval(() => { const t = Date.now(); for (const [ip, arr] of hits) if (!arr.some((x) => t - x < 60_000)) hits.delete(ip); }, 60_000).unref();
 
+// Run tokens: issued when a game starts, required with the score of every game that defines `verify`.
+// They prove the run began on this server, how long it lasted, for which game and player, and are single-use.
+// (The simulation runs on the client, so this stops trivial forgery and replay, not a determined cheater.)
+const RUN_KEY = crypto.randomBytes(32), RUN_TTL = 6 * 3600_000, usedRuns = new Map();
+const sign = (s) => crypto.createHmac('sha256', RUN_KEY).update(s).digest('base64url');
+function issueRun(game, playerId) { const p = `${game}.${playerId}.${Date.now().toString(36)}.${crypto.randomBytes(9).toString('base64url')}`; return `${p}.${sign(p)}`; }
+/** Returns an error code, or null when the score is plausible for the run. */
+function checkRun(run, game, playerId, score) {
+  const v = VERIFY[game]; if (!v) return null;
+  if (typeof run !== 'string' || run.length > 300) return 'run_required';
+  const i = run.lastIndexOf('.'), body = run.slice(0, i), mac = Buffer.from(run.slice(i + 1)), want = Buffer.from(sign(body));
+  if (mac.length !== want.length || !crypto.timingSafeEqual(mac, want)) return 'bad_run';
+  const [g, p, t0] = body.split('.'), age = Date.now() - parseInt(t0, 36);
+  if (g !== game || p !== playerId) return 'bad_run';
+  if (age > RUN_TTL || usedRuns.has(run)) return 'run_expired';
+  if (score > v.max || age < v.minSeconds * 1000 || score > v.perMinute * Math.max(1, age / 60_000)) return 'implausible_score';
+  usedRuns.set(run, Date.now()); return null;
+}
+setInterval(() => { const t = Date.now(); for (const [k, at] of usedRuns) if (t - at > RUN_TTL) usedRuns.delete(k); }, 600_000).unref();
+
 // ------------------------------------------------------------------ API
 
 async function api(req, res, url) {
@@ -118,6 +141,8 @@ async function api(req, res, url) {
       if (!validId(b.playerId)) return json(req, res, 400, { error: 'bad_player' });
       const score = Number(b.score);
       if (!Number.isInteger(score) || score <= 0 || score > (MAX_SCORE[b.game] ?? DEFAULT_MAX)) return json(req, res, 400, { error: 'bad_score' });
+      const bad = checkRun(b.run, b.game, b.playerId, score);
+      if (bad) return json(req, res, 400, { error: bad });
       const name = cleanName(b.name);
       db.touchPlayer(b.playerId, name);
       const r = db.addScore(b.game, b.playerId, name, score);
@@ -137,7 +162,7 @@ async function api(req, res, url) {
       if (!GAME_IDS.has(b.game)) return json(req, res, 400, { error: 'unknown_game' });
       if (validId(b.playerId)) db.touchPlayer(b.playerId, cleanName(b.name));
       db.addPlay(b.game);
-      return json(req, res, 200, { ok: true });
+      return json(req, res, 200, { ok: true, run: VERIFY[b.game] && validId(b.playerId) ? issueRun(b.game, b.playerId) : undefined });
     }
 
     default:

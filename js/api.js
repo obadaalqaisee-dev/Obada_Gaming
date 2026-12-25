@@ -22,6 +22,9 @@ async function call(path, { method = 'GET', body, timeout = 4000 } = {}) {
   } finally { clearTimeout(t); }
 }
 
+// Signed run tokens issued when a game starts; sent back with the score so the server can sanity-check it.
+const runs = new Map();
+
 export const api = {
   get online() { return online === true; },
   onChange(fn) { listeners.add(fn); },
@@ -38,7 +41,10 @@ export const api = {
   stats: () => call('/api/stats'),
   top: (game, limit = 10) => call(`/api/scores?game=${encodeURIComponent(game)}&limit=${limit}`),
   recent: (limit = 12) => call(`/api/scores/recent?limit=${limit}`),
-  submitScore: (game, score) => call('/api/scores', { method: 'POST', body: { game, score: Math.floor(score), playerId: store.playerId, name: store.nickname || 'Guest' } }),
-  notePlay: (game) => call('/api/plays', { method: 'POST', body: { game, playerId: store.playerId, name: store.nickname || 'Guest' } }),
+  submitScore: async (game, score) => call('/api/scores', { method: 'POST', body: { game, run: (await runs.get(game))?.run, score: Math.floor(score), playerId: store.playerId, name: store.nickname || 'Guest' } }),
+  notePlay: (game) => {
+    const p = call('/api/plays', { method: 'POST', body: { game, playerId: store.playerId, name: store.nickname || 'Guest' } });
+    runs.set(game, p); return p;
+  },
   saveName: (name) => call('/api/players', { method: 'POST', body: { playerId: store.playerId, name } }),
 };
