@@ -1,7 +1,6 @@
 // Portal motion layer: intro, ember particle background, scroll reveals, count-up numbers,
 // 3D card tilt with spotlight, button ripples. Everything respects prefers-reduced-motion.
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+import { reducedMotion as reduced, finePointer } from './dom.js';
 
 // ------------------------------------------------------------------ intro
 
@@ -19,52 +18,44 @@ export function intro() {
 
 // ------------------------------------------------------------------ background embers
 
+/** Desktop only: a full-screen canvas costs phones battery and frame rate for a barely visible effect. */
 export function background() {
   const cv = document.getElementById('fxBg');
   if (!cv) return;
+  if (!finePointer() || reduced()) { cv.remove(); return; }
   const ctx = cv.getContext('2d');
-  let w, h, dpr, parts = [], shooting = [], raf = 0, lastT = 0, mouse = { x: -999, y: -999 };
+  const FRAME_MS = 1000 / 30;
+  let w = 0, h = 0, parts = [], raf = 0, lastT = 0;
+  const mouse = { x: -999, y: -999 };
 
-  const resize = () => {
-    dpr = Math.min(devicePixelRatio || 1, 1.5);
-    w = innerWidth; h = innerHeight;
-    cv.width = w * dpr; cv.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = Math.round(Math.min(110, (w * h) / 16000));
-    parts = Array.from({ length: n }, () => spawn(true));
-  };
   const spawn = (anywhere) => ({
     x: Math.random() * w, y: anywhere ? Math.random() * h : h + 10,
     r: Math.random() * 1.8 + 0.4, vy: -(Math.random() * 18 + 6), vx: (Math.random() - 0.5) * 6,
-    a: Math.random() * 0.6 + 0.2, tw: Math.random() * 6, hue: Math.random() < 0.85 ? 45 : 205,
+    a: Math.random() * 0.6 + 0.2, tw: Math.random() * 6, color: Math.random() < 0.85 ? 'hsl(45 90% 65%)' : 'hsl(205 90% 65%)',
   });
+  const resize = () => {
+    w = cv.width = innerWidth; h = cv.height = innerHeight;
+    parts = Array.from({ length: Math.round(Math.min(60, (w * h) / 26000)) }, () => spawn(true));
+  };
 
-  const frame = (t) => {
-    raf = 0;
-    const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
+  const frame = (now) => {
+    raf = 0; schedule();
+    if (now - lastT < FRAME_MS - 2) return;
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
     ctx.clearRect(0, 0, w, h);
     for (const p of parts) {
-      p.y += p.vy * dt; p.x += p.vx * dt + Math.sin(t / 1400 + p.tw) * 0.15; p.tw += dt;
+      p.tw += dt; p.y += p.vy * dt; p.x += p.vx * dt + Math.sin(now / 1400 + p.tw) * 0.3;
       // Embers drift away from the cursor.
       const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
-      if (d2 < 12000) { const f = (1 - d2 / 12000) * 60 * dt; p.x += (dx / Math.sqrt(d2 + 1)) * f; p.y += (dy / Math.sqrt(d2 + 1)) * f; }
+      if (d2 < 12000) { const f = (1 - d2 / 12000) * 60 * dt / Math.sqrt(d2 + 1); p.x += dx * f; p.y += dy * f; }
       if (p.y < -10 || p.x < -10 || p.x > w + 10) Object.assign(p, spawn(false));
-      const alpha = p.a * (0.6 + 0.4 * Math.sin(p.tw * 3));
-      ctx.fillStyle = `hsla(${p.hue}, 90%, 65%, ${alpha})`;
+      ctx.globalAlpha = p.a * (0.6 + 0.4 * Math.sin(p.tw * 3));
+      ctx.fillStyle = p.color;
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     }
-    if (Math.random() < 0.004) shooting.push({ x: Math.random() * w * 0.8, y: Math.random() * h * 0.4, life: 1 });
-    for (const s of shooting) {
-      s.life -= dt * 1.4; s.x += 900 * dt; s.y += 380 * dt;
-      const g = ctx.createLinearGradient(s.x, s.y, s.x - 120, s.y - 50);
-      g.addColorStop(0, `rgba(255,240,200,${s.life})`); g.addColorStop(1, 'rgba(255,240,200,0)');
-      ctx.strokeStyle = g; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - 120, s.y - 50); ctx.stroke();
-    }
-    shooting = shooting.filter((s) => s.life > 0);
-    schedule();
   };
   const schedule = () => {
-    if (raf || document.hidden || document.body.classList.contains('is-playing') || reduced()) return;
+    if (raf || document.hidden || document.body.classList.contains('is-playing')) return;
     raf = requestAnimationFrame(frame);
   };
   resize();
@@ -90,31 +81,37 @@ export function reveal(root = document) {
 
 // ------------------------------------------------------------------ count-up numbers
 
+const counting = new WeakMap(); // element -> id of its running animation
+
 export function countTo(el, value, format = (n) => Math.round(n).toLocaleString()) {
+  cancelAnimationFrame(counting.get(el)); // a newer value replaces an animation that is still running
   if (typeof value !== 'number' || !isFinite(value)) { el.textContent = value; return; }
   const from = Number(el.dataset.v || 0);
   el.dataset.v = value;
   if (reduced() || from === value) { el.textContent = format(value); return; }
   const t0 = performance.now(), dur = Math.min(1400, 500 + Math.abs(value - from) * 4);
-  const step = (t) => {
-    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+  const step = (now) => {
+    const k = Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - Math.pow(1 - k, 3);
     el.textContent = format(from + (value - from) * e);
-    if (k < 1) requestAnimationFrame(step);
+    if (k < 1) counting.set(el, requestAnimationFrame(step));
     else { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
   };
-  requestAnimationFrame(step);
+  counting.set(el, requestAnimationFrame(step));
 }
 
 // ------------------------------------------------------------------ card tilt + spotlight
 
 export function tilt() {
-  if (!finePointer()) return;
-  document.addEventListener('pointermove', (e) => {
-    const card = e.target.closest?.('.game-card, .slide, .controls-card');
-    document.querySelectorAll('.is-tilting').forEach((c) => { if (c !== card) { c.classList.remove('is-tilting'); c.style.removeProperty('--rx'); c.style.removeProperty('--ry'); } });
-    if (!card || reduced()) return;
+  if (!finePointer() || reduced()) return;
+  let current = null, last = null, raf = 0;
+  const update = () => {
+    raf = 0;
+    const card = last.target.closest?.('.game-card, .slide, .controls-card') || null;
+    if (current && current !== card) { current.classList.remove('is-tilting'); current.style.removeProperty('--rx'); current.style.removeProperty('--ry'); }
+    current = card;
+    if (!card) return;
     const r = card.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    const x = (last.clientX - r.left) / r.width, y = (last.clientY - r.top) / r.height;
     card.classList.add('is-tilting');
     card.style.setProperty('--mx', `${x * 100}%`);
     card.style.setProperty('--my', `${y * 100}%`);
@@ -122,7 +119,8 @@ export function tilt() {
       card.style.setProperty('--rx', `${(0.5 - y) * 8}deg`);
       card.style.setProperty('--ry', `${(x - 0.5) * 10}deg`);
     }
-  }, { passive: true });
+  };
+  document.addEventListener('pointermove', (e) => { last = e; raf ||= requestAnimationFrame(update); }, { passive: true });
 }
 
 // ------------------------------------------------------------------ ripples

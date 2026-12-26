@@ -5,6 +5,7 @@ import { store } from './storage.js';
 import { sfx } from './audio.js';
 import { api } from './api.js';
 import { drawThumb } from './thumbs.js';
+import { capturePointer, esc } from './dom.js';
 
 const KEYMAP = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
@@ -50,6 +51,7 @@ export class Arcade {
   // ------------------------------------------------------------------ lifecycle
 
   async open(entry) {
+    const run = this._run = {}; // identifies this launch; a newer open() or close() replaces it
     this.entry = entry;
     this.state = 'loading';
     this.root.hidden = false;
@@ -62,16 +64,17 @@ export class Arcade {
     this.resize();
     try {
       const mod = await import(`./games/${entry.id}.js`);
-      if (this.state !== 'loading' || this.entry !== entry) return;
+      if (this._run !== run) return;
       this.game = mod.default.create(this._api());
       this.game.resize?.(this.w, this.h);
       this.game.reset();
       this._renderOnce();
       this._showStart();
     } catch (err) {
+      if (this._run !== run) return;
       console.error(err);
       this.state = 'error';
-      this.el.errorText.textContent = t('error.load');
+      this.el.errorText.textContent = t(err.code === 'webgl' ? 'error.webgl' : 'error.load');
       this.el.error.hidden = false;
     }
   }
@@ -79,10 +82,11 @@ export class Arcade {
   close() {
     if (this.state === 'closed') return;
     this.state = 'closed';
+    this._run = null;
     cancelAnimationFrame(this._raf);
-    this.game?.onPause?.();
-    this.game?.destroy?.();
+    const { game } = this;
     this.game = null;
+    try { game?.onPause?.(); game?.destroy?.(); } catch (err) { console.error(err); }
     if (document.fullscreenElement === this.root) document.exitFullscreen?.().catch(() => {});
     this.held.clear();
     this._resetJoy();
@@ -146,18 +150,17 @@ export class Arcade {
       const runEntry = this.entry;
       api.submitScore(id, this.score).then((r) => {
         if (r && this.entry === runEntry && this.state === 'over') this.el.overGlobal.textContent = t('arc.globalRank', { n: r.rank });
-        this.onScore?.(id, this.score, record, r);
+        this.onScore?.(id, this.score, record, r); // once: after the server has stored it
       });
     }
     this.onFinish?.(id, this.score, { record, difficulty: this.difficulty });
     this.el.over.hidden = false;
     this.el.over.querySelector('button')?.focus();
     record ? sfx.win() : sfx.hit();
-    this.onScore?.(id, this.score, record);
   }
 
   resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, isTouch() ? 1.5 : 2);
     this.w = this.root.clientWidth || innerWidth;
     this.h = this.root.clientHeight || innerHeight;
     this.dpr = dpr;
@@ -254,8 +257,8 @@ export class Arcade {
     this.el.startTitle.textContent = t(e.titleKey);
     const tag = this.root.querySelector('[data-a="startTag"]');
     tag.textContent = e.tagline ? t(e.tagline) : t(e.descKey);
-    this.root.querySelector('[data-a="startFeats"]').innerHTML = (e.features || []).map((k) => `<li>${t(k).replace(/[<>&]/g, '')}</li>`).join('');
-    requestAnimationFrame(() => drawThumb(this.root.querySelector('[data-a="startCover"]'), e.id, 1.5));
+    this.root.querySelector('[data-a="startFeats"]').innerHTML = (e.features || []).map((k) => `<li>${esc(t(k))}</li>`).join('');
+    requestAnimationFrame(() => this.state === 'ready' && drawThumb(this.root.querySelector('[data-a="startCover"]'), e.id, 1.5));
     this.el.startDesc.textContent = t(e.howKey);
     this.el.startHow.textContent = t(isTouch() ? e.touchKey : e.keysKey);
     this.difficulty = store.difficulty(e.id);
@@ -336,7 +339,7 @@ export class Arcade {
 
     // D-pad & action button
     const hold = (el, a) => {
-      const on = (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); el.classList.add('is-pressed'); this.held.add(a); this._press(a); navigator.vibrate?.(6); };
+      const on = (e) => { e.preventDefault(); capturePointer(el, e.pointerId); el.classList.add('is-pressed'); this.held.add(a); this._press(a); navigator.vibrate?.(6); };
       const off = () => { el.classList.remove('is-pressed'); this.held.delete(a); };
       el.addEventListener('pointerdown', on);
       ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => el.addEventListener(ev, off));
@@ -357,7 +360,7 @@ export class Arcade {
       this.joy.x = dx / max; this.joy.y = dy / max;
       this.el.knob.style.transform = `translate(${dx}px, ${dy}px)`;
     };
-    joy.addEventListener('pointerdown', (e) => { e.preventDefault(); joy.setPointerCapture?.(e.pointerId); this.joy.id = e.pointerId; moveJoy(e); });
+    joy.addEventListener('pointerdown', (e) => { e.preventDefault(); capturePointer(joy, e.pointerId); this.joy.id = e.pointerId; moveJoy(e); });
     joy.addEventListener('pointermove', (e) => { if (e.pointerId === this.joy.id) moveJoy(e); });
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => joy.addEventListener(ev, () => this._resetJoy()));
 
@@ -370,7 +373,7 @@ export class Arcade {
       e.preventDefault();
       const [x, y] = local(e);
       swipe = { x, y, id: e.pointerId, done: false };
-      cv.setPointerCapture?.(e.pointerId);
+      capturePointer(cv, e.pointerId);
       this.game.onPointer?.('down', x, y);
     });
     cv.addEventListener('pointermove', (e) => {

@@ -7,6 +7,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { exec } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from './db.js';
 import { GAMES } from '../js/catalog.js';
@@ -46,10 +47,13 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+const COMPRESSIBLE = /text|json|javascript|svg|manifest/;
+const acceptsGzip = (req) => /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+
 function send(req, res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
   let buf = Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body));
   const headers = { 'Content-Type': type, ...SECURITY_HEADERS, ...extra };
-  if (buf.length > 1024 && /\b(gzip)\b/.test(req.headers['accept-encoding'] || '') && /text|json|javascript|svg|manifest/.test(type)) {
+  if (buf.length > 1024 && !extra['Content-Encoding'] && acceptsGzip(req) && COMPRESSIBLE.test(type)) {
     buf = zlib.gzipSync(buf);
     headers['Content-Encoding'] = 'gzip';
     headers.Vary = 'Accept-Encoding';
@@ -64,10 +68,12 @@ const json = (req, res, status, obj) => send(req, res, status, obj, 'application
 function readBody(req, limit = 4096) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > limit) { reject(Object.assign(new Error('too large'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > limit) { chunks.length = 0; reject(Object.assign(new Error('too large'), { status: 413 })); } else chunks.push(c); });
     req.on('end', () => {
-      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
-      catch { reject(Object.assign(new Error('bad json'), { status: 400 })); }
+      let body = {};
+      try { if (chunks.length) body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = null; }
+      if (body && typeof body === 'object') resolve(body);
+      else reject(Object.assign(new Error('bad json'), { status: 400 }));
     });
     req.on('error', reject);
   });
@@ -81,7 +87,7 @@ const validId = (id) => typeof id === 'string' && /^[a-zA-Z0-9-]{8,64}$/.test(id
 
 // Simple sliding-window rate limit for writes (per IP).
 const hits = new Map();
-function limited(ip, max = 40, windowMs = 60_000) {
+function limited(ip, max = 120, windowMs = 60_000) {
   const t = Date.now();
   const arr = (hits.get(ip) || []).filter((x) => t - x < windowMs);
   arr.push(t); hits.set(ip, arr);
@@ -172,6 +178,18 @@ async function api(req, res, url) {
 
 // ------------------------------------------------------------------ static files
 
+// Compressed copies of the text files, made once per file version instead of on every request.
+const gzipCache = new Map(); // file -> { etag, buf: Promise<Buffer> }
+const gzipAsync = promisify(zlib.gzip);
+function gzipped(file, etag) {
+  const hit = gzipCache.get(file);
+  if (hit?.etag === etag) return hit.buf;
+  const buf = fs.promises.readFile(file).then((raw) => gzipAsync(raw, { level: 9 }));
+  buf.catch(() => gzipCache.delete(file));
+  gzipCache.set(file, { etag, buf });
+  return buf;
+}
+
 function serveStatic(req, res, url) {
   let p;
   try { p = decodeURIComponent(url.pathname); } catch { return send(req, res, 400, 'Bad request', 'text/plain'); }
@@ -182,26 +200,32 @@ function serveStatic(req, res, url) {
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) return send(req, res, 404, 'Not found', 'text/plain; charset=utf-8');
     const etag = `"${st.size.toString(36)}-${st.mtimeMs.toString(36)}"`;
-    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
-    fs.readFile(file, (e, buf) => {
-      if (e) return send(req, res, 500, 'Error', 'text/plain');
-      const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
-      const cache = p === '/index.html' ? 'no-cache' : 'public, max-age=300, must-revalidate';
-      send(req, res, 200, buf, type, { ETag: etag, 'Cache-Control': cache });
-    });
+    // Code is revalidated on every load, so an update never mixes old and new modules (a 304 costs almost nothing).
+    // Models, textures, sounds and fonts rarely change.
+    const headers = { ETag: etag, 'Cache-Control': p.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache' };
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
+    const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+    if (acceptsGzip(req) && COMPRESSIBLE.test(type) && st.size > 1024) {
+      headers['Content-Encoding'] = 'gzip'; headers.Vary = 'Accept-Encoding';
+      return gzipped(file, etag).then((buf) => send(req, res, 200, buf, type, headers), () => send(req, res, 500, 'Error', 'text/plain'));
+    }
+    fs.readFile(file, (e, buf) => (e ? send(req, res, 500, 'Error', 'text/plain') : send(req, res, 200, buf, type, headers)));
   });
 }
 
 // ------------------------------------------------------------------ boot
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
   try {
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch { return send(req, res, 400, 'Bad request', 'text/plain'); } // e.g. "GET //"
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, 'Method not allowed', 'text/plain');
     return serveStatic(req, res, url);
   } catch (err) {
     if (!err.status) console.error(err);
+    if (res.headersSent) return res.end();
+    if (err.status === 413) res.setHeader('Connection', 'close'); // don't wait for the rest of the body
     return json(req, res, err.status || 500, { error: err.status ? err.message : 'server_error' });
   }
 });

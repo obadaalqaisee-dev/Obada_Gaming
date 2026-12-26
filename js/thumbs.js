@@ -1,4 +1,6 @@
 // Procedural cover art for each game card (drawn on a canvas, so no image files to download).
+import { finePointer, reducedMotion } from './dom.js';
+
 const GOLD = '#d4af37', GOLD_HI = '#f3d36b';
 
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
@@ -6,12 +8,21 @@ function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect
 // Studio games use captures of real gameplay as cover art, with a slow pan so the cards feel alive.
 const COVERS = new Map();
 function cover(id) {
-  if (!COVERS.has(id)) { const im = new Image(); im.decoding = 'async'; im.onload = () => { for (const it of live) if (it.id === id) { it.draw(it.ctx, it.w, it.h, 0.6); } im.waiting?.forEach((f) => f()); }; im.src = `assets/covers/${id}.jpg`; im.waiting = []; COVERS.set(id, im); }
-  return COVERS.get(id);
+  let c = COVERS.get(id);
+  if (!c) {
+    const im = new Image();
+    c = { im, waiting: new Map() }; // canvas context -> redraw, so each canvas waits only once
+    COVERS.set(id, c);
+    im.decoding = 'async';
+    im.onload = () => { c.waiting.forEach((redraw) => redraw()); c.waiting.clear(); };
+    im.onerror = () => { c.waiting.clear(); };
+    im.src = `assets/covers/${id}.jpg`;
+  }
+  return c;
 }
 const photo = (id) => (ctx, w, h, t) => {
-  const im = cover(id); ctx.fillStyle = '#0b0c10'; ctx.fillRect(0, 0, w, h);
-  if (!im.complete || !im.naturalWidth) { if (im.waiting.length < 24) im.waiting.push(() => photo(id)(ctx, w, h, t)); return; }
+  const { im, waiting } = cover(id); ctx.fillStyle = '#0b0c10'; ctx.fillRect(0, 0, w, h);
+  if (!im.complete || !im.naturalWidth) { if (!im.complete) waiting.set(ctx, () => photo(id)(ctx, w, h, t)); return; }
   const z = 1.08 + Math.sin(t * 0.25) * 0.04, k = Math.max(w / im.naturalWidth, h / im.naturalHeight) * z, iw = im.naturalWidth * k, ih = im.naturalHeight * k;
   ctx.drawImage(im, (w - iw) / 2 + Math.sin(t * 0.18) * (iw - w) * 0.45, (h - ih) / 2, iw, ih);
   const g = ctx.createLinearGradient(0, h * 0.55, 0, h); g.addColorStop(0, 'rgba(5,5,8,0)'); g.addColorStop(1, 'rgba(5,5,8,.55)'); ctx.fillStyle = g; ctx.fillRect(0, h * 0.55, w, h * 0.45);
@@ -243,56 +254,79 @@ const ART = {
   },
 };
 
-const live = new Set();
-let raf = 0;
+// ------------------------------------------------------------------ mounting
 
-/** Draws a game's cover into a canvas, animating it while it's visible (and motion is allowed). */
-export function mountThumb(canvas, id) {
+const FRAME_MS = 1000 / 30;  // covers move slowly, 30 fps is plenty
+const items = new Map();     // canvas -> item
+let raf = 0, lastFrame = 0;
+
+/** Sizes a canvas to its box and returns the drawing state. */
+function fit(canvas) {
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const w = canvas.clientWidth || 320, h = canvas.clientHeight || 180;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+function redraw(it) { Object.assign(it, fit(it.canvas)); it.dirty = false; it.draw(it.ctx, it.w, it.h, it.t); }
+
+// Covers are drawn shortly before they scroll into view and again when their box changes size.
+const nearIO = new IntersectionObserver((entries) => {
+  for (const e of entries) { const it = items.get(e.target); if (!it) continue; it.near = e.isIntersecting; if (it.near && it.dirty) redraw(it); }
+  kick();
+}, { rootMargin: '200px' });
+const sizeRO = new ResizeObserver((entries) => {
+  for (const e of entries) { const it = items.get(e.target); if (!it) continue; if (it.near) redraw(it); else it.dirty = true; }
+});
+
+function release(canvas) { nearIO.unobserve(canvas); sizeRO.unobserve(canvas); items.delete(canvas); }
+
+/**
+ * Draws a game's cover into a canvas. `animate`: 'hover' moves it while the pointer is on its card, 'visible' moves it
+ * while it is on screen, false keeps it still. Covers never animate on touch devices or with reduced motion.
+ */
+export function mountThumb(canvas, id, { animate = false } = {}) {
+  for (const old of items.keys()) if (!old.isConnected) release(old); // sections were rebuilt
   const draw = ART[id];
   if (!draw) return;
-  const ctx = canvas.getContext('2d');
-  const item = { canvas, ctx, draw, id, visible: false };
-  const size = () => {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    const w = canvas.clientWidth || 320, h = canvas.clientHeight || 180;
-    canvas.width = w * dpr; canvas.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    item.w = w; item.h = h;
-  };
-  size();
-  item.size = size;
-  draw(ctx, item.w, item.h, 0.6);
-  live.add(item);
-  if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([e]) => { item.visible = e.isIntersecting; kick(); }).observe(canvas);
+  const it = { canvas, draw, near: false, dirty: true, hover: false, animate: finePointer() && !reducedMotion() ? animate : false, t: 0.6 };
+  items.set(canvas, it);
+  if (it.animate === 'hover') {
+    const card = canvas.closest('.game-card') || canvas;
+    card.addEventListener('pointerenter', () => { it.hover = true; kick(); });
+    card.addEventListener('pointerleave', () => { it.hover = false; });
   }
-  new ResizeObserver(() => { size(); draw(ctx, item.w, item.h, performance.now() / 1000); }).observe(canvas);
+  nearIO.observe(canvas); sizeRO.observe(canvas);
 }
 
-function kick() {
-  if (raf || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const loop = (now) => {
-    let any = false;
-    for (const it of live) {
-      if (!it.canvas.isConnected) { live.delete(it); continue; }
-      if (!it.visible) continue;
-      any = true;
-      it.ctx.clearRect(0, 0, it.w, it.h);
-      it.draw(it.ctx, it.w, it.h, now / 1000);
-    }
-    raf = any && !document.hidden ? requestAnimationFrame(loop) : 0;
-  };
+const moving = (it) => it.near && !it.dirty && (it.animate === 'visible' ? !it.canvas.closest('[inert]') : it.hover);
+
+/** Restarts the animation loop after something that may move became visible. */
+export function kick() {
+  if (raf || document.hidden || document.body.classList.contains('is-playing')) return;
   raf = requestAnimationFrame(loop);
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+function loop(now) {
+  raf = 0;
+  const due = now - lastFrame >= FRAME_MS - 2;
+  const dt = Math.min(0.1, (now - lastFrame) / 1000);
+  let any = false;
+  for (const it of items.values()) {
+    if (!moving(it)) continue;
+    any = true;
+    if (due) { it.t += dt; it.ctx.clearRect(0, 0, it.w, it.h); it.draw(it.ctx, it.w, it.h, it.t); }
+  }
+  if (due) lastFrame = now;
+  if (any) kick();
+}
+document.addEventListener('visibilitychange', kick);
+// Wake up when a game closes.
+new MutationObserver(kick).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 /** Draws a single still frame of a game's cover (no animation loop). */
 export function drawThumb(canvas, id, t = 0.8) {
-  const draw = ART[id]; if (!draw) return;
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  const w = canvas.clientWidth || 320, h = canvas.clientHeight || 180;
-  canvas.width = w * dpr; canvas.height = h * dpr;
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const draw = ART[id]; if (!draw || !canvas) return;
+  const { ctx, w, h } = fit(canvas);
   draw(ctx, w, h, t);
 }

@@ -1,5 +1,7 @@
 // Tornado Maze — 3D engine (three.js). Loaded lazily by app.js the first time the player hits "Play".
 import * as THREE from 'three';
+import { capturePointer } from './dom.js';
+import { FrameScaler } from './engine/quality.js';
 import {
   WALL, OPEN, generateMaze, shortestPathLength, parTime, tornadoCount, tornadoSpeed,
   tornadoSpawns, openNeighbours,
@@ -20,7 +22,9 @@ const cellZ = (r) => r * CELL + CELL / 2;
 export function webglAvailable() {
   try {
     const c = document.createElement('canvas');
-    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext(); // browsers allow only a few live contexts
+    return !!gl;
   } catch { return false; }
 }
 
@@ -83,7 +87,7 @@ export class TornadoMazeGame {
 
     const lowPower = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
     this.renderer = new THREE.WebGLRenderer({ antialias: !lowPower || devicePixelRatio < 2, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lowPower ? 1.75 : 2));
+    this.scaler = new FrameScaler(this.renderer, lowPower ? 1.5 : 2);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -156,7 +160,7 @@ export class TornadoMazeGame {
   pause() {
     if (!this.running || this.paused) return;
     this.paused = true;
-    this.keys.clear();
+    this._releaseInput();
     this.renderer.setAnimationLoop(null);
   }
 
@@ -170,9 +174,11 @@ export class TornadoMazeGame {
   stop() {
     this.running = false;
     this.paused = false;
-    this.keys.clear();
+    this._releaseInput();
     this.renderer.setAnimationLoop(null);
   }
+
+  _releaseInput() { this.keys.clear(); for (const dir of Object.keys(this.padState)) this.padState[dir] = false; }
 
   setMinimap(on) {
     this.showMinimap = on;
@@ -354,7 +360,7 @@ export class TornadoMazeGame {
     if (pad) {
       for (const [dir, el] of Object.entries(pad)) {
         if (!el) continue;
-        const on = (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); this.padState[dir] = true; el.classList.add('is-pressed'); navigator.vibrate?.(8); };
+        const on = (e) => { e.preventDefault(); capturePointer(el, e.pointerId); this.padState[dir] = true; el.classList.add('is-pressed'); navigator.vibrate?.(8); };
         const off = () => { this.padState[dir] = false; el.classList.remove('is-pressed'); };
         el.addEventListener('pointerdown', on);
         el.addEventListener('pointerup', off);
@@ -562,7 +568,7 @@ export class TornadoMazeGame {
     this.sun.target.position.copy(p);
   }
 
-  _render() { this.renderer.render(this.scene, this.camera); }
+  _render() { if (this.running && !this.paused) this.scaler.tick(); this.renderer.render(this.scene, this.camera); }
 
   // ---------- minimap ----------
 

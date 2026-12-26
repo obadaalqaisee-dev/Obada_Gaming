@@ -92,8 +92,10 @@ Every arcade game has an **Easy / Normal / Hard** selector on its briefing scree
 ## Project structure
 ```
 index.html          markup + SEO / Open Graph meta
-css/style.css       all styles
-js/app.js           portal: carousel, library, search, favorites, hall of fame, launching
+css/style.css       portal + arcade styles (studio.css: large 3D games, fonts.css: self-hosted fonts)
+js/app.js           portal entry point: header, language, wiring
+js/portal/          portal sections: featured, library, hall, profile, launcher (opens / closes games)
+js/dom.js           small DOM helpers shared by the portal and the game shells
 js/catalog.js       the game library (add a game here)
 js/engine/          shared engine for the four studio games (see docs/ARCHITECTURE.md)
 js/games3d/<id>/    apex, football, falcon, city: simulation + presentation
@@ -101,7 +103,7 @@ js/vendor/three/    three.js r160 and the addons in use
 assets/             models, HDRI lighting, sounds, covers (licences in docs/ASSETS.md)
 js/arcade.js        shared shell for arcade games: loop, HUD, panels, input, scores
 js/games/*.js       one file per arcade game (glider/tunnel use three.js)
-js/thumbs.js        procedural animated cover art for every card
+js/thumbs.js        procedural cover art, animated under the mouse
 js/api.js           client for the backend (falls back to offline mode)
 js/fx.js            motion layer: intro, embers, reveals, tilt, count-up, ripples
 server/server.js    static files + JSON API, LAN addresses, auto-open browser
@@ -112,7 +114,7 @@ js/maze.js          pure maze logic (generation, BFS, scoring), unit-tested
 js/i18n.js          EN / AR strings
 js/storage.js       saved progress
 js/audio.js         synthesized sound effects (no audio files)
-tests/              node:test: maze + puzzle generation, headless run of every 2D game
+tests/              node:test: portal foundations, maze + puzzle generation, headless run of every 2D game
 ```
 
 ## Interface

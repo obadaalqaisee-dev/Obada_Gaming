@@ -17,15 +17,49 @@ const DEFAULTS = {
   studioSettings: null, // graphics / audio / control settings shared by the large 3D games
 };
 
-function read() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!raw || typeof raw !== 'object') return structuredClone(DEFAULTS);
-    const d = structuredClone(DEFAULTS);
-    return { ...d, ...raw, tm: { ...d.tm, ...(raw.tm || {}) }, favorites: Array.isArray(raw.favorites) ? raw.favorites : [] };
-  } catch {
-    return structuredClone(DEFAULTS);
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+/** Copy of an object that keeps only the entries whose value passes `ok`. */
+const only = (v, ok) => (isObj(v) ? Object.fromEntries(Object.entries(v).filter(([, x]) => ok(x))) : {});
+const isNum = Number.isFinite;
+
+/** Turns whatever was stored (older version, edited by hand, damaged) into a valid state: bad parts are dropped, good ones kept. */
+export function sanitizeState(raw) {
+  const d = structuredClone(DEFAULTS);
+  if (!isObj(raw)) return d;
+  const tm = isObj(raw.tm) ? raw.tm : {};
+  const scores = {};
+  for (const [id, list] of Object.entries(isObj(raw.scores) ? raw.scores : {})) {
+    if (!Array.isArray(list)) continue;
+    const good = list.filter((r) => isObj(r) && isNum(r.score)).map((r) => ({ name: typeof r.name === 'string' ? r.name : null, score: r.score, date: isNum(r.date) ? r.date : 0 }));
+    if (good.length) scores[id] = good.sort((a, b) => b.score - a.score).slice(0, 10);
   }
+  return {
+    lang: typeof raw.lang === 'string' ? raw.lang : d.lang,
+    muted: !!raw.muted,
+    minimap: raw.minimap !== false,
+    nickname: typeof raw.nickname === 'string' ? raw.nickname.slice(0, 16) : d.nickname,
+    playerId: typeof raw.playerId === 'string' ? raw.playerId : d.playerId,
+    tm: {
+      best: only(tm.best, isNum),
+      stars: Object.fromEntries(Object.entries(only(tm.stars, isNum)).map(([k, v]) => [k, Math.min(3, Math.max(0, Math.round(v)))])),
+      unlocked: isNum(tm.unlocked) ? tm.unlocked : d.tm.unlocked,
+    },
+    scores,
+    plays: only(raw.plays, isNum),
+    lastPlayed: only(raw.lastPlayed, isNum),
+    favorites: Array.isArray(raw.favorites) ? raw.favorites.filter((x) => typeof x === 'string') : [],
+    difficulty: only(raw.difficulty, (v) => ['easy', 'normal', 'hard'].includes(v)),
+    xp: isNum(raw.xp) ? Math.max(0, raw.xp) : 0,
+    achievements: only(raw.achievements, isNum),
+    stats: only(raw.stats, isNum),
+    studio: only(raw.studio, isObj),
+    studioSettings: isObj(raw.studioSettings) ? raw.studioSettings : null,
+  };
+}
+
+function read() {
+  try { return sanitizeState(JSON.parse(localStorage.getItem(KEY) || 'null')); }
+  catch { return structuredClone(DEFAULTS); }
 }
 
 let state = read();

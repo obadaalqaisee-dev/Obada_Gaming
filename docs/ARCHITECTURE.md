@@ -13,6 +13,23 @@ No build step and no runtime npm dependencies: browsers load the ES modules dire
 `js/app.js` downloads the studio engine only when one of its games is launched. Scores, favourites, XP, achievements and
 the hall of fame are shared by all three.
 
+## Portal (`js/portal/`)
+
+`js/app.js` only wires the sections together. Each module owns its DOM elements and exports `init…()` (listeners, called once)
+and `render…()` (called again when the language changes).
+
+| Module | Responsibility |
+|---|---|
+| `launcher.js` | Opens and closes games. One *session* at a time; every async step checks that its session is still current. Owns the browser history |
+| `library.js` | Categories, search, favourites, cards, "continue playing", footer links |
+| `featured.js`, `hall.js`, `profile.js` | Carousel; leaderboards; stats, level, achievements and ticker |
+| `state.js`, `labels.js` | Shared UI state; text used by several sections |
+
+Rules that keep the page fast: the page must be idle when nobody touches it. No `filter`, `backdrop-filter` or infinite
+`background-position` / `box-shadow` animation on page content, no ambient motion on touch devices, one shared observer
+for all covers (`js/thumbs.js`). A new static import of the portal also needs a `modulepreload` line in `index.html`
+(`tests/portal.test.mjs` checks this). `js/storage.js` validates saved data on load: add new fields to `sanitizeState`.
+
 ## Engine (`js/engine/`)
 
 | Module | Responsibility |

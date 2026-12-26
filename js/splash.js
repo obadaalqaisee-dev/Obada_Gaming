@@ -5,13 +5,12 @@
 import { t } from './i18n.js';
 import { sfx } from './audio.js';
 import { drawThumb } from './thumbs.js';
+import { esc, reducedMotion } from './dom.js';
 
 const BRAND_1 = 'OBADA';
 const BRAND_2 = 'AL QAISEE';
 const BRAND_3 = 'PRESENTS';
 
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let el = null;
 function ensure() {
@@ -25,7 +24,10 @@ function ensure() {
   return el;
 }
 
-export function playSplash(game, { long = false } = {}) {
+/**
+ * Resolves when the intro is over. `signal` ends it at once (the player left the game); Escape calls `onExit`.
+ */
+export function playSplash(game, { long = false, signal, onExit } = {}) {
   const root = ensure();
   const touch = matchMedia('(pointer: coarse)').matches;
   const letters = (word, cls) => [...word].map((ch, i) => `<span class="${cls}" style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
@@ -64,34 +66,47 @@ export function playSplash(game, { long = false } = {}) {
   requestAnimationFrame(() => drawThumb(root.querySelector('.sp-cover canvas'), game.id, 1.2));
 
   return new Promise((resolve) => {
-    if (reduced()) { // no motion: a still title card instead of the animation
-      root.className = 'splash sp-still';
-      setTimeout(() => { root.hidden = true; root.className = 'splash'; root.innerHTML = ''; resolve(); }, 1500);
-      return;
-    }
+    const still = reducedMotion(); // no motion: a still title card instead of the animation
     const timers = [];
-    let done = false;
-    const finish = () => {
-      if (done) return; done = true;
-      timers.forEach(clearTimeout);
-      root.classList.add('sp-out');
-      removeEventListener('keydown', skip, true);
-      root.removeEventListener('pointerdown', skip);
-      setTimeout(() => { root.hidden = true; root.className = 'splash'; root.innerHTML = ''; resolve(); }, 380);
-    };
+    const later = (fn, ms) => timers.push(setTimeout(fn, ms));
     const t0 = performance.now();
-    const skip = (e) => {
-      if (performance.now() - t0 < 450) return;
-      e?.preventDefault?.(); e?.stopPropagation?.();
-      // First skip jumps to the game card, second one starts the game.
-      if (!root.classList.contains('sp-phase2')) { root.classList.add('sp-phase2'); timers.push(setTimeout(finish, long ? 2600 : 1600)); }
-      else finish();
+    let ended = false;
+
+    const close = () => {
+      timers.forEach(clearTimeout);
+      removeEventListener('keydown', onKey, true);
+      root.removeEventListener('pointerdown', skip);
+      signal?.removeEventListener('abort', close);
+      root.hidden = true; root.className = 'splash'; root.innerHTML = '';
+      resolve();
     };
-    root.className = 'splash sp-run';
-    timers.push(setTimeout(() => { sfx.explosion(); root.classList.add('sp-slam'); }, 620));
-    timers.push(setTimeout(() => { root.classList.add('sp-phase2'); sfx.start(); }, 1900));
-    timers.push(setTimeout(finish, long ? 6200 : 4400));
-    addEventListener('keydown', skip, true);
+    const finish = () => {
+      if (ended) return; ended = true;
+      if (still) { close(); return; }
+      root.classList.add('sp-out');
+      later(close, 380);
+    };
+    const skip = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (performance.now() - t0 < 450) return;
+      // First skip jumps to the game card, second one starts the game.
+      if (still || root.classList.contains('sp-phase2')) finish();
+      else { root.classList.add('sp-phase2'); later(finish, long ? 2600 : 1600); }
+    };
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || /^(F\d+|Tab|Shift.*|Audio.*|Volume.*)$/.test(e.code)) return; // browser shortcuts keep working
+      if (e.code === 'Escape' && onExit) { e.preventDefault(); e.stopPropagation(); onExit(); return; }
+      skip(e);
+    };
+
+    addEventListener('keydown', onKey, true);
     root.addEventListener('pointerdown', skip);
+    if (signal?.aborted) { close(); return; }
+    signal?.addEventListener('abort', close);
+    if (still) { root.className = 'splash sp-still'; later(finish, 1500); return; }
+    root.className = 'splash sp-run';
+    later(() => { sfx.explosion(); root.classList.add('sp-slam'); }, 620);
+    later(() => { root.classList.add('sp-phase2'); sfx.start(); }, 1900);
+    later(finish, long ? 6200 : 4400);
   });
 }
