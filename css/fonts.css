@@ -1,0 +1,5 @@
+/* Self-hosted variable fonts (SIL Open Font License, see assets/fonts). No request to a third-party server. */
+@font-face { font-family: 'Cinzel'; font-weight: 600 900; font-display: swap; src: url('../assets/fonts/cinzel-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Orbitron'; font-weight: 500 900; font-display: swap; src: url('../assets/fonts/orbitron-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Cairo'; font-weight: 400 1000; font-display: swap; src: url('../assets/fonts/cairo-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0-2FF, U+2000-22FF; }
+@font-face { font-family: 'Cairo'; font-weight: 400 1000; font-display: swap; src: url('../assets/fonts/cairo-arabic-wght-normal.woff2') format('woff2'); unicode-range: U+600-6FF, U+FB50-FDFF, U+FE70-FEFF; }

@@ -12,6 +12,11 @@ available to this project: a photo or model licence does not cover a person's pu
 players' agents and unions. Crown Football therefore uses eight fictional clubs with fictional squads. The sponsors on
 the boards are fictional too.
 
+## Fonts — SIL Open Font License 1.1
+
+`assets/fonts/`: **Cairo**, **Cinzel** and **Orbitron** (variable, WOFF2), from the npm packages `@fontsource-variable/*@6.0.0`.
+Each licence text is next to its font (`*-OFL.txt`).
+
 ## 3D models — CC0 1.0
 
 Author **Quaternius** (https://quaternius.com), obtained through the npm package `@netforge/asset-library-files@0.2.0`

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -79,4 +80,21 @@ test('HTTP API', async (t) => {
   for (const p of ['/server/server.js', '/package.json', '/data/obada-gaming.sqlite', '/.git/HEAD', '/%2e%2e/package.json']) {
     assert.equal((await fetch(base + p)).status, 404, `${p} must not be served`);
   }
+
+  // Malformed requests get an error; they used to stop the whole server.
+  const raw = (text) => new Promise((resolve, reject) => {
+    const s = net.connect(port, '127.0.0.1', () => s.write(text)); let out = '';
+    s.on('data', (d) => { out += d; }); s.on('end', () => resolve(out)); s.on('error', reject);
+  });
+  assert.match(await raw('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 400/);
+  assert.equal((await post('/api/scores', null)).status, 400);
+  assert.equal((await post('/api/players', { playerId: 'abcdefgh-1234', name: 'x'.repeat(9000) })).status, 413);
+
+  // Compressed copies: same content, revalidation without a body.
+  const js = await fetch(`${base}/js/app.js`);
+  assert.equal(js.headers.get('content-encoding'), 'gzip');
+  assert.equal(await js.text(), fs.readFileSync('js/app.js', 'utf8'));
+  const again = await fetch(`${base}/js/app.js`, { headers: { 'if-none-match': js.headers.get('etag') } });
+  assert.equal(again.status, 304);
+  assert.equal((await fetch(`${base}/api/health`)).status, 200, 'still running');
 });

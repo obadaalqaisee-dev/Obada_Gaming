@@ -320,7 +320,7 @@ let lang = 'en';
 export function getLang() { return lang; }
 
 export function t(key, vars = {}) {
-  const str = STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
+  const str = String(STRINGS[lang][key] ?? STRINGS.en[key] ?? key ?? '');
   return str.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? `{${k}}`));
 }
 

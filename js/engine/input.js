@@ -1,4 +1,6 @@
 // Unified input: keyboard, mouse (pointer lock), gamepad and touch, mapped to named actions.
+import { capturePointer } from '../dom.js';
+
 // bindings: { jump: ['Space', 'pad0', 'touch:jump'], fire: ['Mouse0', 'pad7'] }
 const DEAD = 0.16;
 const dz = (v) => (Math.abs(v) < DEAD ? 0 : (v - Math.sign(v) * DEAD) / (1 - DEAD));
@@ -94,7 +96,7 @@ export class Input {
     if (look) {
       const pad = document.createElement('div'); pad.className = 'st-look'; pad.dataset.touch = '';
       let last = null;
-      pad.addEventListener('pointerdown', (e) => { last = [e.clientX, e.clientY]; pad.setPointerCapture?.(e.pointerId); this.device = 'touch'; });
+      pad.addEventListener('pointerdown', (e) => { last = [e.clientX, e.clientY]; capturePointer(pad, e.pointerId); this.device = 'touch'; });
       pad.addEventListener('pointermove', (e) => { if (!last) return; this.look.x += e.clientX - last[0]; this.look.y += e.clientY - last[1]; last = [e.clientX, e.clientY]; });
       for (const ev of ['pointerup', 'pointercancel']) pad.addEventListener(ev, () => { last = null; });
       host.append(pad);
@@ -108,7 +110,7 @@ export class Input {
         if (l > m) { x *= m / l; y *= m / l; }
         this.stick.x = x / m; this.stick.y = y / m; knob.style.transform = `translate(${x}px,${y}px)`;
       };
-      s.addEventListener('pointerdown', (e) => { id = e.pointerId; s.setPointerCapture?.(id); this.device = 'touch'; mv(e); });
+      s.addEventListener('pointerdown', (e) => { id = e.pointerId; capturePointer(s, id); this.device = 'touch'; mv(e); });
       s.addEventListener('pointermove', (e) => { if (e.pointerId === id) mv(e); });
       for (const ev of ['pointerup', 'pointercancel']) s.addEventListener(ev, () => { id = null; this.stick.x = this.stick.y = 0; knob.style.transform = ''; });
       host.append(s);
@@ -117,7 +119,7 @@ export class Input {
     for (const b of buttons) {
       const el = document.createElement('button'); el.type = 'button'; el.tabIndex = -1; el.className = `st-tbtn ${b.size || ''}`; el.textContent = b.label; el.dataset.touch = b.id; el.setAttribute('aria-label', b.name || b.id);
       const off = () => { this.touch.delete(b.id); el.classList.remove('on'); };
-      el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); this.device = 'touch'; this.touch.add(b.id); this.hit.add(`touch:${b.id}`); el.classList.add('on'); navigator.vibrate?.(8); });
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); capturePointer(el, e.pointerId); this.device = 'touch'; this.touch.add(b.id); this.hit.add(`touch:${b.id}`); el.classList.add('on'); navigator.vibrate?.(8); });
       for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, off);
       box.append(el);
     }

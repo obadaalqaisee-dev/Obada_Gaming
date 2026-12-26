@@ -45,6 +45,21 @@ export class AdaptiveResolution {
   }
 }
 
+/** Adaptive resolution for the smaller 3D games: call tick() right before drawing each frame (resizing clears the canvas). */
+export class FrameScaler {
+  constructor(renderer, maxRatio) {
+    this.renderer = renderer; this.maxRatio = maxRatio; this.last = 0;
+    this.adaptive = new AdaptiveResolution({ min: 0.5 });
+    this.apply();
+  }
+  get ratio() { return Math.min(globalThis.devicePixelRatio || 1, this.maxRatio) * this.adaptive.scale; }
+  apply() { this.renderer.setPixelRatio(this.ratio); }
+  tick(now = performance.now()) {
+    const dt = (now - this.last) / 1000; this.last = now;
+    if (this.adaptive.sample(dt)) this.apply();
+  }
+}
+
 export const DEFAULT_SETTINGS = {
   quality: 'auto', resolution: 1, adaptive: true, shadows: 'auto', textures: 'auto', post: true, motionBlur: true,
   fps: false, master: 0.8, music: 0.5, sfx: 0.9, mute: false, sensitivity: 1, invertY: false,

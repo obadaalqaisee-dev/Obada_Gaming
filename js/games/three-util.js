@@ -1,13 +1,12 @@
 // Helpers for 3D games running inside the arcade shell (WebGL canvas under the 2D HUD canvas).
 import * as THREE from 'three';
+import { FrameScaler } from '../engine/quality.js';
 
 export function create3D(api, { antialias = true, fov = 60, far = 600 } = {}) {
-  const test = document.createElement('canvas');
-  if (!(test.getContext('webgl2') || test.getContext('webgl'))) {
-    throw Object.assign(new Error('webgl'), { code: 'webgl' });
-  }
-  const renderer = new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias, powerPreference: 'high-performance' }); }
+  catch (cause) { throw Object.assign(new Error('webgl', { cause }), { code: 'webgl' }); }
+  const scaler = new FrameScaler(renderer, matchMedia('(pointer: coarse)').matches ? 1.5 : 2);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const cv = renderer.domElement;
   cv.className = 'arcade-gl';
@@ -21,6 +20,8 @@ export function create3D(api, { antialias = true, fov = 60, far = 600 } = {}) {
     camera.updateProjectionMatrix();
   };
   resize();
+  // Slow device: draw fewer pixels instead of fewer frames.
+  scene.onBeforeRender = () => { if (api.playing) scaler.tick(); };
   const dispose = () => {
     scene.traverse((o) => {
       o.geometry?.dispose();
