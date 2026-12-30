@@ -38,6 +38,7 @@ func _ready() -> void:
 		_data[StringName(k)] = load("res://data/enemies/%s.tres" % k)
 	_build(false)
 	player = Player.new()
+	player.look = Heroes.valid(Settings.hero)
 	player.fx = fx
 	player.match_ref = self
 	player.position = Vector3(0.0, 0.05, 11.2)

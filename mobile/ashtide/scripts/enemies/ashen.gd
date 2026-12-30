@@ -29,6 +29,7 @@ var _anim: AnimationPlayer
 var _meshes: Array[MeshInstance3D] = []
 var _head: int
 var _chest: int
+var _head_up := Vector3.ZERO
 var _sk: Skeleton3D
 var _t := 0.0
 var _path: PackedVector3Array = []
@@ -79,6 +80,7 @@ func _ready() -> void:
 	_sk = _model.find_child("Skeleton3D", true, false)
 	_head = _sk.find_bone("head")
 	_chest = _sk.find_bone("spine_03")
+	_head_up = RigUtil.local_offset(_sk, _head, Vector3(0, 0.09 * data.height / 1.75, 0.02))
 	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		_meshes.append(mi)
 		for i in mi.mesh.get_surface_count():
@@ -235,7 +237,7 @@ func _search_step(delta: float) -> Vector3:
 
 
 func head_position() -> Vector3:
-	return _sk.global_transform * (_sk.get_bone_global_pose(_head) * Vector3(0, 0.09 * data.height / 1.75, 0))
+	return _sk.global_transform * (_sk.get_bone_global_pose(_head) * _head_up)
 
 
 func chest_position() -> Vector3:

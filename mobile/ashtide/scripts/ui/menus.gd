@@ -6,6 +6,7 @@ signal play
 signal rooms
 signal quick
 signal watch_opening
+signal watch_story
 signal start_room
 signal leave_room
 signal resume
@@ -77,14 +78,31 @@ func _focus(b: Button) -> void:
 # ------------------------------------------------------------ title
 func title() -> void:
 	var s := _open("title", 0.0)
+	var art := TextureRect.new()                 # cover art against the edge away from the text
+	art.texture = load("res://assets/textures/cover.jpg")
+	art.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = MOUSE_FILTER_IGNORE
+	var h := maxf(size.y, 720.0)
+	var w := h * art.texture.get_width() / art.texture.get_height()
+	art.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	var back := ColorRect.new()
+	back.color = Color(0.01, 0.015, 0.025)
+	back.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	back.mouse_filter = MOUSE_FILTER_IGNORE
+	s.add_child(back)
+	s.add_child(art)
+	art.set_anchors_preset(PRESET_TOP_LEFT)
+	art.position = Vector2(0.0 if Loc.rtl() else size.x - w, 0)
+	art.size = Vector2(w, h)
 	var g := TextureRect.new()
 	var gt := GradientTexture2D.new()
 	var gr := Gradient.new()
-	gr.set_color(0, Color(0.01, 0.015, 0.025, 0.94))
+	gr.set_color(0, Color(0.01, 0.015, 0.025, 1.0))
 	gr.set_color(1, Color(0.01, 0.015, 0.025, 0.0))
 	gt.gradient = gr
-	gt.fill_from = Vector2(1, 0) if Loc.rtl() else Vector2(0, 0)
-	gt.fill_to = Vector2(0.30, 0) if Loc.rtl() else Vector2(0.70, 0)
+	gt.fill_from = Vector2(0.78, 0) if Loc.rtl() else Vector2(0.22, 0)      # solid until past the edge of the art
+	gt.fill_to = Vector2(0.50, 0) if Loc.rtl() else Vector2(0.50, 0)
 	g.texture = gt
 	g.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	g.mouse_filter = MOUSE_FILTER_IGNORE
@@ -105,9 +123,8 @@ func title() -> void:
 	v.add_theme_constant_override("separation", 10)
 	mc.add_child(v)
 	var start := HORIZONTAL_ALIGNMENT_LEFT
-	var t := UIKit.label("TITLE", 104 if Loc.rtl() else 92, UIKit.PALE, 900, start)
-	if not Loc.rtl():
-		t.add_theme_font_override("font", UIKit.figures(900))
+	var t := UIKit.label("TITLE", 92, UIKit.PALE, 900, start)
+	t.add_theme_font_override("font", UIKit.figures(900))
 	v.add_child(t)
 	v.add_child(UIKit.label("SUBTITLE", 24, UIKit.EMBER, 700, start))
 	var sp := Control.new()
@@ -143,6 +160,24 @@ func title() -> void:
 		language_changed.emit()
 		title())
 	row.add_child(lg)
+	var who := HBoxContainer.new()
+	who.add_theme_constant_override("separation", 8)
+	who.add_child(UIKit.label("R_HERO", 19, UIKit.DIM, 600))
+	var group := ButtonGroup.new()
+	for id: String in Heroes.ALL:
+		var hb := Button.new()
+		hb.toggle_mode = true
+		hb.button_group = group
+		hb.text = Heroes.ALL[id]
+		hb.custom_minimum_size = Vector2(84, 46)
+		hb.add_theme_font_size_override("font_size", 18)
+		hb.set_pressed_no_signal(Settings.hero == id)
+		hb.pressed.connect(func() -> void:
+			Sfx.play(&"click", -8.0)
+			Settings.hero = id
+			Settings.save_file())
+		who.add_child(hb)
+	v.add_child(who)
 	var sp2 := Control.new()
 	sp2.custom_minimum_size.y = 12
 	v.add_child(sp2)
@@ -204,8 +239,9 @@ func settings(back: Callable) -> void:
 		_back.call())
 	foot.add_child(b)
 	if _back == title:
-		for a: Array in [["S_REPLAY", func() -> void: watch_opening.emit()], ["CREDITS", credits]]:
-			var x := UIKit.button(a[0], false, 22)
+		for a: Array in [["S_STORY", func() -> void: watch_story.emit()], ["S_REPLAY", func() -> void: watch_opening.emit()], ["CREDITS", credits]]:
+			var x := UIKit.button(a[0], false, 20)
+			x.custom_minimum_size = Vector2(210, 62)
 			x.pressed.connect(a[1])
 			foot.add_child(x)
 	_focus(b)
@@ -292,7 +328,7 @@ func room() -> void:
 	h.add_child(left)
 	var list := VBoxContainer.new()
 	list.custom_minimum_size = Vector2(690, 0)
-	list.add_theme_constant_override("separation", 7)
+	list.add_theme_constant_override("separation", 5)
 	left.add_child(list)
 	var c := session.config
 	var modes: Array = RoomConfig.MODES
@@ -300,6 +336,7 @@ func room() -> void:
 	var brief := UIKit.label(c.mode_data().brief_key, 15, UIKit.EMBER, 500)
 	list.add_child(brief)
 	_room_choice(list, "R_MAP", RoomConfig.MAPS, [c.map_data().name_key], "map", 200)
+	_room_choice(list, "R_HERO", Heroes.ALL.keys(), Heroes.ALL.values(), "hero", 120)
 	_room_choice(list, "R_TEAM", [0, 1], ["TEAM_0", "TEAM_1"], "team", 200)
 	_room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 78)
 	_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 78)
@@ -331,11 +368,11 @@ func room() -> void:
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
 	var go := UIKit.button("START_MATCH", true, 28)
-	go.custom_minimum_size = Vector2(340, 66)
+	go.custom_minimum_size = Vector2(340, 56)
 	go.pressed.connect(func() -> void: start_room.emit())
 	row.add_child(go)
 	var out := UIKit.button("LEAVE_ROOM", false, 22)
-	out.custom_minimum_size = Vector2(220, 66)
+	out.custom_minimum_size = Vector2(220, 56)
 	out.pressed.connect(func() -> void: leave_room.emit())
 	row.add_child(out)
 	_focus(go)
@@ -347,7 +384,7 @@ func _room_choice(list: Control, key: String, values: Array, names: Array, prop:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.text = names[i]
-		b.custom_minimum_size = Vector2(width, 46)
+		b.custom_minimum_size = Vector2(width, 41)
 		b.add_theme_font_size_override("font_size", 18)
 		b.set_pressed_no_signal(session.config.get(prop) == values[i])
 		b.pressed.connect(func() -> void:
@@ -357,6 +394,8 @@ func _room_choice(list: Control, key: String, values: Array, names: Array, prop:
 				c.set_mode(values[i])
 			else:
 				c.set(prop, values[i])
+			if prop == "hero":
+				Settings.hero = c.hero
 			session.update_config(c)
 			Settings.room = session.config.to_dict()
 			room()

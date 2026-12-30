@@ -3,7 +3,7 @@ extends Node
 
 var game: GameWorld
 var session: MatchSession = LocalSession.new()     ## swap for a networked session later
-var opening: Opening
+var opening: Node                 ## Opening or Quarrel while one plays
 var _in_room := false                               ## what restart and result refer to
 var hud: Hud
 var menus: Menus
@@ -47,7 +47,8 @@ func _ready() -> void:
 		session.leave_room()
 		Settings.save_file()
 		_title())
-	menus.watch_opening.connect(_opening)
+	menus.watch_opening.connect(func() -> void: _opening(Opening.create))
+	menus.watch_story.connect(func() -> void: _opening(_story()))
 	menus.resume.connect(_resume)
 	menus.restart.connect(func() -> void:
 		if _busy:
@@ -68,7 +69,7 @@ func _ready() -> void:
 	elif "--room" in _args:                    # developer shortcut: --room [--mode=domination]
 		_quick()
 	elif Settings.play_intro and "--no-intro" not in _args:
-		await _opening()
+		await _opening(Opening.create)
 	else:
 		await _title()
 
@@ -108,7 +109,7 @@ func _fade_to(a: float, time: float) -> void:
 
 
 ## Shown at launch, or from settings. Never between matches.
-func _opening() -> void:
+func _opening(scene: Callable) -> void:
 	if _busy:
 		return
 	_busy = true
@@ -120,17 +121,29 @@ func _opening() -> void:
 	await _new_game(stage)
 	stage.set_meta("menu", true)
 	stage.player.control = false
-	opening = Opening.create(stage)
-	stage.add_child(opening)
-	_fade.modulate.a = 0.0                     # the opening brings its own black
-	await opening.finished
-	_fade.modulate.a = 1.0
-	opening.queue_free()
-	opening = null
+	await _play_scene(scene.call(stage), stage)
+	if not Settings.seen_story:                # the story follows the first opening, then waits in settings
+		await _play_scene(_story().call(stage), stage)
 	stage.menu_mode()
 	menus.title()
 	await _fade_to(0.0, 1.0)
 	_busy = false
+
+
+## The owner's film when there is one, the acted scene until then.
+func _story() -> Callable:
+	return StoryVideo.create if StoryVideo.present() else Quarrel.create
+
+
+func _play_scene(scene: Node, stage: GameWorld) -> void:
+	opening = scene
+	stage.player.control = false
+	stage.add_child(scene)
+	_fade.modulate.a = 0.0                     # scenes bring their own black
+	await scene.finished
+	_fade.modulate.a = 1.0
+	scene.queue_free()
+	opening = null
 
 
 func _title() -> void:
@@ -185,7 +198,9 @@ func _open_room() -> void:
 	if _busy:
 		return
 	var was_match := _in_room
-	session.create_room(session.config if was_match else RoomConfig.from_dict(Settings.room))
+	var c := session.config if was_match else RoomConfig.from_dict(Settings.room)
+	c.hero = Heroes.valid(Settings.hero)
+	session.create_room(c)
 	if was_match:                               # coming back from a finished match: bring the menu backdrop back
 		_busy = true
 		_in_room = false
@@ -211,6 +226,7 @@ func _quick() -> void:
 	for a in _args:
 		if a.begins_with("--mode="):
 			c.set_mode(a.get_slice("=", 1))
+	c.hero = Heroes.valid(Settings.hero)
 	session.create_room(c)
 	session.start_match()
 

@@ -1,4 +1,4 @@
-# ASHTIDE asset and licence inventory
+# WRATH: ZOMBIE CAPITAL asset and licence inventory
 
 Everything here is original work or carries a licence that allows modification, redistribution and commercial use.
 No assets, logos, names or likenesses come from another game or a real person.
@@ -38,13 +38,25 @@ Decimated, merged and re-textured to 512/1024 px by `tools/build_props.py`.
 | `textures/concrete_*` | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva, Rico Cilliers |
 | `textures/wall_*` | [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008) | Dario Barresi, Charlotte Baglioni |
 
+## People — MIT, Microsoft Rocketbox
+
+`layth`, `faris`, `ziad`, `keeper_a`, `keeper_b`, `trader_a`, `trader_b`, `ashen_drifter`, `ashen_docker`, `ashen_clerk`, `ashen_stray` are built by `tools/build_people.py` from https://github.com/microsoft/Microsoft-Rocketbox (MIT, Copyright (c) 2020 Microsoft; the notice is in `data/credits.txt`). Avatars used: Male_Adult_04, 07, 08, Female_Adult_06, Business_Male_02, Business_Female_01, 02, Construction_Male_02, 06, 08, Delivery_Male_01, Medical_Male_02. Every character is a fully dressed adult.
+
+Original work on top: all animation, facial motion, clothing dye and dirt, the Ashen look, and for the two heroes the reshaped faces, painted brows and stubble, hair and beard, pack, webbing, pouches and scarf (`tools/gear.py`).
+
+The heroes' look follows concept art supplied by the project owner, who states it was generated with an AI image tool and shows no real person. No pixels of it are used on the models.
+
+## Cover art — supplied by the owner
+
+`assets/textures/cover.jpg`: AI-generated image supplied by the project owner, upscaled from 580x332. Check the image tool's terms before a store release.
+
 ## Characters — CC0 1.0, MakeHuman
 
 `assets/characters/*.glb` are assembled by `tools/build_characters.py`.
 
 - Base body, body shapes, facial shapes, skeleton and skin weights: MakeHuman / MPFB2 data (CC0 1.0), read from the PyPI package `anny` 0.6.2, folder `data/mpfb2`. Only that CC0 folder is used.
 - Clothes, shoes, hair, eyes, teeth and skin textures: MakeHuman system assets (CC0 1.0, © Data Collection AB, Joel Palmius, Jonas Hauquier), read from the npm package `ara3d-data` 1.4.0. Its motion-capture data is **not** used.
-- Survivors `keeper_a`, `keeper_b`, `trader_a`, `trader_b` and `ashen_spitter` come from the same sources and script. Every character is fully dressed.
+- Still in use from this source: `ashen_spitter` and `ashen_hulk`.
 - The Ashen look, the atlases and **all 36 animation clips** (`tools/clips.py`) are original.
 
 ## Sound — CC0 1.0

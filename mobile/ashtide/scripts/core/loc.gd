@@ -2,7 +2,7 @@ extends Node
 ## Arabic and English strings. KEY: [arabic, english]
 
 const T := {
-	"TITLE": ["مدّ الرماد", "ASHTIDE"], "SUBTITLE": ["ليلة النجاة في مرسى نور", "SURVIVE THE NIGHT AT MARSA NOUR"],
+	"TITLE": ["WRATH", "WRATH"], "SUBTITLE": ["ZOMBIE CAPITAL", "ZOMBIE CAPITAL"],
 	"PLAY": ["ابدأ الليلة", "START THE NIGHT"], "SETTINGS": ["الإعدادات", "SETTINGS"], "QUIT": ["خروج", "QUIT"], "BACK": ["رجوع", "BACK"],
 	"RESUME": ["متابعة", "RESUME"], "RESTART": ["إعادة اللعب", "PLAY AGAIN"], "MENU": ["القائمة الرئيسية", "MAIN MENU"], "PAUSED": ["إيقاف مؤقت", "PAUSED"],
 	"BEST": ["أفضل نتيجة", "BEST SCORE"], "HOWTO": ["يسار الشاشة: الحركة   •   يمين الشاشة: التصويب   •   ادفع العصا للنهاية: ركض", "Left side: move   •   Right side: aim   •   Push the stick fully: sprint"],
@@ -21,14 +21,14 @@ const T := {
 	"PERK_BLAST": ["وقود متفجر", "VOLATILE FUEL"], "PERK_BLAST_D": ["انفجار البراميل أوسع وأقوى 60%", "Barrel blasts 60% bigger and stronger"],
 	"OBJ_SURVIVE": ["اصمد حتى تصل القاطرة نور-7", "Hold out until the tug NOUR-7 arrives"], "OBJ_BOARD": ["اركض إلى القاطرة عند الرصيف!", "Run to the tug at the quay!"],
 	"NORA": ["نورا", "NORA"],
-	"SAY_INTRO_1": ["ليث؟ المنارة ما زالت تدور، إذن أنت حيّ. القاطرة نور-7 في الطريق إليك.", "Layth? The light is still turning, so you're alive. Tug NOUR-7 is on its way."],
+	"SAY_INTRO_1": ["{hero}؟ المنارة ما زالت تدور، إذن أنت حيّ. القاطرة نور-7 في الطريق إليك.", "{hero}? The light is still turning, so you're alive. Tug NOUR-7 is on its way."],
 	"SAY_INTRO_2": ["الرماد يدخل مع المدّ، والرماديون معه. اصمد خمس موجات، ولا تبتعد عن الضوء.", "The ash comes in with the tide, and the Ashen come with it. Hold for five waves. Stay in the light."],
 	"SAY_1": ["البراميل الحمراء مليئة بالوقود. اجعلهم يقتربون منها.", "Those red barrels are full of fuel. Let them get close."],
 	"SAY_2": ["بعضهم يركض الآن! راوغ ولا تدعهم يحاصرونك.", "Some of them are running now! Dodge, and don't get boxed in."],
 	"SAY_3": ["تركوا بندقية خرطوش في الصندوق قرب المولّد. خذها.", "There's a shotgun in the crate by the generator. Take it."],
 	"SAY_4": ["شيء ضخم يتحرك في المستودع… صوّب على رأسه.", "Something huge is moving in the warehouse… go for the head."],
 	"SAY_5": ["أراك من البحر! هذا آخر مدّ، ثم نخرجك من هنا.", "I can see you from the water! One last tide and you're out of there."],
-	"SAY_BOAT": ["نحن عند الرصيف! اركض يا ليث، الآن!", "We're at the quay! Run, Layth, now!"],
+	"SAY_BOAT": ["نحن عند الرصيف! اركض يا {hero}، الآن!", "We're at the quay! Run, {hero}, now!"],
 	"WIN": ["نجوت", "YOU MADE IT"], "WIN_D": ["المنارة تبتعد خلفك، ومرسى نور يغيب في الرماد.", "The light falls behind you as Marsa Nour sinks into the ash."],
 	"LOSE": ["ابتلعك الرماد", "TAKEN BY THE ASH"], "LOSE_D": ["المنارة ما زالت تدور. حاول مرة أخرى.", "The light is still turning. Try again."],
 	"SCORE": ["النتيجة", "SCORE"], "KILLS": ["قضيت على", "KILLS"], "HEADSHOTS": ["إصابات الرأس", "HEADSHOTS"], "ACCURACY": ["الدقة", "ACCURACY"], "TIME": ["الزمن", "TIME"], "NEW_BEST": ["رقم قياسي جديد!", "NEW BEST!"],
@@ -53,6 +53,14 @@ const T := {
 	"C_NAME": ["اللاعب", "Player"], "C_K": ["إسقاط", "Kills"], "C_D": ["سقوط", "Deaths"], "C_A": ["مساعدة", "Assists"], "C_Z": ["مناطق", "Zones"], "C_P": ["نقاط", "Points"],
 	"PRESENTS": ["من رماد البحر", "OUT OF THE ASH"], "SKIP": ["المس للتخطي", "Tap to skip"], "CREDITS": ["التراخيص", "CREDITS"],
 	"S_SHAKE": ["اهتزاز الكاميرا", "Camera shake"], "S_CALM": ["تخفيف المفاجآت والاهتزاز", "Soften scares and shake"], "S_BUTTONS": ["حجم أزرار اللمس", "Touch button size"], "S_MUTE": ["كتم كل الأصوات", "Mute all sound"], "S_INTRO": ["الافتتاحية عند التشغيل", "Opening at launch"], "S_REPLAY": ["شاهد الافتتاحية", "WATCH OPENING"],
+	"HERO_FARIS": ["عبادة", "Obada"], "HERO_ZIAD": ["يونس", "Younis"], "R_HERO": ["شخصيتك", "Your survivor"],
+	"Q_1": ["أخي كان خلف البوابة يا يونس. سمعتَه ينادي… وأغلقتَها.", "My brother was behind that gate, Younis. You heard him call. And you shut it."],
+	"Q_2": ["كان خلفه مئة منهم. لو فتحتُ، لما بقي أحد هنا ليلومني.", "There were a hundred of them behind him. If I'd opened it, nobody would be left to blame me."],
+	"Q_3": ["وعدنا كان أن نخرج معًا. كلّنا!", "We swore we'd walk out together. All of us!"],
+	"Q_4": ["هناك ما لم أقله لك يا عبادة… ولن تسامحني إن قلته.", "There's something I never told you, Obada. You won't forgive me if I do."],
+	"Q_5": ["إذن خذ وقودك ومن يشبهك. المنارة لي، ومن بقي حيًّا سأجده.", "Then take your fuel, and whoever thinks like you. The light is mine. I'll find who's still alive."],
+	"Q_6": ["والرصيف لي. إن عبرتَه… فلن أراك صديقًا.", "And the quay is mine. Cross it, and I won't see a friend."],
+	"Q_CARD": ["بعد أربعين يومًا", "FORTY DAYS LATER"], "S_STORY": ["شاهد القصة", "WATCH THE STORY"],
 	"SPITTER_SAY": ["ترى ذاك الذي يقف بعيدًا؟ يقذف الجمر. تحرّك حين ينتفخ حلقه.", "See the one hanging back? It throws embers. Move when its throat lights up."],
 }
 

@@ -158,7 +158,7 @@ func subtitle(key: String, seconds: float) -> void:
 	_said += 1
 	var id := _said
 	_l.who.text = tr("NORA") + ":"
-	_l.line.text = tr(key)
+	_l.line.text = tr(key).replace("{hero}", tr(Heroes.name_key(m.player.look)))
 	(_sub.get_child(0) as HBoxContainer).layout_direction = Control.LAYOUT_DIRECTION_RTL if Loc.rtl() else Control.LAYOUT_DIRECTION_LTR
 	_sub.reset_size()
 	create_tween().tween_property(_sub, "modulate:a", 1.0, 0.25)

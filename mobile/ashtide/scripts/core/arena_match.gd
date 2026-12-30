@@ -119,35 +119,32 @@ func _wear_colors(p: Player) -> void:
 	m.emission_enabled = true
 	m.emission = COLORS[p.team]
 	m.emission_energy_multiplier = 0.9
-	for b: String in ["upperarm_l", "upperarm_r"]:
-		var at := BoneAttachment3D.new()
-		at.bone_name = b
-		p._sk.add_child(at)
+	var sk := p._sk
+	for side: String in ["l", "r"]:
+		var top := sk.get_bone_global_rest(sk.find_bone("upperarm_" + side)).origin
+		var elbow := sk.get_bone_global_rest(sk.find_bone("lowerarm_" + side)).origin
 		var band := MeshInstance3D.new()
 		var c := CylinderMesh.new()
-		c.top_radius = 0.076
-		c.bottom_radius = 0.076
+		c.top_radius = 0.072
+		c.bottom_radius = 0.068
 		c.height = 0.05
-		c.radial_segments = 12
+		c.radial_segments = 14
 		c.rings = 1
 		c.cap_top = false
 		c.cap_bottom = false
 		band.mesh = c
 		band.material_override = m
-		band.position.y = 0.15
 		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		at.add_child(band)
-	var back := BoneAttachment3D.new()
-	back.bone_name = "spine_03"
-	p._sk.add_child(back)
+		var along := (top - elbow).normalized()
+		RigUtil.attach(sk, "upperarm_" + side, Transform3D(Basis(Quaternion(Vector3.UP, along)), top.lerp(elbow, 0.55)), band)
 	var lamp := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.10, 0.028, 0.02)
 	lamp.mesh = bm
 	lamp.material_override = m
-	lamp.position = Vector3(0, 0.10, -0.15)
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	back.add_child(lamp)
+	var chest := sk.get_bone_global_rest(sk.find_bone("spine_03")).origin
+	RigUtil.attach(sk, "spine_03", Transform3D(Basis.IDENTITY, Vector3(0, chest.y + 0.10, chest.z - 0.145)), lamp)
 
 
 func _zone(at: Vector3) -> void:

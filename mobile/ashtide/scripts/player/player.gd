@@ -48,6 +48,7 @@ var _model: Node3D
 var _sk: Skeleton3D
 var _head := 0
 var _chest := 0
+var _head_up := Vector3.ZERO     ## bone origin to the middle of the head
 var _mod: AimModifier
 var _guns := {}
 var _socket: BoneAttachment3D
@@ -81,13 +82,14 @@ func _ready() -> void:
 	_model.name = "Model"
 	add_child(_model)
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
-		_finish_material(mi)
+		finish_material(mi)
 	animator = PlayerAnimator.new()
 	add_child(animator)
 	animator.setup(_model)
 	_sk = _model.find_child("Skeleton3D", true, false)
 	_head = _sk.find_bone("head")
 	_chest = _sk.find_bone("spine_03")
+	_head_up = RigUtil.local_offset(_sk, _head, Vector3(0, 0.09, 0.02))
 	_mod = AimModifier.new()
 	_sk.add_child(_mod)
 	_socket = BoneAttachment3D.new()
@@ -125,7 +127,7 @@ func _ready() -> void:
 	add_child(camera)
 
 
-func _finish_material(mi: MeshInstance3D) -> void:
+static func finish_material(mi: MeshInstance3D) -> void:
 	for i in mi.mesh.get_surface_count():
 		var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
 		if m == null:
@@ -135,6 +137,10 @@ func _finish_material(mi: MeshInstance3D) -> void:
 			m.rim_enabled = true
 			m.rim = 0.35
 			m.rim_tint = 0.3
+			if "_head_" in m.resource_name:           # light bleeds through skin a little
+				m.rim = 0.2
+				m.backlight_enabled = true
+				m.backlight = Color(0.16, 0.05, 0.035)
 		else:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = 0.42
@@ -170,7 +176,7 @@ func _sound(n: StringName, db := 0.0, pitch := 1.0) -> void:
 
 
 func head_position() -> Vector3:
-	return _sk.global_transform * (_sk.get_bone_global_pose(_head) * Vector3(0, 0.09, 0))
+	return _sk.global_transform * (_sk.get_bone_global_pose(_head) * _head_up)
 
 
 func chest_position() -> Vector3:

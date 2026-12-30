@@ -76,7 +76,8 @@ func _seat() -> void:
 	members.clear()
 	me = 0
 	var human := RoomMember.new()
-	human.name_key = "LAYTH"
+	human.name_key = Heroes.name_key(config.hero)
+	human.look = config.hero
 	human.team = config.team
 	human.bot = false
 	members.append(human)
@@ -87,4 +88,7 @@ func _seat() -> void:
 			b.team = t
 			b.name_key = RoomMember.NAMES[t][i]
 			b.look = RoomMember.LOOKS[t][i % 2]
+			if t != config.team and i == 0:      # the friend you fell out with leads the other crew
+				b.look = Heroes.rival(config.hero)
+				b.name_key = Heroes.name_key(b.look)
 			members.append(b)

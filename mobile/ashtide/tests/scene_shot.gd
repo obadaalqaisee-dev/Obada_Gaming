@@ -28,6 +28,11 @@ func _ready() -> void:
 	main.hud.controls.visible_touch = true
 	(main.hud.get_parent() as CanvasLayer).visible = false
 	match what:
+		"title": pass
+		"story":
+			main._opening(Quarrel.create)
+			while main.opening == null:
+				await get_tree().process_frame
 		"room": main.menus.rooms.emit()
 		"night":
 			main._start(true)
@@ -57,8 +62,8 @@ func _ready() -> void:
 					line[i].global_position = Vector3(-1.4 + i * 0.9, 0.05, 11.6)
 					line[i]._body_yaw = 0.2 - i * 0.1
 					line[i].reset_physics_interpolation()
-				var x := -3.4
-				for k: String in ["ashen_stray", "ashen_spitter"]:
+				var x := -4.6
+				for k: String in ["ashen_stray", "ashen_docker", "ashen_drifter", "ashen_clerk"]:
 					var d := (load("res://data/enemies/drifter.tres") as EnemyData).duplicate() as EnemyData
 					d.models = [load("res://assets/characters/%s.glb" % k)] as Array[PackedScene]
 					var z := Ashen.create(d)
@@ -70,7 +75,7 @@ func _ready() -> void:
 					x += 0.85
 				g._focus = null
 				g._cine.current = true
-				g._cine.look_at_from_position(Vector3(-0.6, 1.45, 14.9), Vector3(-0.6, 1.0, 11.6))
+				g._cine.look_at_from_position(Vector3(-1.3, 1.45, 15.6), Vector3(-1.3, 1.0, 11.6))
 			else:
 				main.game.add_brain(main.game.player)
 			if what == "result":
@@ -86,6 +91,36 @@ func _ready() -> void:
 				main.game._cine.size = 46.0
 				main.game._cine.look_at_from_position(Vector3(0, 30, -3.5), Vector3(0, 0, -3.5), Vector3(0, 0, -1))
 	(main.hud.get_parent() as CanvasLayer).visible = true
+	if "--heroes" in a:                                # the two playable survivors, posed like their concept art
+		var g: ArenaMatch = main.game
+		for p in g.people:
+			p.visible = false
+		for z in g.get_children():
+			if z is Ashen:
+				z.visible = false
+		var i := 0
+		for k: String in ["faris", "ziad"]:
+			var p := Player.new()
+			p.look = k
+			p.local = false
+			p.fx = g.fx
+			p.match_ref = g
+			p.control = false
+			p.position = Vector3(-0.42 + i * 0.84, 0.0, 13.2)
+			g.add_child(p)
+			p.yaw = PI + (0.35 if i == 0 else -0.2) + (PI if "--back" in a else 0.0)
+			p._body_yaw = p.yaw + PI
+			i += 1
+		await get_tree().create_timer(0.5).timeout
+		var c := g._cine
+		if "--face" in a:
+			c.look_at_from_position(Vector3(0.0, 1.66, 14.35), Vector3(0.0, 1.62, 13.2))
+		else:
+			c.look_at_from_position(Vector3(0.0, 1.15, 15.9), Vector3(0.0, 0.98, 13.2))
+	if "--dead" in a:                                  # portrait of the Ashen
+		main.game._cine.look_at_from_position(Vector3(-3.4, 1.5, 13.0), Vector3(-3.4, 1.4, 11.6))
+	if "--close" in a:                                 # portrait of the middle of the line-up
+		main.game._cine.look_at_from_position(Vector3(-0.15, 1.62, 12.75), Vector3(-0.15, 1.5, 11.6))
 	var t := 0.0
 	for i in range(1, a.size() - 1):
 		if not a[i].is_valid_float():

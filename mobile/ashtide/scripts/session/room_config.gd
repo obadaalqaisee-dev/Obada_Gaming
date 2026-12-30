@@ -15,6 +15,7 @@ var mates := 3            ## bots on the player's crew; 0 plays alone
 var foes := 4             ## bots on the other crew
 var minutes := 5
 var limit := 35           ## score that ends the match
+var hero := "faris"       ## who the player is, see Heroes.ALL
 var team := 0             ## crew the player joins
 
 
@@ -47,6 +48,7 @@ func sanitize() -> RoomConfig:
 	mates = clampi(mates, 0, MAX_MATES)
 	foes = clampi(foes, 1, MAX_FOES)
 	team = clampi(team, 0, 1)
+	hero = Heroes.valid(hero)
 	var d := mode_data()
 	if minutes not in d.minute_choices:
 		minutes = d.default_minutes
@@ -56,7 +58,7 @@ func sanitize() -> RoomConfig:
 
 
 func to_dict() -> Dictionary:
-	return {"mode": mode, "map": map, "skill": skill, "mates": mates, "foes": foes, "minutes": minutes, "limit": limit, "team": team}
+	return {"mode": mode, "map": map, "skill": skill, "mates": mates, "foes": foes, "minutes": minutes, "limit": limit, "hero": hero, "team": team}
 
 
 static func from_dict(d: Dictionary) -> RoomConfig:

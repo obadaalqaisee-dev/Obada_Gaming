@@ -27,6 +27,8 @@ var calm_scares := false     ## softer jump scares: no lunge, no shake, quieter 
 var button_scale := 1.0      ## size of the touch buttons
 var muted := false
 var play_intro := true
+var seen_story := false
+var hero := "faris"           ## see Heroes.ALL
 var room := {}               ## last room set up on this device
 var show_fps := false
 var brightness := 1.0
@@ -170,7 +172,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "room", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "hero", "room", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 
@@ -182,6 +184,7 @@ func load_file() -> void:
 		var v: Variant = c.get_value("ashtide", k, get(k))
 		if typeof(v) == typeof(get(k)):
 			set(k, v)
+	hero = Heroes.valid(hero)
 	if height not in HEIGHTS:
 		height = 0
 

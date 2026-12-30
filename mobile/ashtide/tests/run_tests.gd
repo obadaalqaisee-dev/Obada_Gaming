@@ -17,9 +17,10 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	Settings.persist = false
 	Settings.play_intro = false
+	Settings.seen_story = true
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "senses", "tdm", "domination", "opening", "rooms", "win", "lose", "ui", "balance", "arena_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "senses", "tdm", "domination", "opening", "story", "rooms", "win", "lose", "ui", "balance", "arena_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -461,6 +462,36 @@ func test_opening() -> void:
 		m.queue_free()
 		await get_tree().process_frame
 	Settings.calm_scares = false
+
+
+func test_story() -> void:
+	Settings.seen_story = false
+	Settings.play_intro = true
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _wait(2.0)
+	main._unhandled_input(_tap())
+	await _wait(0.5)
+	check(main.opening is Quarrel or main.opening is StoryVideo, "the story follows the first opening")
+	if main.opening is Quarrel:
+		var t := 0.0
+		while main.opening != null and t < 45.0:
+			await _wait(0.5)
+			t += 0.5
+		check(t > 25.0 and t < 36.0, "the scene ends by itself (%.0fs)" % t)
+	else:
+		main.opening.skip()
+	await _wait(1.5)
+	check(Settings.seen_story and main.menus.current() == "title" and main.game.player.visible, "then the title, once")
+	Settings.play_intro = false
+	main.menus.play.emit()
+	await _wait(1.5)
+	check(main.opening == null and main.game.in_intro(), "the night is not delayed by it")
+	var s := LocalSession.new()
+	s.create_room(RoomConfig.new())
+	check(s.member(0).look == "faris" and s.crew(1)[0].look == "ziad", "the old friend leads the other crew")
+	main.queue_free()
+	await get_tree().process_frame
 
 
 func test_rooms() -> void:
