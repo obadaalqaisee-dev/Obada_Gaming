@@ -4,6 +4,7 @@ Photo-scanned props and surfaces: Poly Haven (CC0 1.0) - Mateusz Sadek, DanKit, 
 People: Microsoft Rocketbox avatars (MIT License, below).
 Some of the Ashen: MakeHuman / MPFB2 (CC0 1.0) - Data Collection AB, Joel Palmius, Jonas Hauquier and contributors.
 Foley, creature voices and ambience: Kenney, OpenGameArt and Freesound contributors (CC0 1.0).
+Scene voices: synthetic, made with Kokoro-82M (Apache License 2.0).
 Fonts: Cairo and Orbitron (SIL Open Font License 1.1).
 
 Made with Godot Engine. Its licence follows.

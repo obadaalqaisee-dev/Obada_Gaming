@@ -63,6 +63,21 @@
 
 **لا تكشف في الفيديو** أن كنان هو من طلب الإغلاق؛ هذا سرّ الفصل السادس.
 
+## الحوار بالإنجليزية (الصوت) مع الترجمة العربية
+
+| المتحدث | الصوت الإنجليزي | الترجمة على الشاشة |
+|---|---|---|
+| عبادة | My brother was behind that gate, Younis. You heard him call. And you shut it. | أخي كان خلف البوابة يا يونس. سمعتَه ينادي… وأغلقتَها. |
+| يونس | There were a hundred of them behind him. If I'd opened it, nobody would be left to blame me. | كان خلفه مئة منهم. لو فتحتُ، لما بقي أحد هنا ليلومني. |
+| عبادة | We swore we'd walk out together. All of us! | وعدنا كان أن نخرج معًا. كلّنا! |
+| يونس | There's something I never told you, Obada. You won't forgive me if I do. | هناك ما لم أقله لك يا عبادة… ولن تسامحني إن قلته. |
+| عبادة | Then take your fuel, and whoever thinks like you. The light is mine. I'll find who's still alive. | إذن خذ وقودك ومن يشبهك. المنارة لي، ومن بقي حيًّا سأجده. |
+| يونس | And the quay is mine. Cross it, and I won't see a friend. | والرصيف لي. إن عبرتَه… فلن أراك صديقًا. |
+| عبادة | I haven't forgiven you. | لم أسامحك. |
+| يونس | I know. Reload. | أعرف. لقّم سلاحك. |
+
+الجمل الست الأولى مسجّلة في `assets/audio/voice_q1..6.ogg` ويمكنك استخدامها في فيديوك.
+
 ## إضافة الفيديو إلى اللعبة
 سلّمه بأي صيغة (MP4 مثلًا)، ويُحوَّل إلى Ogg Theora ويوضع في `assets/video/story.ogv`:
 ```bash

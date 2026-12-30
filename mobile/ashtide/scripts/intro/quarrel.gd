@@ -1,6 +1,7 @@
 class_name Quarrel
 extends Node
 ## The scene the story starts from: Obada and Younis fall out on the quay and go separate ways.
+## Spoken in English (tools/build_voice.py) with Arabic subtitles whatever the menu language is.
 ## Same contract as Opening: skip() any time, and finished once, with the harbour put back.
 
 signal finished
@@ -16,6 +17,8 @@ var _black: ColorRect
 var _box: PanelContainer
 var _who: Label
 var _line: Label
+var _small: Label                          ## the English words, under the Arabic, for English menus
+var _voice: AudioStreamPlayer
 var _card: Label
 var _a := {}                                ## Obada: {root, anim}
 var _b := {}                                ## Younis
@@ -66,12 +69,21 @@ func _ready() -> void:
 	_box.modulate.a = 0.0
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	row.layout_direction = Control.LAYOUT_DIRECTION_RTL if Loc.rtl() else Control.LAYOUT_DIRECTION_LTR
+	row.layout_direction = Control.LAYOUT_DIRECTION_RTL
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_who = UIKit.label("", 23, UIKit.EMBER, 800)
 	_line = UIKit.label("", 23)
+	_who.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_line.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_small = UIKit.label("", 16, UIKit.DIM, 500)
+	_small.visible = not Loc.rtl()
 	row.add_child(_who)
 	row.add_child(_line)
-	_box.add_child(row)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	col.add_child(row)
+	col.add_child(_small)
+	_box.add_child(col)
 	layer.add_child(_box)
 	_black = ColorRect.new()
 	_black.color = Color.BLACK
@@ -87,7 +99,12 @@ func _ready() -> void:
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint.offset_top = -44
 	layer.add_child(hint)
-	Sfx.score({&"music_menu": 0.45}, 1.0)
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = &"Effects"
+	_voice.volume_db = 3.0
+	add_child(_voice)
+	world.harbor.ambience_level(-5.0)
+	Sfx.score({&"music_menu": 0.22}, 1.0)
 	_script()
 
 
@@ -123,9 +140,12 @@ func _say(key: String, hero: String, secs: float) -> void:
 	var other: Dictionary = _b if hero == "faris" else _a
 	(by.anim as AnimationPlayer).play(&"argue", 0.35)
 	(other.anim as AnimationPlayer).play(&"listen", 0.35)
-	_who.text = tr(Heroes.name_key(hero)) + ":"
+	_who.text = Loc.T[Heroes.name_key(hero)][0] + ":"
+	_small.text = Loc.T[key][1]
+	_voice.stream = Sfx.stream(StringName("voice_" + key.to_lower().replace("_", "")))
+	_voice.play()
 	_who.add_theme_color_override("font_color", ArenaMatch.COLORS[0 if hero == "faris" else 1])
-	_line.text = tr(key)
+	_line.text = Loc.T[key][0]
 	_box.reset_size()
 	_box.modulate.a = 1.0
 	var t := _tw()
@@ -157,31 +177,31 @@ func _script() -> void:
 		[0.0, func() -> void:
 			_cut(Vector3(-0.5, 1.9, -7.4), Vector3(0.1, 1.55, -4.6), Vector3(0, 1.15, 0), Vector3(0, 1.3, 0), 3.4, 42.0)
 			_tw().tween_property(_black, "modulate:a", 0.0, 1.2)],
-		[1.6, func() -> void: _say("Q_1", "faris", 4.2)],
-		[3.4, func() -> void: _cut(Vector3(1.25, 1.66, -0.75), Vector3(1.05, 1.66, -0.62), Vector3(-0.62, 1.60, 0), Vector3(-0.62, 1.62, 0), 2.6, 32.0)],
-		[6.0, func() -> void:
-			_say("Q_2", "ziad", 4.4)
-			_cut(Vector3(-1.25, 1.66, -0.75), Vector3(-1.05, 1.66, -0.62), Vector3(0.62, 1.60, 0), Vector3(0.62, 1.62, 0), 4.4, 32.0)],
-		[10.5, func() -> void:
-			_say("Q_3", "faris", 3.0)
+		[1.6, func() -> void: _say("Q_1", "faris", 5.2)],
+		[3.7, func() -> void: _cut(Vector3(1.25, 1.66, -0.75), Vector3(1.05, 1.66, -0.62), Vector3(-0.62, 1.60, 0), Vector3(-0.62, 1.62, 0), 3.2, 32.0)],
+		[7.0, func() -> void:
+			_say("Q_2", "ziad", 5.9)
+			_cut(Vector3(-1.25, 1.66, -0.75), Vector3(-1.05, 1.66, -0.62), Vector3(0.62, 1.60, 0), Vector3(0.62, 1.62, 0), 5.8, 32.0)],
+		[13.0, func() -> void:
+			_say("Q_3", "faris", 3.1)
 			_cut(Vector3(0.2, 1.6, -3.4), Vector3(0.35, 1.55, -3.0), Vector3(0, 1.35, 0), Vector3(0.2, 1.3, 0), 3.4, 38.0)],
-		[12.2, func() -> void: _shove(_a, _b, 1.0)],
-		[14.0, func() -> void:
-			_say("Q_4", "ziad", 3.8)
-			_cut(Vector3(-1.0, 1.5, -1.5), Vector3(-0.8, 1.55, -1.2), Vector3(0.95, 1.52, 0), Vector3(0.95, 1.58, 0), 3.8, 34.0)],
-		[17.9, func() -> void:
-			_say("Q_5", "faris", 4.4)
-			_cut(Vector3(1.7, 1.55, -1.0), Vector3(1.5, 1.6, -0.8), Vector3(-0.62, 1.58, 0), Vector3(-0.62, 1.62, 0), 4.2, 32.0)],
-		[22.4, func() -> void:
-			_say("Q_6", "ziad", 3.8)
-			_cut(Vector3(0.1, 1.2, -4.2), Vector3(0.1, 2.0, -6.4), Vector3(0.15, 1.3, 0), Vector3(0.1, 1.2, 0), 7.0, 40.0)],
-		[24.0, func() -> void: _leave(_a, -PI * 0.5, Vector3(-1, 0, 0))],
-		[25.0, func() -> void: _leave(_b, PI * 0.5, Vector3(1, 0, 0))],
-		[27.2, func() -> void: Sfx.at(&"zombie_2", SPOT + Vector3(4, 0, -26), 0.0, 0.6)],
-		[27.8, func() -> void: _tw().tween_property(_black, "modulate:a", 1.0, 1.0)],
-		[28.9, func() -> void: _tw().tween_property(_card, "modulate:a", 1.0, 0.5)],
-		[30.8, func() -> void: _tw().tween_property(_card, "modulate:a", 0.0, 0.5)],
-		[31.4, finish],
+		[15.0, func() -> void: _shove(_a, _b, 1.0)],
+		[17.3, func() -> void:
+			_say("Q_4", "ziad", 5.9)
+			_cut(Vector3(-1.0, 1.5, -1.5), Vector3(-0.75, 1.56, -1.1), Vector3(0.95, 1.52, 0), Vector3(0.95, 1.58, 0), 5.8, 34.0)],
+		[23.6, func() -> void:
+			_say("Q_5", "faris", 6.0)
+			_cut(Vector3(1.7, 1.55, -1.0), Vector3(1.5, 1.6, -0.8), Vector3(-0.62, 1.58, 0), Vector3(-0.62, 1.62, 0), 5.8, 32.0)],
+		[29.8, func() -> void:
+			_say("Q_6", "ziad", 4.7)
+			_cut(Vector3(0.1, 1.2, -4.2), Vector3(0.1, 2.0, -6.4), Vector3(0.15, 1.3, 0), Vector3(0.1, 1.2, 0), 7.5, 40.0)],
+		[31.8, func() -> void: _leave(_a, -PI * 0.5, Vector3(-1, 0, 0))],
+		[34.0, func() -> void: _leave(_b, PI * 0.5, Vector3(1, 0, 0))],
+		[35.6, func() -> void: Sfx.at(&"wail_3", SPOT + Vector3(4, 0, -26), 4.0, 0.7)],
+		[36.8, func() -> void: _tw().tween_property(_black, "modulate:a", 1.0, 1.0)],
+		[37.9, func() -> void: _tw().tween_property(_card, "modulate:a", 1.0, 0.5)],
+		[39.8, func() -> void: _tw().tween_property(_card, "modulate:a", 0.0, 0.5)],
+		[40.4, finish],
 	]
 
 
@@ -216,6 +236,8 @@ func finish() -> void:
 	_cues.clear()
 	_black.modulate.a = 1.0
 	_card.modulate.a = 0.0
+	_voice.stop()
+	world.harbor.ambience_level(0.0)
 	world.player.visible = true
 	Settings.seen_story = true
 	Settings.save_file()

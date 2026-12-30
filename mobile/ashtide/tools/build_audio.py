@@ -1,6 +1,7 @@
 """Synthesises the ASHTIDE score, guns and horns, and copies the CC0 foley.
 
 usage: python3 build_audio.py <game-sound-effects sounds dir> <out dir>    (needs numpy, ffmpeg)
+       python3 build_audio.py dread <out dir>    only the war sounds
        python3 build_audio.py synth <out dir>    only the synthesised opening, arena and spitter sounds
 """
 import os, shutil, subprocess, sys
@@ -137,8 +138,41 @@ def spitter():
     d = 1.4; x = t(d); fz = band(noise(len(x)), 2200, 9000) * np.exp(-x * 2.6) * (.6 + .4 * np.sin(2 * np.pi * 17 * x)); save('spit_burn', verb(fz * .6 + band(noise(len(x)), 90, 900) * env(len(x), .001, .09) * 1.4, 1.2, .25, .6), .7)
 
 
+def voiced(d, f0, forms, rough=0.0, breath=.2):
+    """A throat: pulse train or breath through moving formants. f0 and forms are functions of 0..1."""
+    n = int(d * SR); x = np.linspace(0, 1, n); f = f0(x) * (1 + .02 * np.interp(np.arange(n), np.arange(0, n + 900, 900), noise(n // 900 + 2)[:len(np.arange(0, n + 900, 900))])); ph = np.cumsum(f) / SR
+    src = (2 * (ph % 1) - 1) * (1 + rough * np.sign(np.sin(np.pi * ph))) + breath * noise(n); y = np.zeros(n)
+    for c, bw, g in forms:
+        fc = c(x); r = np.exp(-np.pi * bw / SR); a1, a2 = 2 * r * np.cos(2 * np.pi * fc / SR), -r * r; z1 = z2 = 0.0; o = np.empty(n)
+        for i in range(n): z = src[i] * (1 - r) + a1[i] * z1 + a2 * z2; o[i] = z; z2, z1 = z1, z
+        y += g * o
+    return y
+
+
+def dread():
+    """The war begins: a dying siren, a horde that swells, wails and whispers. All synthesised."""
+    d = 9.0; x = t(d); rise = np.clip(x / 3.2, 0, 1) ** .7 * np.clip((d - x) / 3.6, 0, 1) ** .8; f = 118 + 330 * rise; wob = 1 + .012 * np.sin(2 * np.pi * 5.3 * x) * rise
+    s = sum(np.sin(2 * np.pi * np.cumsum(f * m * wob) / SR + p) * g for m, g, p in ((1, 1, 0), (1.012, .8, 1), (2, .45, .3), (3.01, .28, 2), (4.98, .10, .7))); s = np.tanh(s * 1.4) * np.minimum(1, rise * 3) * np.minimum(1, (d - x) / 1.2)
+    save('siren', np.stack([verb(band(s, 160, h), 5.0, .9, 3, 120, 2600) for h in (2400, 2100)]), .8, 3)
+    line = lambda a, b, c=None: (lambda q: a + (b - a) * q if c is None else np.interp(q, (0, .45, 1), (a, b, c)))
+    n = int(8 * SR); L, Rr = np.zeros(n), np.zeros(n)               # forty throats entering one after another
+    base = [voiced(R.uniform(1.4, 2.6), line(R.uniform(55, 95), R.uniform(80, 150), R.uniform(50, 80)), [(line(R.uniform(380, 520), R.uniform(620, 840), 420), 90, 1), (line(900, R.uniform(1000, 1300), 850), 130, .7), (line(2300, 2500, 2200), 220, .25)], .5, .5) for _ in range(8)]
+    for k in range(44):
+        b = base[k % 8]; r = R.uniform(.78, 1.28); b = np.interp(np.arange(0, len(b) - 1, r), np.arange(len(b)), b); b = b / np.abs(b).max() * np.hanning(len(b)) ** .4; a = int((R.beta(2.2, 1.6)) * (n - len(b))); g = .35 + .65 * a / n; p = R.random(); L[a:a + len(b)] += b * g * p; Rr[a:a + len(b)] += b * g * (1 - p)
+    save('horde', np.stack([verb(band(c, 70, 3600), 3.2, .8, 2.5, 90, 2800) for c in (L, Rr)]), .9, 4)
+    for i, (a, b, c, d) in enumerate(((420, 980, 360, 2.3), (560, 1240, 300, 1.9), (300, 720, 240, 2.8)), 1):
+        w = voiced(d, line(a, b, c), [(line(700, 1050, 600), 110, 1), (line(1300, 1700, 1100), 160, .8), (line(2900, 3200, 2700), 260, .5)], .35, .35); q = np.linspace(0, 1, len(w)); w *= np.minimum(1, q / .06) * (1 - q) ** .7
+        save(f'wail_{i}', verb(np.tanh(w / np.abs(w).max() * 2.2), 4.2, .85, 2.6, 160, 3800), .85, 3)
+    for i in range(1, 4):                                            # breath shaped into almost-words, circling the head
+        ps = []
+        for _ in range(R.integers(4, 7)): d = R.uniform(.09, .26); a, b = R.uniform(400, 900), R.uniform(1100, 2400); ps += [voiced(d, line(1, 1), [(line(a, a * 1.3), 140, 1), (line(b, b * .8), 200, .9), (line(3300, 3000), 400, .6)], 0, 9) * np.hanning(int(d * SR)) ** .6, band(noise(int(.07 * SR)), 3500, 9000) * .02 * np.hanning(int(.07 * SR)), np.zeros(int(R.uniform(.02, .12) * SR))]
+        w = np.concatenate(ps); w /= np.abs(w).max(); pan = .5 + .45 * np.sin(np.linspace(0, 5, len(w)) + i); save(f'whisper_{i}', np.stack([verb(w * pan, 1.6, .35, 1.2, 300, 6000), verb(w * (1 - pan), 1.6, .35, 1.2, 300, 6000)]), .6, 3)
+    x = t(3.0); save('drum_hit', verb(np.tanh(np.sin(2 * np.pi * np.cumsum(38 + 60 * np.exp(-x * 18)) / SR) * np.exp(-x * 2.2) * 3) + band(noise(len(x)), 60, 700) * np.exp(-x * 9) * .5, 3.5, .5, 2), .95)
+
+
 if __name__ == '__main__':
-    opening(); arena(); spitter()
+    if SRC == 'dread': dread(); sys.exit()
+    opening(); arena(); spitter(); dread()
     if SRC == 'synth': sys.exit()
     for k, v in COPY.items():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{SRC}/{v}.mp3', '-c:a', 'libvorbis', '-q:a', '3', f'{OUT}/{k}.ogg'], check=True)

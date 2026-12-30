@@ -31,6 +31,7 @@ var _calm := 0.0
 var _awaiting_perk := false
 var _drops := 0
 var _met_spitter := false
+var _terror := 0.0
 
 
 func _ready() -> void:
@@ -98,6 +99,7 @@ func _physics_process(delta: float) -> void:
 		Phase.WAVE:
 			time += delta
 			_spawn_step(delta)
+			_terror_step(delta)
 			if queue.is_empty() and alive.is_empty():
 				_end_wave()
 		Phase.BOARDING:
@@ -152,10 +154,37 @@ func _start_wave(i: int) -> void:
 	wave_started.emit(i, i == Waves.LIST.size() - 1)
 	say.emit(Waves.LIST[i].say, 5.0)
 	Sfx.play(&"wave_start", -1.0)
+	_war_cry(i)
 	Sfx.score({&"music_menu": 0.25, &"music_combat": 0.55 + 0.1 * i}, 3.0)
 	if i == 2 and player.arsenal.slots.size() < 3:
 		_drop("shotgun", Vector3(3.6, 0.05, 6.0))
 	remaining_changed.emit(queue.size())
+
+
+## The harbour answers each tide: a siren on the first, then a horde that sounds closer every time.
+func _war_cry(i: int) -> void:
+	var soft := -8.0 if Settings.calm_scares else 0.0
+	Sfx.play(&"drum_hit", -3.0 + soft)
+	if i == 0:
+		Sfx.play(&"siren", -9.0 + soft)
+	get_tree().create_timer(1.6, false).timeout.connect(func() -> void:
+		if phase == Phase.WAVE:
+			Sfx.play(&"horde", -9.0 + 1.6 * i + soft, 1.0 - 0.04 * i))
+	_terror = 7.0
+
+
+## Between shots: wails from the dark around the player and whispers in the ear, more often as the night goes on.
+func _terror_step(delta: float) -> void:
+	_terror -= delta
+	if _terror > 0.0:
+		return
+	_terror = randf_range(9.0, 16.0) / (1.0 + 0.22 * maxi(0, wave))
+	var soft := -8.0 if Settings.calm_scares else 0.0
+	if randf() < 0.35 and alive.size() < 6:
+		Sfx.play(Sfx.variant("whisper", 3), -13.0 + soft, randf_range(0.85, 1.0))
+		return
+	var a := randf() * TAU
+	Sfx.at(Sfx.variant("wail", 3), player.global_position + Vector3(cos(a), 0.1, sin(a)) * randf_range(16.0, 30.0), 3.0 + soft, randf_range(0.7, 1.05))
 
 
 func _spawn_step(delta: float) -> void:

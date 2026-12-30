@@ -3,6 +3,7 @@
 لا شيء هنا مكتمل بعد؛ هذه قائمة العمل.
 
 ## Android
+- [x] بناء APK اختباري موقّع بمفتاح اختبار (arm64، ‏Android 7+، هدف API 36). لم يُشغَّل على هاتف بعد.
 - [ ] قوالب تصدير Godot 4.7.2، وJDK 17، وAndroid SDK (الأوامر في README).
 - [ ] مفتاح توقيع خاص يُحفظ **خارج** المستودع (`*.keystore` متجاهَل في Git)، ونسخة احتياطية منه.
 - [ ] AAB بدل APK: `gradle_build/use_gradle_build=true` و`export_format=1`، ثم `godot --headless --export-release Android build/ashtide.aab`.

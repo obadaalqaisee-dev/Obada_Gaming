@@ -475,13 +475,15 @@ func test_story() -> void:
 	check(main.opening is Quarrel or main.opening is StoryVideo, "the story follows the first opening")
 	if main.opening is Quarrel:
 		var t := 0.0
-		while main.opening != null and t < 45.0:
+		while main.opening != null and t < 55.0:
 			await _wait(0.5)
 			t += 0.5
-		check(t > 25.0 and t < 36.0, "the scene ends by itself (%.0fs)" % t)
+		check(t > 35.0 and t < 45.0, "the scene ends by itself (%.0fs)" % t)
 	else:
 		main.opening.skip()
 	await _wait(1.5)
+	for i in range(1, 7):
+		check(Sfx.stream(StringName("voice_q%d" % i)) != null, "line %d is voiced" % i)
 	check(Settings.seen_story and main.menus.current() == "title" and main.game.player.visible, "then the title, once")
 	Settings.play_intro = false
 	main.menus.play.emit()

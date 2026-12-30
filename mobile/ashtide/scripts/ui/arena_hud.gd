@@ -213,6 +213,8 @@ func _world_marks(st: Dictionary, mine: int) -> void:
 			if not w.is_on_target or fwd.angle_to((p.chest_position() - o).normalized()) > 0.9 / maxf(d, 1.0):
 				continue
 		var q := cam.unproject_position(top)
+		if d < 0.5 or not Rect2(Vector2.ZERO, size).grow(60.0).has_point(q):      # beside the lens the projection blows up
+			continue
 		var col := ArenaMatch.COLORS[p.team]
 		draw_colored_polygon(PackedVector2Array([q + Vector2(-6, -6), q + Vector2(6, -6), q + Vector2(0, 2)]), Color(col, 0.9))
 		if d < 22.0 or p.team != mine:
