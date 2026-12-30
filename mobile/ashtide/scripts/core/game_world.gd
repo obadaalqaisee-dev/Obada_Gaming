@@ -12,6 +12,7 @@ var player: Player                 ## the person on this device
 var fx: FX
 var is_on_target := false
 var blast_mult := 1.0
+var referee := true                 ## false on a guest's phone: shots are drawn, but someone else decides
 var people: Array[Player] = []     ## everyone who can be shot at or helped
 var time := 0.0
 var _cine: Camera3D
@@ -88,6 +89,25 @@ func targets(_shooter: Player) -> Array:
 	return []
 
 
+## Someone on this device pulled the trigger. Shared rooms pass it on.
+func shot_fired(_by: Player, _gun: WeaponData, _from: Vector3, _dirs: PackedVector3Array, _point: Vector3) -> void:
+	pass
+
+
+## How far a target stood from where it is now, at the moment the shooter was looking at.
+func _stood(_who: Node3D, _view: float) -> Vector3:
+	return Vector3.ZERO
+
+
+## Puts a gun on the ground.
+func leave_gun(id: StringName, rounds: int, reserve: int, at: Vector3, life := 25.0) -> WeaponDrop:
+	var w := WeaponDrop.create(id, rounds, reserve, people)
+	w.life = life
+	add_child(w)
+	w.global_position = at
+	return w
+
+
 ## A sound others can react to. radius in metres.
 func noise(_at: Vector3, _radius: float, _by: Player) -> void:
 	pass
@@ -119,7 +139,7 @@ func _body_hit(o: Vector3, d: Vector3, a: Node3D) -> float:
 	return best
 
 
-func shoot(from: Vector3, dir: Vector3, d: WeaponData, mult: float, effects := true, impact := true, by: Player = null) -> Dictionary:
+func shoot(from: Vector3, dir: Vector3, d: WeaponData, mult: float, effects := true, impact := true, by: Player = null, view := -1.0) -> Dictionary:
 	var who_shot := by if by else player
 	var out := {"point": from + dir * d.range_m, "enemy": false, "head": false, "killed": false}
 	var start := from + dir * maxf(0.0, (who_shot.global_position + Vector3.UP * 1.4 - from).dot(dir))
@@ -134,12 +154,13 @@ func shoot(from: Vector3, dir: Vector3, d: WeaponData, mult: float, effects := t
 	var head := false
 	var floor_t := from.distance_to(start) - 0.3
 	for a: Node3D in targets(who_shot):
-		var r := _ray_point(from, dir, a.head_position())
+		var eye := from - _stood(a, view)          # moving the ray back is moving the target back
+		var r := _ray_point(eye, dir, a.head_position())
 		if r.y < 0.17 * a.body_height() / 1.75 and r.x < best and r.x > floor_t:
 			best = r.x
 			who = a
 			head = true
-		var b := _body_hit(from, dir, a)
+		var b := _body_hit(eye, dir, a)
 		if b > floor_t and b < best - (0.25 if who == a else 0.0):
 			best = b
 			who = a
@@ -149,9 +170,10 @@ func shoot(from: Vector3, dir: Vector3, d: WeaponData, mult: float, effects := t
 		out.enemy = true
 		out.head = head
 		var fall := 1.0 - 0.65 * smoothstep(d.falloff_start, d.range_m, best)
-		out.killed = who.take_hit(d.damage * mult * fall * (d.head_multiplier if head else 1.0), dir, out.point, head, d.knockback, who_shot)
+		if referee:
+			out.killed = who.take_hit(d.damage * mult * fall * (d.head_multiplier if head else 1.0), dir, out.point, head, d.knockback, who_shot)
 	elif h:
-		if h.collider is ExplosiveBarrel:
+		if referee and h.collider is ExplosiveBarrel:
 			(h.collider as ExplosiveBarrel).hurt(d.damage * mult, who_shot)
 		if impact:
 			fx.impact(h.position, h.normal)

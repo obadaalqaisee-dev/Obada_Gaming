@@ -32,6 +32,10 @@ func bind(world: ArenaMatch) -> void:
 	w.countdown.connect(func(n: int) -> void:
 		_big = str(n) if n > 0 else tr("GO")
 		_big_t = 0.95)
+	s.seat_lost.connect(func(who: RoomMember) -> void:
+		_note = "%s %s" % [tr("LEFT_BOT"), who.name_key]
+		_note_col = UIKit.PALE
+		_note_t = 3.0)
 	w.zone_event.connect(func(kind: String, point: int, team: int) -> void:
 		var mine := team == w.player.team
 		if kind == "lost" and not mine:
@@ -84,6 +88,8 @@ func _draw() -> void:
 	var c := size * 0.5
 	var mine := w.player.team
 	_scores(st, Vector2(c.x, 20 + ins.y), mine)
+	if w.sync and w.phase == ArenaMatch.Phase.READY and _big_t <= 0.0:
+		_text(Vector2(c.x, size.y * 0.36), tr("WAIT_LOAD"), 26, UIKit.PALE)
 	_world_marks(st, mine)
 	_crew(st, Vector2(ins.x + 34, 74 + ins.y), mine)
 	_feed_list(Vector2(size.x - ins.z - 96, 34 + ins.y))

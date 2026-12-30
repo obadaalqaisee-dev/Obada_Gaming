@@ -36,6 +36,7 @@ var _dread := 20.0
 var _heat := 0.0
 var _focus: Player
 var _guns: Array = []
+var sync: ArenaSync                  ## only in rooms shared between phones
 
 
 static func create(s: MatchSession) -> ArenaMatch:
@@ -64,6 +65,11 @@ func _ready() -> void:
 		for p: Vector3 in map.get(k):
 			_supplies.append({"kind": k, "pos": p, "node": null, "wait": 3.0})
 	fx.camera = player.camera
+	if session.is_online():
+		sync = ArenaSync.new()
+		sync.world = self
+		sync.name = "Sync"
+		add_child(sync)
 
 
 func _seat(m: RoomMember) -> void:
@@ -79,25 +85,35 @@ func _seat(m: RoomMember) -> void:
 	p.regen_cap = 1.0
 	p.regen_rate = 16.0
 	p.dodge_window = 0.24
-	p.position = _spawn_for(m.team, people)
+	p.position = _start_at(m)
 	p.yaw = _yaw_in(p.position)
 	add_child(p)
 	p.arsenal.reset_kit(_kit(m))
 	_wear_colors(p)
 	people.append(p)
 	p.died.connect(_on_died.bind(p))
-	p.struck.connect(func(_a: float, by: Player, _h: bool) -> void:
+	p.struck.connect(func(amount: float, by: Player, _h: bool) -> void:
+		if sync:
+			sync.hurt(p, amount, by.global_position if by else p.global_position)
 		if by and by != p:
 			_damage.get_or_add(p, {})[by] = time)
 	if p.local:
 		player = p
-	if m.bot:
+	if m.bot and session.is_authority():
 		add_brain(p)
+	elif not p.local:
+		p.puppet = true
 
 
 ## The player brings what they chose; bots bring a spread, so a crew is never five of the same gun.
 func _kit(m: RoomMember) -> Array:
-	return ["pistol", config.gun if not m.bot else ["rifle", "smg", "rifle", "shotgun", "lmg", "rifle", "smg", "marksman"][m.id % 8]]
+	return ["pistol", m.gun]
+
+
+## First places are fixed by seat, so every phone starts with the same picture.
+func _start_at(m: RoomMember) -> Vector3:
+	var side := map.spawns_a if m.team == 0 else map.spawns_b
+	return side[session.crew(m.team).find(m) % side.size()]
 
 
 func add_brain(p: Player) -> BotBrain:
@@ -175,23 +191,40 @@ func begin() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not referee:                            # a guest: the host counts, scores and revives
+		if phase == Phase.LIVE:
+			time += delta
+			_mood(delta)
+		_tint_zones()
+		_update_target()
+		return
 	match phase:
 		Phase.READY:
+			if sync and not sync.everyone_here(delta):
+				return
 			_warm -= delta
 			var n := ceili(_warm)
 			if n < _count and n <= 3:
 				_count = n
-				countdown.emit(n)
-				Sfx.play(&"tick" if n > 0 else &"go", -6.0)
-			if _warm <= 0.0:
-				phase = Phase.LIVE
-				for p in people:
-					p.control = true
-					p.shield = 1.0
+				show_count(n)
+				if sync:
+					sync.count(n)
 		Phase.LIVE:
 			time += delta
 			_live(delta)
 	_update_target()
+
+
+## Three, two, one; at zero everyone may move.
+func show_count(n: int) -> void:
+	countdown.emit(n)
+	Sfx.play(&"tick" if n > 0 else &"go", -6.0)
+	if n > 0:
+		return
+	phase = Phase.LIVE
+	for p in people:
+		p.control = true
+		p.shield = 1.0
 
 
 func _live(delta: float) -> void:
@@ -240,18 +273,30 @@ func _publish() -> void:
 		seats.append(m)
 	s["seats"] = seats
 	session.publish_state(s)
-	for i in _rings.size():
-		var o := rules.points[i].owner
+	_tint_zones()
+
+
+func _tint_zones() -> void:
+	var pts: Array = session.state.get("points", [])
+	for i in mini(_rings.size(), pts.size()):
+		var o: int = pts[i].owner
 		_rings[i].set_shader_parameter("tint", NEUTRAL * 0.6 if o < 0 else COLORS[o])
 
 
 func _on_zone(e: Dictionary) -> void:
-	zone_event.emit(e.type, e.point, e.team)
+	if sync:
+		sync.zone(e)
+	show_zone(e)
 	if e.type == "captured":
 		for p in people:
 			var d := p.global_position - map.points[e.point]
 			if p.alive and p.team == e.team and Vector2(d.x, d.z).length() < map.point_radius:
 				p.member.captures += 1
+
+
+func show_zone(e: Dictionary) -> void:
+	zone_event.emit(e.type, e.point, e.team)
+	if e.type == "captured":
 		Sfx.play(&"zone_won" if e.team == player.team else &"zone_lost", -7.0)
 	elif e.team == player.team:
 		Sfx.play(&"zone_lost", -9.0)
@@ -259,6 +304,10 @@ func _on_zone(e: Dictionary) -> void:
 
 # ------------------------------------------------------------ lives
 func _on_died(p: Player) -> void:
+	if not referee:
+		return
+	if sync:
+		sync.died(p)
 	var by := p.killer
 	p.member.deaths += 1
 	if by and by.team != p.team:
@@ -267,10 +316,14 @@ func _on_died(p: Player) -> void:
 		if a != by and a.team != p.team and time - float(_damage[p][a]) < 8.0:
 			a.member.assists += 1
 	_damage.erase(p)
-	feed.emit(by.member if by else null, p.member, p.killed_by_head)
+	show_fall(p)
 	rules.elimination(by.team if by else -1, p.team)
 	respawn_in[p] = mode.respawn_time
 	_leave_gun(p)
+
+
+func show_fall(p: Player) -> void:
+	feed.emit(p.killer.member if p.killer else null, p.member, p.killed_by_head)
 	if p.local:
 		Sfx.play(&"sting", -10.0, 0.9)
 
@@ -283,19 +336,26 @@ func _leave_gun(p: Player) -> void:
 			s = x
 	if s == null:
 		return
-	var w := WeaponDrop.create(s.data.id, maxi(s.rounds, s.data.magazine / 3), s.reserve / 2, people)
-	add_child(w)
-	w.global_position = p.global_position + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+	leave_gun(s.data.id, maxi(s.rounds, s.data.magazine / 3), s.reserve / 2, p.global_position + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
+
+
+func leave_gun(id: StringName, rounds: int, reserve: int, at: Vector3, life := 25.0) -> WeaponDrop:
+	var w := super(id, rounds, reserve, at, life)
+	if sync and referee:
+		sync.dropped(w)
 	_guns.append(w)
 	_guns = _guns.filter(func(g: Variant) -> bool: return is_instance_valid(g))
 	while _guns.size() > 7:
 		(_guns.pop_front() as Node).queue_free()
+	return w
 
 
 func _respawn(p: Player) -> void:
 	p.arsenal.reset_kit(_kit(p.member))
 	var at := _spawn_for(p.team, people)
 	p.revive(at, _yaw_in(at), mode.spawn_shield)
+	if sync:
+		sync.respawned(p)
 	for b in brains:
 		if b.me == p:
 			b.on_revive()
@@ -330,6 +390,22 @@ func _yaw_in(at: Vector3) -> float:
 	return atan2(-to.x, -to.z)
 
 
+## The last picture: whoever did most for the winners.
+func show_over(winner: int, best: Player) -> void:
+	phase = Phase.OVER
+	for p in people:
+		p.control = false
+		p.puppet = false
+		p.shield = 99.0
+	_focus = best if best else player
+	if best and best.alive and winner >= 0:
+		best.celebrate()
+	_cine_t = 0.0
+	_cine.current = true
+	Sfx.play(&"wave_clear" if winner == player.team else &"sting", -4.0)
+	Sfx.score({&"music_menu": 0.9})
+
+
 func _finish() -> void:
 	phase = Phase.OVER
 	var best: Player = null
@@ -340,16 +416,11 @@ func _finish() -> void:
 		p.shield = 99.0
 		if p.alive and (rules.winner < 0 or p.team == rules.winner) and (best == null or p.member.points() > best.member.points()):
 			best = p
-	_focus = best if best else player
-	if best and rules.winner >= 0:
-		best.celebrate()
-	_cine_t = 0.0
-	_cine.current = true
-	var won := rules.winner == player.team
-	Sfx.play(&"wave_clear" if won else &"sting", -4.0)
-	Sfx.score({&"music_menu": 0.9})
+	if sync:
+		sync.over(rules.winner, best.member.id if best else player.member.id)
+	show_over(rules.winner, best)
 	var r := rules.snapshot()
-	r["won"] = won
+	r["won"] = rules.winner == player.team
 	r["team"] = player.team
 	r["by_limit"] = rules.by_limit
 	r["duration"] = time
@@ -374,6 +445,15 @@ func _process(delta: float) -> void:
 
 
 # ------------------------------------------------------------ world services
+func shot_fired(by: Player, gun: WeaponData, from: Vector3, dirs: PackedVector3Array, point: Vector3) -> void:
+	if sync:
+		sync.fired(by, gun, from, dirs, point)
+
+
+func _stood(who: Node3D, view: float) -> Vector3:
+	return sync.look_back(who, view) if sync and view >= 0.0 else Vector3.ZERO
+
+
 func targets(shooter: Player) -> Array:
 	return people.filter(func(p: Player) -> bool: return p.alive and p.team != shooter.team)
 
@@ -387,6 +467,10 @@ func noise(at: Vector3, radius: float, by: Player) -> void:
 
 
 func _blast(at: Vector3, radius: float, by: Player) -> void:
+	if sync:
+		for i in harbor.barrels.size():
+			if harbor.barrels[i].global_position.distance_to(at) < 0.2:
+				sync.boom(i)
 	for p in people:
 		var d := p.global_position.distance_to(at)
 		if p.alive and d < radius:
@@ -416,11 +500,15 @@ func _restock(delta: float) -> void:
 			n.global_position = s.pos
 			n.taken.connect(_on_supply.bind(s))
 			s.node = n
+			if sync:
+				sync.supply(_supplies.find(s), true)
 	_barrel_t -= delta
 	if _barrel_t <= 0.0:
 		_barrel_t = BARREL_EVERY
 		for b: ExplosiveBarrel in harbor.barrels:
 			if people.all(func(p: Player) -> bool: return p.global_position.distance_to(b.global_position) > 3.0):
+				if b.dead and sync:
+					sync.barrel_back(harbor.barrels.find(b))
 				b.respawn()
 
 
@@ -428,13 +516,28 @@ func _on_supply(kind: String, s: Dictionary) -> void:
 	var p: Player = (s.node as Pickup).taker
 	s.node = null
 	s.wait = SUPPLY_EVERY
+	if sync:
+		sync.supply(_supplies.find(s), false)
+		sync.give(p, kind)
 	if kind == "health":
 		p.heal(60.0)
 	else:
 		p.arsenal.refill(0.5)
 	if p.local:
-		Sfx.play(&"pickup", -4.0)
-		toast.emit("PICK_HEALTH" if kind == "health" else "PICK_AMMO")
+		show_supply_taken(kind)
+
+
+func show_supply_taken(kind: String) -> void:
+	Sfx.play(&"pickup", -4.0)
+	toast.emit("PICK_HEALTH" if kind == "health" else "PICK_AMMO")
+
+
+func show_boom(i: int) -> void:
+	if i < 0 or i >= harbor.barrels.size():
+		return
+	var b: ExplosiveBarrel = harbor.barrels[i]
+	b.burst()
+	fx.explode(b.global_position, 4.6)
 
 
 ## Music follows the gunfire, and the harbour answers from the dark when it goes quiet.

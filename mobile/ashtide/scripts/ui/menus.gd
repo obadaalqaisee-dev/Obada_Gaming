@@ -7,6 +7,9 @@ signal story                     ## open the chapter list
 signal chapter(n: int)
 signal chosen(how: String)       ## "close" or "enter"
 signal next
+signal open_shared                ## open a room for friends
+signal join_shared(where: String)
+signal friends_closed
 signal rooms
 signal quick
 signal watch_opening
@@ -142,13 +145,13 @@ func title() -> void:
 	var rooms_row := HBoxContainer.new()
 	rooms_row.add_theme_constant_override("separation", 12)
 	v.add_child(rooms_row)
-	for a: Array in [["NIGHT", null], ["ROOMS", rooms], ["QUICK", quick]]:
+	for a: Array in [["FRIENDS", friends], ["NIGHT", night], ["ROOMS", rooms]]:
 		var rb := UIKit.button(a[0], false, 19)
-		rb.custom_minimum_size = Vector2(114 if a[0] != "QUICK" else 118, 60)
+		rb.custom_minimum_size = Vector2(134 if a[0] == "FRIENDS" else 106, 60)
 		rb.add_theme_color_override("font_color", UIKit.EMBER)
 		rb.pressed.connect(func() -> void:
-			if a[1] == null:
-				night()
+			if a[1] is Callable:
+				(a[1] as Callable).call()
 			else:
 				(a[1] as Signal).emit())
 		rooms_row.add_child(rb)
@@ -280,6 +283,129 @@ func gun_row() -> Control:
 			Settings.save_file())
 		h.add_child(b)
 	return h
+
+
+# ------------------------------------------------------------ friends on one Wi-Fi
+var _found: VBoxContainer
+
+func friends() -> void:
+	var v := _center(_open("friends", 0.86))
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(UIKit.label("FRIENDS", 36, UIKit.PALE, 900))
+	v.add_child(UIKit.label("FRIENDS_D", 17, UIKit.DIM, 500))
+	var who := HBoxContainer.new()
+	who.alignment = BoxContainer.ALIGNMENT_CENTER
+	who.add_theme_constant_override("separation", 12)
+	who.add_child(UIKit.label("NICK", 20, UIKit.PALE, 700))
+	var name_box := _edit(Settings.nick, "NICK_HINT", 14, 300)
+	name_box.text_changed.connect(func(t: String) -> void:
+		Settings.nick = Net.clean_name(t) if t.strip_edges() != "" else "")
+	name_box.text_submitted.connect(func(_t: String) -> void: name_box.release_focus())
+	who.add_child(name_box)
+	v.add_child(who)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	v.add_child(h)
+	var left := PanelContainer.new()
+	h.add_child(left)
+	var lv := VBoxContainer.new()
+	lv.custom_minimum_size = Vector2(380, 290)
+	lv.alignment = BoxContainer.ALIGNMENT_CENTER
+	lv.add_theme_constant_override("separation", 14)
+	left.add_child(lv)
+	var open := UIKit.button("OPEN_ROOM", true, 28)
+	open.custom_minimum_size = Vector2(320, 74)
+	open.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	open.pressed.connect(func() -> void: open_shared.emit())
+	lv.add_child(open)
+	var d := UIKit.label("OPEN_ROOM_D", 17, UIKit.PALE, 500)
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lv.add_child(d)
+	var right := PanelContainer.new()
+	h.add_child(right)
+	var rv := VBoxContainer.new()
+	rv.custom_minimum_size = Vector2(560, 290)
+	rv.add_theme_constant_override("separation", 8)
+	right.add_child(rv)
+	rv.add_child(UIKit.label("FOUND", 22, UIKit.EMBER, 800))
+	_found = VBoxContainer.new()
+	_found.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_found.add_theme_constant_override("separation", 6)
+	rv.add_child(_found)
+	var by := HBoxContainer.new()
+	by.alignment = BoxContainer.ALIGNMENT_CENTER
+	by.add_theme_constant_override("separation", 10)
+	by.add_child(UIKit.label("BY_CODE", 17, UIKit.DIM, 600))
+	var digits := _edit("", "", 5, 130)
+	digits.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	digits.text_direction = Control.TEXT_DIRECTION_LTR
+	by.add_child(digits)
+	var go := UIKit.button("JOIN", false, 20)
+	go.custom_minimum_size = Vector2(110, 50)
+	go.pressed.connect(func() -> void:
+		digits.release_focus()
+		join_shared.emit(digits.text.strip_edges()))
+	by.add_child(go)
+	rv.add_child(by)
+	_back_button(v, func() -> void:
+		friends_closed.emit()
+		title())
+	Net.search(true)
+	if not Net.rooms_changed.is_connected(_list_rooms):
+		Net.rooms_changed.connect(_list_rooms)
+	_list_rooms()
+
+
+func _edit(text: String, hint: String, longest: int, width: int) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = text
+	e.placeholder_text = hint
+	e.max_length = longest
+	e.custom_minimum_size = Vector2(width, 50)
+	e.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	e.add_theme_font_size_override("font_size", 22)
+	e.add_theme_stylebox_override("normal", UIKit.box(Color(0.05, 0.065, 0.09, 0.9), 8, Color(1, 1, 1, 0.25), 1))
+	e.add_theme_stylebox_override("focus", UIKit.box(Color(0.07, 0.085, 0.11, 0.95), 8, UIKit.EMBER, 2))
+	return e
+
+
+func _list_rooms() -> void:
+	if _name != "friends" or not is_instance_valid(_found):
+		return
+	for c in _found.get_children():
+		c.queue_free()
+	if Net.addresses().is_empty():
+		_found.add_child(UIKit.label("NO_WIFI", 18, UIKit.BAD, 600))
+	elif Net.rooms.is_empty():
+		_found.add_child(UIKit.label("SEARCHING", 18, UIKit.DIM, 500))
+	for r in Net.rooms.slice(0, 3):
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 54)
+		b.add_theme_font_size_override("font_size", 19)
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.text = "%s   ·   %s   ·   %s   ·   %d" % [r.host, tr((load("res://data/modes/%s.tres" % r.mode) as ModeData).name_key), tr((load("res://data/maps/%s.tres" % r.map) as MapData).name_key), r.people]
+		b.disabled = not r.open
+		b.pressed.connect(func() -> void:
+			Sfx.play(&"click", -6.0)
+			join_shared.emit(r.ip))
+		_found.add_child(b)
+
+
+## A short message with one way out.
+func notice(key: String, then: Callable) -> void:
+	var v := _center(_open("notice", 0.86))
+	v.add_child(UIKit.label(key, 26, UIKit.PALE, 700))
+	var b := UIKit.button("OK", true)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(then)
+	v.add_child(b)
+	_focus(b)
+
+
+func joining() -> void:
+	var v := _center(_open("joining", 0.86))
+	v.add_child(UIKit.label("JOINING", 28, UIKit.PALE, 700))
+	_back_button(v, func() -> void: leave_room.emit())
 
 
 ## The last question of the story. There is no way back from this screen except an answer.
@@ -423,8 +549,21 @@ func room() -> void:
 	var s := _open("room", 0.80)
 	var v := _center(s)
 	v.add_theme_constant_override("separation", 8)
-	v.add_child(UIKit.label("ROOM_TITLE", 32, UIKit.PALE, 800))
-	v.add_child(UIKit.label("ROOM_NOTE", 16, UIKit.DIM, 500))
+	var shared := session.is_online()
+	var runs := session.is_authority()
+	v.add_child(UIKit.label("SHARED_ROOM" if shared else "ROOM_TITLE", 32, UIKit.PALE, 800))
+	if shared and runs:
+		var top := HBoxContainer.new()
+		top.alignment = BoxContainer.ALIGNMENT_CENTER
+		top.add_theme_constant_override("separation", 14)
+		top.add_child(UIKit.label("CODE", 18, UIKit.DIM, 600))
+		var num := UIKit.number(27, UIKit.EMBER)
+		num.text = (session as LanSession).code if (session as LanSession).code != "" else "—"
+		top.add_child(num)
+		top.add_child(UIKit.label("WAIT_FRIENDS", 16, UIKit.DIM, 500))
+		v.add_child(top)
+	else:
+		v.add_child(UIKit.label("WAIT_HOST" if shared else "ROOM_NOTE", 16, UIKit.EMBER if shared else UIKit.DIM, 500))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
 	v.add_child(h)
@@ -466,7 +605,8 @@ func room() -> void:
 			var n := UIKit.label(m.name_key, 19, UIKit.PALE, 600, HORIZONTAL_ALIGNMENT_LEFT)
 			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			r.add_child(n)
-			r.add_child(UIKit.label("BOT" if m.bot else "YOU", 15, UIKit.DIM if m.bot else UIKit.EMBER, 700))
+			var tag := "BOT" if m.bot else ("YOU" if m.id == session.me else ("HOST" if m.peer == 1 else "FRIEND"))
+			r.add_child(UIKit.label(tag, 15, UIKit.DIM if m.bot else (UIKit.EMBER if m.id == session.me else UIKit.GOOD), 700))
 			seats.add_child(r)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -475,12 +615,15 @@ func room() -> void:
 	var go := UIKit.button("START_MATCH", true, 28)
 	go.custom_minimum_size = Vector2(340, 56)
 	go.pressed.connect(func() -> void: start_room.emit())
-	row.add_child(go)
+	if runs:
+		row.add_child(go)
+	else:
+		go.free()
 	var out := UIKit.button("LEAVE_ROOM", false, 22)
 	out.custom_minimum_size = Vector2(220, 56)
 	out.pressed.connect(func() -> void: leave_room.emit())
 	row.add_child(out)
-	_focus(go)
+	_focus(go if runs else out)
 
 
 ## beside: an existing row to share, for two short choices that belong together.
@@ -496,18 +639,32 @@ func _room_choice(list: Control, key: String, values: Array, names: Array, prop:
 		b.text = names[i]
 		b.custom_minimum_size = Vector2(width, 42)
 		b.add_theme_font_size_override("font_size", 18)
-		b.set_pressed_no_signal(session.config.get(prop) == values[i])
+		var own := prop in ["hero", "gun", "team"]
+		var mine: Variant = session.config.get(prop)
+		if session.is_online() and not session.is_authority() and own:
+			var m := session.member(session.me)
+			mine = {"hero": (session as LanSession).hero, "gun": (session as LanSession).gun, "team": m.team if m else 0}[prop]
+		b.disabled = not own and not session.is_authority()
+		b.set_pressed_no_signal(mine == values[i])
 		b.pressed.connect(func() -> void:
 			Sfx.play(&"click", -8.0)
+			if own:
+				var now := session.member(session.me)
+				var pick := {"hero": now.look if now else session.config.hero, "gun": now.gun if now else session.config.gun, "team": now.team if now else session.config.team}
+				pick[prop] = values[i]
+				Settings.hero = pick.hero
+				Settings.primary = pick.gun
+				session.set_profile(pick.hero, pick.gun, pick.team)
+				if session.is_authority():
+					Settings.room = session.config.to_dict()
+				room()
+				_screen.modulate.a = 1.0
+				return
 			var c := RoomConfig.from_dict(session.config.to_dict())
 			if prop == "mode":
 				c.set_mode(values[i])
 			else:
 				c.set(prop, values[i])
-			if prop == "hero":
-				Settings.hero = c.hero
-			if prop == "gun":
-				Settings.primary = c.gun
 			session.update_config(c)
 			Settings.room = session.config.to_dict()
 			room()
@@ -562,7 +719,9 @@ func arena_result(r: Dictionary, in_story := false) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	for a: Array in ([["CONTINUE", next, true], ["RESTART", restart, false], ["MENU", to_menu, false]] if in_story else [["RESTART", restart, true], ["ROOM_BACK", rooms, false], ["MENU", to_menu, false]]):
+	for a: Array in ([["CONTINUE", next, true], ["RESTART", restart, false], ["MENU", to_menu, false]] if in_story else ([["RESTART", restart, true], ["ROOM_BACK", rooms, false], ["MENU", to_menu, false]] if session.is_authority() else [["LEAVE", to_menu, false]])):
+		if a[0] == "LEAVE":
+			row.add_child(UIKit.label("WAIT_HOST", 18, UIKit.EMBER, 600))
 		var b := UIKit.button(a[0], a[2], 23)
 		b.custom_minimum_size = Vector2(230, 60)
 		b.pressed.connect(func() -> void: (a[1] as Signal).emit())
@@ -575,7 +734,10 @@ func arena_result(r: Dictionary, in_story := false) -> void:
 func pause() -> void:
 	var v := _center(_open("pause", 0.66))
 	v.add_child(UIKit.label("PAUSED", 46, UIKit.PALE, 900))
-	for a: Array in [["RESUME", resume, true], ["SETTINGS", null, false], ["RESTART", restart, false], ["MENU", to_menu, false]]:
+	var ways: Array = [["RESUME", resume, true], ["SETTINGS", null, false], ["RESTART", restart, false], ["MENU", to_menu, false]]
+	if session.is_online() and session.status == MatchSession.Status.LIVE:      # nobody can stop or restart a shared match alone
+		ways = [["RESUME", resume, true], ["SETTINGS", null, false], ["LEAVE", to_menu, false]]
+	for a: Array in ways:
 		var b := UIKit.button(a[0], a[2])
 		b.pressed.connect(func() -> void:
 			if a[1] == null:

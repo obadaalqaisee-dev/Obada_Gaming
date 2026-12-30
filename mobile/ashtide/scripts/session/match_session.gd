@@ -9,6 +9,7 @@ signal started                            ## the match should be built now
 signal state_changed(state: Dictionary)   ## a new authoritative snapshot
 signal ended(result: Dictionary)
 signal closed(reason: String)
+signal seat_lost(who: RoomMember)         ## someone dropped out mid-match; a bot has the seat now
 
 enum Status { IDLE, ROOM, LIVE, RESULT }
 
@@ -18,6 +19,7 @@ var members: Array[RoomMember] = []
 var me := -1                              ## id of the seat on this device
 var state := {}                           ## last snapshot; the HUD reads scores only from here
 var result := {}
+var host_name := ""                       ## who runs a shared room, for the guests' screens
 
 
 ## True when this device decides hits, scores and results.
@@ -50,12 +52,22 @@ func choose_team(_team: int) -> Error:
 	return ERR_UNAVAILABLE
 
 
+## The character, gun and crew of the person on this device.
+func set_profile(_hero: String, _gun: String, _team: int) -> void:
+	pass
+
+
 func start_match() -> Error:
 	return ERR_UNAVAILABLE
 
 
 func leave_room() -> void:
 	pass
+
+
+## Called before another session takes over.
+func retire() -> void:
+	leave_room()
 
 
 ## Authority only: hand a snapshot or the final result to everyone in the room.

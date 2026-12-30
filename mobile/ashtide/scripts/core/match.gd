@@ -347,10 +347,7 @@ func _leave_gun(id: String, at: Vector3) -> void:
 		_drop("ammo", at)
 		return
 	var d: WeaponData = load("res://data/weapons/%s.tres" % id)
-	var w := WeaponDrop.create(StringName(id), d.magazine, d.reserve, people)
-	w.life = INF
-	add_child(w)
-	w.global_position = at
+	leave_gun(d.id, d.magazine, d.reserve, at, INF)
 
 
 func _on_pickup(kind: String) -> void:

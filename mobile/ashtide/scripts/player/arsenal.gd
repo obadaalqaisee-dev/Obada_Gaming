@@ -80,6 +80,17 @@ func take(id: StringName, rounds: int, reserve: int) -> Slot:
 	return out
 
 
+## Shows a gun without the change-over: for people played on another phone.
+func hold(id: StringName) -> void:
+	for i in slots.size():
+		if slots[i].data.id == id:
+			if i != index:
+				index = i
+				weapon_changed.emit()
+			return
+	take(id, 1, 1)
+
+
 func current() -> Slot:
 	return slots[index]
 

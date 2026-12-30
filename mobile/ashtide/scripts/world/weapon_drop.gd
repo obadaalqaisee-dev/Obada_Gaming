@@ -11,6 +11,7 @@ var rounds := 0
 var reserve := 0
 var life := 25.0
 var people: Array[Player] = []
+var ask := Callable()          ## set on a guest's phone: the host has to agree before anything changes hands
 var _vis: Node3D
 var _t := randf() * TAU
 
@@ -69,6 +70,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _top_up(p: Player) -> void:
+	if ask.is_valid():
+		if p.arsenal.slots.any(func(s: Arsenal.Slot) -> bool: return s.data.id == data.id and s.reserve < s.data.reserve):
+			ask.call()
+		return
 	for s in p.arsenal.slots:
 		if s.data.id == data.id:
 			if s.reserve >= s.data.reserve:
@@ -82,16 +87,16 @@ func _top_up(p: Player) -> void:
 
 ## Into the hands; whatever there was no room for stays here instead.
 func take(p: Player) -> void:
+	if ask.is_valid():
+		ask.call()
+		return
 	var old := p.arsenal.take(data.id, rounds, reserve)
 	p.near_drop = null
 	if p.local:
 		Sfx.play(&"pickup", -3.0)
 		p.match_ref.toast.emit(data.name_key)
 	if old:
-		var w := WeaponDrop.create(old.data.id, old.rounds, old.reserve, people)
-		w.life = maxf(life, 15.0)
-		get_parent().add_child(w)
-		w.global_position = global_position
+		p.match_ref.leave_gun(old.data.id, old.rounds, old.reserve, global_position, maxf(life, 15.0))
 	queue_free()
 
 

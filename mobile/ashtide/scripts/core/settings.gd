@@ -33,6 +33,7 @@ var play_intro := true
 var seen_story := false
 var chapter := 0             ## furthest story chapter open; 4 once the story is finished
 var coop := true             ## the night with the friend, or alone
+var nick := ""               ## name shown to friends in a shared room
 var hero := "faris"           ## see Heroes.ALL
 var primary := "rifle"       ## the long gun a fight starts with
 var room := {}               ## last room set up on this device
@@ -198,7 +199,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "hero", "primary", "room", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "nick", "hero", "primary", "room", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 

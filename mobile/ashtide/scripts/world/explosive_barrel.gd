@@ -41,11 +41,15 @@ func _physics_process(delta: float) -> void:
 		return
 	fuse -= delta
 	if fuse <= 0.0:
-		dead = true
+		burst()
 		exploded.emit(global_position)
-		visible = false
-		collision_layer = 0
-		remove_from_group("barrels")
+
+
+func burst() -> void:
+	dead = true
+	visible = false
+	collision_layer = 0
+	remove_from_group("barrels")
 
 
 func respawn() -> void:

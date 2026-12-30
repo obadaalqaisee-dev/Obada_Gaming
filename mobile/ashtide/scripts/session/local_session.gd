@@ -28,6 +28,13 @@ func update_config(c: RoomConfig) -> Error:
 	return OK
 
 
+func set_profile(hero: String, gun: String, team: int) -> void:
+	config.hero = hero
+	config.gun = gun
+	config.team = team
+	update_config(config)
+
+
 func choose_team(team: int) -> Error:
 	config.team = team
 	return update_config(config)
@@ -78,6 +85,7 @@ func _seat() -> void:
 	var human := RoomMember.new()
 	human.name_key = Heroes.name_key(config.hero)
 	human.look = config.hero
+	human.gun = config.gun
 	human.team = config.team
 	human.bot = false
 	members.append(human)
@@ -91,4 +99,5 @@ func _seat() -> void:
 			if t != config.team and i == 0:      # the friend you fell out with leads the other crew
 				b.look = Heroes.rival(config.hero)
 				b.name_key = Heroes.name_key(b.look)
+			b.gun = RoomMember.BOT_GUNS[b.id % RoomMember.BOT_GUNS.size()]
 			members.append(b)

@@ -2,7 +2,7 @@ extends Node
 ## Application flow: loading, opening, title over a live scene, night or room match, pause, result, replay.
 
 var game: GameWorld
-var session: MatchSession = LocalSession.new()     ## swap for a networked session later
+var session: MatchSession                           ## LocalSession on one phone, LanSession with friends
 var opening: Node                 ## Opening or Quarrel while one plays
 var _warmed := false
 var _just_seen := false                             ## the launch already played the first scene
@@ -36,9 +36,12 @@ func _ready() -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fade.add_child(l)
 	hud.pause_requested.connect(_pause)
-	menus.session = session
-	session.started.connect(_start_arena)
-	session.ended.connect(_arena_result)
+	_use(LocalSession.new())
+	menus.open_shared.connect(_open_shared)
+	menus.join_shared.connect(_join_shared)
+	menus.friends_closed.connect(func() -> void:
+		Net.search(false)
+		Settings.save_file())
 	menus.play.connect(func() -> void: _start(false))
 	menus.story.connect(menus.chapters)
 	menus.chapter.connect(func(n: int) -> void: _play_chapter(n, false))
@@ -165,7 +168,9 @@ func _title() -> void:
 	_busy = true
 	_in_room = false
 	_chapter = -1
-	if session.status != MatchSession.Status.IDLE:
+	if session.is_online():
+		_use(LocalSession.new())
+	elif session.status != MatchSession.Status.IDLE:
 		session.leave_room()
 	get_tree().paused = false
 	await _fade_to(1.0, 0.25)
@@ -214,6 +219,8 @@ func _start(quick: bool) -> void:
 func _play_chapter(n: int, retry: bool) -> void:
 	if _busy or n > Settings.chapter:
 		return
+	if session.is_online():
+		_use(LocalSession.new())
 	var hero := Campaign.lead(Settings.hero)
 	var scene := Callable() if retry or (n == 0 and _just_seen) else (_story() if n == 0 else Campaign.scene(n))
 	_just_seen = false
@@ -299,11 +306,91 @@ func _ending(how: String) -> void:
 	menus.credits()
 
 
+# ------------------------------------------------------------ friends
+## Puts a session behind the menus and the arena. Whatever ran before is closed first.
+func _use(s: MatchSession) -> void:
+	if session:
+		for c: Array in [[session.started, _start_arena], [session.ended, _arena_result], [session.closed, _on_closed], [session.room_changed, _on_room_changed]]:
+			if (c[0] as Signal).is_connected(c[1]):
+				(c[0] as Signal).disconnect(c[1])
+		session.retire()
+	session = s
+	menus.session = s
+	s.started.connect(_start_arena)
+	s.ended.connect(_arena_result)
+	s.closed.connect(_on_closed)
+	s.room_changed.connect(_on_room_changed)
+
+
+func _shared() -> LanSession:
+	var s := LanSession.new()
+	if Settings.nick == "":
+		Settings.nick = "%s %d" % [tr(Heroes.name_key(Settings.hero)), randi_range(10, 99)]
+	s.nick = Net.clean_name(Settings.nick)
+	s.hero = Heroes.valid(Settings.hero)
+	s.gun = Settings.primary
+	Settings.save_file()
+	return s
+
+
+func _open_shared() -> void:
+	if _busy:
+		return
+	_use(_shared())
+	var c := RoomConfig.from_dict(Settings.room)
+	c.hero = Heroes.valid(Settings.hero)
+	c.gun = Settings.primary
+	if session.create_room(c) == OK:
+		menus.room()
+	else:
+		_use(LocalSession.new())
+		menus.notice("NET_PORT", menus.friends)
+
+
+func _join_shared(where: String) -> void:
+	if _busy:
+		return
+	Net.search(false)
+	_use(_shared())
+	if session.join_room(where) == OK:
+		menus.joining()
+	else:
+		_use(LocalSession.new())
+		menus.notice("NET_CODE", menus.friends)
+
+
+## The room changed on another phone. The lobby is redrawn, and guests follow the host back to it after a match.
+func _on_room_changed() -> void:
+	if not session.is_online() or _busy or session.status != MatchSession.Status.ROOM:
+		return
+	if _in_room and not session.is_authority():
+		_to_lobby()
+	elif menus.current() in ["room", "joining"]:
+		menus.room()
+
+
+func _on_closed(reason: String) -> void:
+	if reason == "left" or not session.is_online():
+		return
+	while _busy:
+		await get_tree().process_frame
+	var was := _in_room
+	_use(LocalSession.new())
+	if was:
+		await _title()
+	menus.notice(reason, menus.title)
+
+
 # ------------------------------------------------------------ rooms
 func _open_room() -> void:
 	if _busy:
 		return
 	_chapter = -1
+	if session.is_online():                    # the host takes everyone back to the lobby
+		if _in_room:
+			session.update_config(session.config)
+			_to_lobby()
+		return
 	var was_match := _in_room
 	var c := session.config if was_match else RoomConfig.from_dict(Settings.room)
 	c.hero = Heroes.valid(Settings.hero)
@@ -326,10 +413,29 @@ func _open_room() -> void:
 		menus.room()
 
 
+func _to_lobby() -> void:
+	_busy = true
+	_in_room = false
+	await _fade_to(1.0, 0.25)
+	menus.close()
+	hud.visible = false
+	var stage := Match.new()
+	await _new_game(stage)
+	stage.set_meta("menu", true)
+	stage.menu_mode()
+	menus.room()
+	await _fade_to(0.0, 0.5)
+	_busy = false
+	if session.is_online() and session.status == MatchSession.Status.LIVE and not session.is_authority():
+		_start_arena()                          # the host was quicker than this phone
+
+
 ## Straight into a match with the last room settings.
 func _quick() -> void:
 	if _busy:
 		return
+	if session.is_online():
+		_use(LocalSession.new())
 	_chapter = -1
 	var c := RoomConfig.from_dict(Settings.room)
 	for a in _args:
@@ -342,6 +448,11 @@ func _quick() -> void:
 
 
 func _start_arena() -> void:
+	if session.is_online():
+		if not session.is_authority() and _busy:   # still walking back to the lobby: _to_lobby starts it
+			return
+		if session.member(session.me) == null:
+			return
 	_busy = true
 	_in_room = true
 	get_tree().paused = false
@@ -372,7 +483,12 @@ func _arena_result(r: Dictionary) -> void:
 func _pause() -> void:
 	if get_tree().paused or _busy or game == null or not hud.visible or menus.current() != "" or game.in_intro():
 		return
-	if _in_room and (not session.can_pause() or (game as ArenaMatch).phase == ArenaMatch.Phase.OVER):
+	if _in_room and (game as ArenaMatch).phase == ArenaMatch.Phase.OVER:
+		return
+	if _in_room and not session.can_pause():    # a shared match goes on behind the menu
+		hud.controls.reset()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		menus.pause()
 		return
 	if not _in_room and not game.player.control:
 		return
@@ -420,6 +536,10 @@ func _back() -> void:
 			menus._back.call()
 		"credits": menus.settings(menus.title)
 		"chapters", "night": menus.title()
+		"friends":
+			menus.friends_closed.emit()
+			menus.title()
+		"joining": menus.leave_room.emit()
 		"room": menus.leave_room.emit()
 		"": _pause()
 

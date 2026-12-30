@@ -17,6 +17,7 @@ config/quit_on_go_back=false
 Settings="*res://scripts/core/settings.gd"
 Loc="*res://scripts/core/loc.gd"
 Sfx="*res://scripts/core/sfx.gd"
+Net="*res://scripts/net/net.gd"
 
 [display]
 
