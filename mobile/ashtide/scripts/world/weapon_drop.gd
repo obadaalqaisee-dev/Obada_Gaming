@@ -26,6 +26,7 @@ static func create(id: StringName, r: int, extra: int, who: Array[Player]) -> We
 
 
 func _ready() -> void:
+	add_to_group("gun_drops")
 	_vis = data.model.instantiate()
 	_vis.scale = Vector3.ONE * 1.2
 	_vis.rotation.z = PI * 0.5

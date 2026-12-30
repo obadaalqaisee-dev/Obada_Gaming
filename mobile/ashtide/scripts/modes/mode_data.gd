@@ -10,6 +10,7 @@ extends Resource
 @export var default_minutes := 5
 @export var limit_choices: Array[int] = [15, 25, 40]
 @export var default_limit := 25
+@export var duel := false               ## one against one; between phones no bot ever takes a seat
 @export var respawn_time := 4.0
 @export var spawn_shield := 1.8
 @export var damage_scale := 0.72        ## weapon damage between people; the Ashen are unaffected

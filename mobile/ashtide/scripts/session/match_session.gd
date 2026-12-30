@@ -61,6 +61,11 @@ func start_match() -> Error:
 	return ERR_UNAVAILABLE
 
 
+## A duel between phones waits here until the rival has arrived.
+func can_start() -> bool:
+	return true
+
+
 func leave_room() -> void:
 	pass
 

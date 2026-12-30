@@ -9,7 +9,7 @@ import onnxruntime as ort
 from kokoro_onnx.tokenizer import Tokenizer
 SRC, OUT = sys.argv[1:3]; SR = 24000; R = np.random.default_rng(2)
 VOCAB = json.load(open(f'{SRC}/tokenizer.json'))['model']['vocab']; net = ort.InferenceSession(f'{SRC}/model.onnx', providers=['CPUExecutionProvider']); tok = Tokenizer()
-OBADA, YOUNIS, KANAN, NORA = ('am_fenrir', 1.0), ('am_onyx', .97), ('am_puck', .90), ('bf_emma', 1.0)
+OBADA, YOUNIS, KANAN, NORA, CHIEF = ('am_fenrir', 1.0), ('am_onyx', .97), ('am_puck', .90), ('bf_emma', 1.0), ('am_michael', .93)
 LINES = {   # key: voice, [(text, speed, gain, pause after)]
     'voice_q1': (OBADA, [('My brother was behind that gate, Younis.', .92, .9, .28), ('You heard him call.', .90, .95, .35), ('And you shut it!', .95, 1.1, 0)]),
     'voice_q2': (YOUNIS, [('There were a hundred of them behind him.', .90, .85, .25), ("If I'd opened it, nobody would be left to blame me.", .92, .9, 0)]),
@@ -62,6 +62,26 @@ LINES = {   # key: voice, [(text, speed, gain, pause after)]
     'voice_f1': (NORA, [('That voice is pulling them out of the tunnels. Get to it.', .95, 1, 0)]),
     'voice_f2': (NORA, [("They're coming from under the ground. Hold on!", 1.0, 1.1, 0)]),
     'voice_f3': (YOUNIS, [("There he is. When he calls, he's open. That's when we shoot.", .92, 1, 0)]),
+    # the commander on the crew's radio, and Nora for the same moments of the night
+    'voice_ctakea': (CHIEF, [('Take zone Alpha!', 1.0, 1.1, 0.12), ('Move!', 1.0, 1.15, 0)]),
+    'voice_closta': (CHIEF, [('We lost zone Alpha.', 0.98, 1.0, 0.12), ('Take it back!', 1.0, 1.15, 0)]),
+    'voice_ctakeb': (CHIEF, [('Take zone Bravo!', 1.0, 1.1, 0.12), ('Push up!', 1.0, 1.15, 0)]),
+    'voice_clostb': (CHIEF, [('We lost zone Bravo.', 0.98, 1.0, 0.12), ('Take it back!', 1.0, 1.15, 0)]),
+    'voice_ctakec': (CHIEF, [('Take zone Charlie!', 1.0, 1.1, 0.12), ('Go!', 1.0, 1.15, 0)]),
+    'voice_clostc': (CHIEF, [('We lost zone Charlie.', 0.98, 1.0, 0.12), ('Take it back!', 1.0, 1.15, 0)]),
+    'voice_chold': (CHIEF, [('All three are ours.', 0.96, 1.0, 0.15), ("Don't let them in!", 1.0, 1.1, 0)]),
+    'voice_ctdm': (CHIEF, [('Find them, and drop them.', 0.95, 1.0, 0.2), ('Stay close to each other.', 0.95, 1.0, 0)]),
+    'voice_cduel': (CHIEF, [("It's just you and him.", 0.92, 0.95, 0.25), ('Keep moving, and use the walls.', 0.95, 1.0, 0)]),
+    'voice_csupply': (CHIEF, [('Grab the supplies, before they do!', 1.0, 1.1, 0)]),
+    'voice_cahead': (CHIEF, [("We're ahead.", 0.95, 1.0, 0.15), ('Keep the pressure on!', 1.0, 1.1, 0)]),
+    'voice_cbehind': (CHIEF, [("We're falling behind.", 0.97, 1.0, 0.15), ('Hit them harder!', 1.0, 1.15, 0)]),
+    'voice_clast': (CHIEF, [('Last minute!', 1.0, 1.15, 0.15), ('Give it everything!', 1.0, 1.15, 0)]),
+    'voice_cfinish': (CHIEF, [("We're almost there.", 0.97, 1.0, 0.15), ('Finish it!', 1.0, 1.15, 0)]),
+    'voice_churt': (CHIEF, [("You're badly hurt.", 1.0, 1.0, 0.12), ('Get to cover!', 1.02, 1.15, 0)]),
+    'voice_cammo': (CHIEF, [("You're running low.", 0.98, 1.0, 0.15), ('Find ammo, or another gun.', 0.98, 1.0, 0)]),
+    'voice_churtnora': (NORA, [("You're badly hurt.", 1.0, 1.0, 0.12), ('Get to cover!', 1.02, 1.1, 0)]),
+    'voice_cammonora': (NORA, [("You're running low.", 0.98, 1.0, 0.15), ('Find ammo, or another gun.', 0.98, 1.0, 0)]),
+    'voice_cgun': (NORA, [("There's a new gun by the generator.", 0.97, 1.0, 0.15), ('Take it.', 0.95, 1.0, 0)]),
 }
 
 
@@ -98,6 +118,6 @@ for key, ((voice, pitch), parts) in LINES.items():
     if ONLY and key not in ONLY: continue
     out = []
     for text, speed, gain, pause in parts: out += [speak(text, voice, speed / pitch) * gain, np.zeros(int(pause * SR * pitch))]
-    x = np.concatenate(out); x = np.interp(np.arange(0, len(x) - 1, pitch), np.arange(len(x)), x); y = {'bf_emma': radio, 'am_puck': haunt}.get(voice, place)(x); y = y / np.abs(y).max() * .92
+    x = np.concatenate(out); x = np.interp(np.arange(0, len(x) - 1, pitch), np.arange(len(x)), x); y = {'bf_emma': radio, 'am_michael': radio, 'am_puck': haunt}.get(voice, place)(x); y = y / np.abs(y).max() * .92
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(SR), '-ac', '1', '-i', '-', '-c:a', 'libvorbis', '-ar', '44100', '-q:a', '5', f'{OUT}/{key}.ogg'], input=(y * 32767).astype('<i2').tobytes(), check=True)
     print(f'{key} {len(x) / SR:.2f}s')

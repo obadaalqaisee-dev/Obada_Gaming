@@ -23,8 +23,8 @@ var input: PlayerInput
 var player: Player
 var visible_touch := true
 var _btns: Array[Btn] = [
-	Btn.new("fire", Vector2(-168, -178), 74, true), Btn.new("aim", Vector2(-318, -112), 50, true), Btn.new("dodge", Vector2(-92, -330), 48),
-	Btn.new("reload", Vector2(-272, -262), 44), Btn.new("swap", Vector2(-196, -372), 42), Btn.new("grab", Vector2(-408, -270), 50),
+	Btn.new("fire", Vector2(-172, -182), 86, true), Btn.new("aim", Vector2(-332, -108), 52, true), Btn.new("dodge", Vector2(-84, -340), 50),
+	Btn.new("reload", Vector2(-300, -262), 46), Btn.new("swap", Vector2(-206, -384), 44), Btn.new("grab", Vector2(-430, -262), 50),
 ]
 var _stick := -1
 var _origin := Vector2.ZERO
@@ -112,13 +112,19 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _touch(e: InputEventScreenTouch) -> void:
 	if e.pressed:
+		var hit: Btn = null                          # the nearest button wins, and a near miss still counts
+		var near := 1.3
 		for b in _btns:
 			if b.id == "grab" and not _can_grab():
 				continue
-			if e.position.distance_to(_at(b)) < _radius(b) * 1.18:
-				b.finger = e.index
-				_press(b)
-				return
+			var k := e.position.distance_to(_at(b)) / _radius(b)
+			if k < near:
+				near = k
+				hit = b
+		if hit:
+			hit.finger = e.index
+			_press(hit)
+			return
 		if e.position.x < size.x * 0.42 and _stick < 0:
 			_stick = e.index
 			_origin = e.position

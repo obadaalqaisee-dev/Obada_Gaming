@@ -503,11 +503,14 @@ func _process(delta: float) -> void:
 	if control and alive and local:
 		var slow := 1.0
 		if Settings.aim_assist and match_ref and match_ref.is_on_target:
-			slow = 0.5 if Settings.difficulty == "easy" else 0.62
+			slow = 0.6
 		var follow: float = Difficulty.now().follow
 		if Settings.aim_assist and follow > 0.0 and match_ref and (input.fire or _auto or input.aim) and camera and not has_node("Bot"):
 			# the view leans after whoever is near the sights; a firm swipe always wins
-			var p := match_ref.pull_view(camera.global_position, forward(), float(Difficulty.now().cone) * 1.6, arsenal.current().data.range_m * 0.8)
+			var reach := arsenal.current().data.range_m * 0.8
+			var p := match_ref.pull_view(camera.global_position, forward(), float(Difficulty.now().cone) * 1.6, reach)
+			if p == Vector2.ZERO and input.fire:      # nobody near the sights: go and find the closest one in view
+				p = match_ref.pull_view(camera.global_position, forward(), Difficulty.now().seek, reach)
 			var give := clampf(1.0 - input.look.length() * 22.0, 0.0, 1.0)
 			var k := (1.0 - exp(-delta * follow)) * give
 			yaw += p.x * k

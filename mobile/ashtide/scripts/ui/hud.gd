@@ -18,6 +18,9 @@ var _boss: Ashen
 var _vig: ColorRect
 var _l := {}
 var _sub: PanelContainer
+var _map: MiniMap
+var _job: PanelContainer           ## the mission, under the map
+var _job_t: Label
 var _voice: AudioStreamPlayer      ## radio and shouted lines
 var _pause: Button
 var _said := 0
@@ -41,6 +44,14 @@ func _ready() -> void:
 	arena = ArenaHud.new()
 	arena.visible = false
 	add_child(arena)
+	_map = MiniMap.new()
+	add_child(_map)
+	_job = PanelContainer.new()
+	_job.mouse_filter = MOUSE_FILTER_IGNORE
+	_job.add_theme_stylebox_override("panel", UIKit.box(Color(0.10, 0.05, 0.02, 0.80), 6, UIKit.EMBER, 1, 8))
+	_job_t = UIKit.label("", 17, UIKit.PALE, 700)
+	_job.add_child(_job_t)
+	add_child(_job)
 	controls = TouchControls.new()
 	add_child(controls)
 	_l.weapon = _put(UIKit.label("", 19, UIKit.DIM))
@@ -90,6 +101,16 @@ func _put(l: Label) -> Label:
 	return l
 
 
+## The world is about to go away.
+func release() -> void:
+	m = null
+	night = null
+	_map.bind(null)
+	arena.release()
+	controls.player = null
+	visible = false
+
+
 func bind(mm: GameWorld) -> void:
 	m = mm
 	night = mm as Match
@@ -123,6 +144,10 @@ func bind(mm: GameWorld) -> void:
 		night.boss_spawned.connect(func(a: Ashen) -> void: _boss = a)
 		night.bark.connect(func(key: String, hero: String) -> void: subtitle(key, 2.0, Heroes.name_key(hero)))
 	m.say.connect(subtitle)
+	m.order.connect(func(k: String, who: String) -> void: subtitle(k, 3.0, who))
+	m.mission.connect(_on_mission)
+	_map.bind(m)
+	_job.visible = false
 	m.objective.connect(func(k: String) -> void: _l.obj.text = tr(k))
 	m.toast.connect(toast)
 	_l.wave.text = tr("TITLE") if night else ""
@@ -146,6 +171,18 @@ func _on_hit(head: bool, killed: bool) -> void:
 	Sfx.play(&"headshot" if head else &"hitmark", -5.0 if killed else -9.0, 0.8 if killed else 1.0)
 
 
+## A new mission arrives with a sound and settles under the map.
+func _on_mission(text: String) -> void:
+	var fresh := not _job.visible or text.get_slice("  ", 0) != _job_t.text.get_slice("  ", 0)
+	_job_t.text = text
+	_job.visible = true
+	_job.reset_size()
+	if fresh:
+		Sfx.play(&"confirm", -8.0)
+		_job.modulate = Color(2.2, 1.7, 1.3)
+		create_tween().tween_property(_job, "modulate", Color.WHITE, 1.4)
+
+
 func banner(big: String, small: String, hold: float) -> void:
 	_l.big.text = big
 	_l.small.text = small
@@ -164,6 +201,8 @@ func subtitle(key: String, seconds: float, who := "NORA") -> void:
 	var id := _said
 	_l.who.text = tr(who) + ":"
 	var voiced := key + ("_" + m.player.look if who == Heroes.name_key(m.player.look) else ("_" + night.partner.look if night and night.partner and key.begins_with("BK") else ""))
+	if who == "NORA" and key in ["C_HURT", "C_AMMO"]:
+		voiced += "_NORA"
 	var v := Sfx.voice(voiced)
 	if v:
 		_voice.stream = v
@@ -218,6 +257,12 @@ func _process(delta: float) -> void:
 	_place(_l.wave, Vector2(c.x, 32 + s.y))
 	_place(_l.left, Vector2(c.x, 62 + s.y))
 	_place(_l.obj, Vector2(c.x, 90 + s.y))
+	var show: bool = m.player.control or not m.player.alive
+	_map.visible = show
+	_map.position = Vector2(s.x + 34, s.y + 186)
+	_job.position = _map.position + Vector2(0, MiniMap.SIDE + 6)
+	if not show:
+		_job.visible = false
 	_place(_l.big, Vector2(c.x, size.y * 0.26), 1200)
 	_place(_l.small, Vector2(c.x, size.y * 0.26 + 60), 900)
 	_place(_l.toast, Vector2(c.x, size.y * 0.63))

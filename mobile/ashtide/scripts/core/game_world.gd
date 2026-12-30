@@ -10,7 +10,12 @@ signal toast(key: String)
 var harbor: Harbor
 var player: Player                 ## the person on this device
 var fx: FX
+signal order(key: String, who: String)     ## the commander speaks
+signal mission(text: String)               ## what to do now, already in the player's language
+
 var is_on_target := false
+var radar: Radar
+var commander: Commander
 var blast_mult := 1.0
 var referee := true                 ## false on a guest's phone: shots are drawn, but someone else decides
 var people: Array[Player] = []     ## everyone who can be shot at or helped
@@ -48,13 +53,53 @@ func warm_up(cam_at: Transform3D) -> void:
 			for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 				for i in mi.mesh.get_surface_count():
 					mi.set_surface_override_material(i, Ashen._material(mi.mesh.surface_get_material(i), burning))
+			await get_tree().process_frame           # one at a time, so the loading picture keeps moving
 	for k: String in fx._pools:
 		fx.burst(k, cam_at * Vector3(0, 0, -5.0))
+		await get_tree().process_frame
 	fx.muzzle(cam_at * Vector3(0.4, 0, -4.0), 0.5)
 	fx.scorch(cam_at * Vector3(0, -1.0, -5.0), 1.0)
 	for i in 4:
 		await get_tree().process_frame
 	shelf.queue_free()
+
+
+## The first time a map is shown its pieces come in a few at a time, so the loading picture keeps moving
+## instead of freezing while everything is prepared in one frame.
+func unveil() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var parts: Array[GeometryInstance3D] = []
+	for n: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if n.visible:
+			n.visible = false
+			parts.append(n)
+	var step := maxi(1, parts.size() / 24)
+	for i in parts.size():
+		if is_instance_valid(parts[i]):
+			parts[i].visible = true
+		if i % step == step - 1:
+			await get_tree().process_frame
+
+
+## Draws the whole map once from two places, all the way round, still behind the black screen. Turning the
+## head for the first time then finds everything prepared.
+func look_around() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var before := get_viewport().get_camera_3d()
+	var eye := Camera3D.new()
+	eye.fov = 100.0
+	add_child(eye)
+	eye.current = true
+	var spots: Array[Vector3] = [player.global_position + Player.EYE, Vector3(0, 2.2, 0)]
+	for at in spots:
+		for i in 4:
+			eye.global_transform = Transform3D(Basis(Vector3.UP, i * PI * 0.5), at)
+			await get_tree().process_frame
+	if is_instance_valid(before):
+		before.current = true
+	eye.queue_free()
 
 
 func _build(arena: bool, world: GDScript = Harbor) -> void:
@@ -65,6 +110,12 @@ func _build(arena: bool, world: GDScript = Harbor) -> void:
 	add_child(fx)
 	for b: ExplosiveBarrel in harbor.barrels:
 		b.exploded.connect(_on_barrel.bind(b))
+	radar = Radar.new()
+	radar.world = self
+	add_child(radar)
+	commander = Commander.new()
+	commander.world = self
+	add_child(commander)
 	_cine = Camera3D.new()
 	_cine.fov = 52.0
 	_cine.far = 260.0
@@ -247,6 +298,9 @@ func _update_target() -> void:
 		if t > 0.0 and t < reach and _clear(o, o + d * t):
 			is_on_target = true
 			return
+	var near: float = Difficulty.now().trigger       # close enough for the assist to land the shot
+	if near > 0.0 and Settings.aim_assist and pull_view(o, d, near, reach) != Vector2.ZERO:
+		is_on_target = true
 
 
 func _on_barrel(at: Vector3, barrel: ExplosiveBarrel) -> void:

@@ -54,6 +54,14 @@ func _add(team: int, n: int) -> void:
 		_finish(true)
 
 
+## One side has nobody left to play it.
+func forfeit(team: int) -> void:
+	if over:
+		return
+	_finish(false)
+	winner = 1 - team
+
+
 func _finish(reached: bool) -> void:
 	over = true
 	by_limit = reached

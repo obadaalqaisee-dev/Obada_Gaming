@@ -97,7 +97,7 @@ Cairo and Orbitron; licence texts are next to the fonts.
 ## Original work
 
 - Models: Kestrel rifle, Breaker SMG, Anchor LMG, Gantry shotgun, tug NOUR-7, lighthouse, gantry crane, container frame (`tools/build_props.py`).
-- Sky, noise, effect sprites and icon (`tools/build_textures.py`).
+- Sky, noise, effect sprites (`tools/build_textures.py`).
 - Music, gunshots, ship horn and interface sounds (`tools/build_audio.py`).
 - Opening, room and spitter sounds, all synthesised (`tools/build_audio.py synth`): `name_swell`, `dread_loop`, `creak`, `drag_step`, `near_breath`, `lights_out`, `scare`, `tick`, `go`, `zone_won`, `zone_lost`, `spit_charge`, `spit_throw`, `spit_burn`; and the war sounds (`tools/build_audio.py dread`): `siren`, `horde`, `wail_1-3`, `whisper_1-3`, `drum_hit`.
 - All shaders, code, story and text.
@@ -105,3 +105,11 @@ Cairo and Orbitron; licence texts are next to the fonts.
 ## Engine
 
 Godot Engine 4.7.2, MIT licence, https://godotengine.org/license. The licence notice is shown in the game under Settings > Credits (`data/credits.txt` plus the engine's own text).
+
+## Loading pictures, cover and icon
+
+`assets/loading/*`, `assets/textures/{cover,cover_soft,splash,icon,icon_192,icon_bg}`: generated images supplied by the project owner, who stated they do not show real people. Enlarged with Swin2SR (`Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr`, Apache-2.0) and cropped. `assets/textures/map_*.jpg` are captures of this game.
+
+## Commander's voice
+
+`voice_c*.ogg`: synthetic, made by `tools/build_voice.py` with Kokoro-82M (Apache-2.0), voices `am_michael` and `bf_emma`. No real person is imitated.

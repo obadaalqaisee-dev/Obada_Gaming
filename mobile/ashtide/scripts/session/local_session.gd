@@ -90,7 +90,7 @@ func _seat() -> void:
 	human.bot = false
 	members.append(human)
 	for t in 2:
-		for i in (config.mates if t == config.team else config.foes):
+		for i in config.crew_size(t) - int(t == config.team):
 			var b := RoomMember.new()
 			b.id = members.size()
 			b.team = t

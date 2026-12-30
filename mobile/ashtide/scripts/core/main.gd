@@ -4,7 +4,8 @@ extends Node
 var game: GameWorld
 var session: MatchSession                           ## LocalSession on one phone, LanSession with friends
 var opening: Node                 ## Opening or Quarrel while one plays
-var _warmed := false
+var _warmed := {}                 ## enemies, and each map, prepared once behind the black screen
+var _wait: LoadingScreen          ## pictures, bar and tips while files are read or a map is built
 var _just_seen := false                             ## the launch already played the first scene
 var _chapter := -1                                  ## story chapter being played, -1 outside the story
 var _in_room := false                               ## what restart and result refer to
@@ -31,10 +32,8 @@ func _ready() -> void:
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(_fade)
-	var l := UIKit.label("LOADING", 26, UIKit.DIM)
-	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_fade.add_child(l)
+	_wait = LoadingScreen.new()
+	_fade.add_child(_wait)
 	hud.pause_requested.connect(_pause)
 	_use(LocalSession.new())
 	menus.open_shared.connect(_open_shared)
@@ -66,7 +65,10 @@ func _ready() -> void:
 		if _chapter >= 0:
 			_play_chapter(_chapter, true)
 		elif _in_room:
-			session.start_match()
+			if session.can_start():
+				session.start_match()
+			else:                              # the rival left: wait for him in the room
+				_open_room()
 		else:
 			_start(true))
 	menus.to_menu.connect(_title)
@@ -76,6 +78,11 @@ func _ready() -> void:
 		(game as Match).choose_perk(id))
 	await get_tree().process_frame
 	await get_tree().process_frame
+	Stock.start()
+	while Stock.progress() < 1.0:
+		_wait.value = Stock.progress()
+		await get_tree().process_frame
+	_wait.value = 1.0
 	if "--autoplay" in _args:
 		await _start(true)
 	elif "--room" in _args:                    # developer shortcut: --room [--mode=domination]
@@ -86,8 +93,23 @@ func _ready() -> void:
 		await _title()
 
 
-func _new_game(next: GameWorld) -> void:
+## Menus sit on a still picture: no world is built, kept or drawn behind them.
+func _no_game() -> void:
+	_wait.visible = false
 	if game:
+		hud.release()
+		game.queue_free()
+		game = null
+		await get_tree().process_frame
+	get_viewport().disable_3d = true
+	Sfx.score({&"music_menu": 1.0})
+
+
+## seen_from_all_sides: false for scenes with their own cameras, which need less preparing.
+func _new_game(next: GameWorld, seen_from_all_sides := true) -> void:
+	get_viewport().disable_3d = false
+	if game:
+		hud.release()
 		game.queue_free()
 		game = null
 		await get_tree().process_frame
@@ -98,11 +120,21 @@ func _new_game(next: GameWorld) -> void:
 	if game is Match:
 		_wire_night(game)
 	hud.bind(game)
+	var place: String = game.harbor.get_script().resource_path + str(game.harbor.arena)
+	if not _warmed.has(place):
+		await game.unveil()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	if not _warmed:
-		_warmed = true
+	if not _warmed.has("people"):
+		_warmed["people"] = true
 		await game.warm_up(get_viewport().get_camera_3d().global_transform)
+	if not _warmed.has(place):
+		_warmed[place] = false
+		Stock.keep(game)
+	if seen_from_all_sides and not _warmed[place]:
+		_warmed[place] = true
+		await game.look_around()
+	_wait.visible = false
 
 
 func _wire_night(night: Match) -> void:
@@ -133,14 +165,14 @@ func _opening(scene: Callable, with_story := false) -> void:
 	menus.close()
 	hud.visible = false
 	var stage := Match.new()
-	await _new_game(stage)
+	await _new_game(stage, false)
 	stage.set_meta("menu", true)
 	stage.player.control = false
 	await _play_scene(scene.call(stage), stage)
 	if with_story:                              # the story follows the opening at every launch; a tap skips each
 		await _play_scene(_story().call(stage), stage)
 		_just_seen = true
-	stage.menu_mode()
+	await _no_game()
 	menus.title()
 	await _fade_to(0.0, 1.0)
 	_busy = false
@@ -176,10 +208,7 @@ func _title() -> void:
 	await _fade_to(1.0, 0.25)
 	menus.close()
 	hud.visible = false
-	var stage := Match.new()
-	await _new_game(stage)
-	stage.set_meta("menu", true)
-	stage.menu_mode()
+	await _no_game()
 	menus.title()
 	await _fade_to(0.0, 0.8)
 	_busy = false
@@ -192,6 +221,7 @@ func _start(quick: bool) -> void:
 	_in_room = false
 	_chapter = -1
 	get_tree().paused = false
+	_wait.visible = true
 	await _fade_to(1.0, 0.3)
 	menus.close()
 	var night := Match.new()
@@ -316,6 +346,7 @@ func _use(s: MatchSession) -> void:
 		session.retire()
 	session = s
 	menus.session = s
+	Difficulty.shared = s.is_online()
 	s.started.connect(_start_arena)
 	s.ended.connect(_arena_result)
 	s.closed.connect(_on_closed)
@@ -402,10 +433,7 @@ func _open_room() -> void:
 		await _fade_to(1.0, 0.25)
 		menus.close()
 		hud.visible = false
-		var stage := Match.new()
-		await _new_game(stage)
-		stage.set_meta("menu", true)
-		stage.menu_mode()
+		await _no_game()
 		menus.room()
 		await _fade_to(0.0, 0.5)
 		_busy = false
@@ -419,10 +447,7 @@ func _to_lobby() -> void:
 	await _fade_to(1.0, 0.25)
 	menus.close()
 	hud.visible = false
-	var stage := Match.new()
-	await _new_game(stage)
-	stage.set_meta("menu", true)
-	stage.menu_mode()
+	await _no_game()
 	menus.room()
 	await _fade_to(0.0, 0.5)
 	_busy = false
@@ -456,6 +481,7 @@ func _start_arena() -> void:
 	_busy = true
 	_in_room = true
 	get_tree().paused = false
+	_wait.visible = true
 	await _fade_to(1.0, 0.3)
 	menus.close()
 	var a := ArenaMatch.create(session)

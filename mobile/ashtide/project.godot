@@ -4,11 +4,13 @@ config_version=5
 
 config/name="WRATH: ZOMBIE CAPITAL"
 config/description="Third-person survival horror shooter set in the harbour of Marsa Nour."
-config/version="0.7.0"
+config/version="0.8.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.02, 0.028, 0.04, 1)
-boot_splash/show_image=false
+boot_splash/show_image=true
+boot_splash/image="res://assets/textures/splash.png"
+boot_splash/stretch_mode=4
 config/icon="res://assets/textures/icon.png"
 config/quit_on_go_back=false
 
@@ -18,6 +20,7 @@ Settings="*res://scripts/core/settings.gd"
 Loc="*res://scripts/core/loc.gd"
 Sfx="*res://scripts/core/sfx.gd"
 Net="*res://scripts/net/net.gd"
+Stock="*res://scripts/core/stock.gd"
 
 [display]
 

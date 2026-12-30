@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ModeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/modes/mode_data.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/tdm_rules.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"duel"
+name_key = "MODE_DUEL"
+brief_key = "MODE_DUEL_D"
+rules = ExtResource("2")
+minute_choices = Array[int]([3, 5, 8])
+default_minutes = 5
+limit_choices = Array[int]([5, 10, 15])
+default_limit = 10
+respawn_time = 3.0
+duel = true
+damage_scale = 0.6

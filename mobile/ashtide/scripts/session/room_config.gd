@@ -2,7 +2,7 @@ class_name RoomConfig
 extends RefCounted
 ## Everything that defines a room. Plain values only, so it can be saved or sent over a wire unchanged.
 
-const MODES: Array[String] = ["tdm", "domination"]
+const MODES: Array[String] = ["tdm", "domination", "duel"]
 const MAPS: Array[String] = ["quay7", "souk", "tunnels"]
 const SKILLS: Array[String] = ["easy", "normal", "hard"]
 const MAX_MATES := 3
@@ -22,6 +22,13 @@ var team := 0             ## crew the player joins
 
 func mode_data() -> ModeData:
 	return load("res://data/modes/%s.tres" % mode)
+
+
+## Seats on a crew before anyone extra joins.
+func crew_size(t: int) -> int:
+	if mode_data().duel:
+		return 1
+	return mates + 1 if t == team else foes
 
 
 func map_data() -> MapData:

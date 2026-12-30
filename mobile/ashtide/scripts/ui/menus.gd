@@ -54,7 +54,9 @@ func _open(n: String, dim: float) -> Control:
 	_screen.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_screen.mouse_filter = MOUSE_FILTER_STOP
 	add_child(_screen)
-	if dim > 0.0:
+	if dim > 0.0 and get_viewport().disable_3d:       # nothing runs behind: the soft cover instead
+		_screen.add_child(backdrop(0.62, true))
+	elif dim > 0.0:
 		var r := ColorRect.new()
 		r.color = Color(0.01, 0.015, 0.025, dim)
 		r.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -63,6 +65,26 @@ func _open(n: String, dim: float) -> Control:
 	_screen.modulate.a = 0.0
 	create_tween().tween_property(_screen, "modulate:a", 1.0, 0.25)
 	return _screen
+
+
+## The cover, filling the screen, darkened by dim. soft is the blurred one, for behind text.
+func backdrop(dim: float, soft := false) -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	c.mouse_filter = MOUSE_FILTER_IGNORE
+	var t := TextureRect.new()
+	t.texture = load("res://assets/textures/%s" % ("cover_soft.jpg" if soft else "splash.png"))
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	t.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	t.mouse_filter = MOUSE_FILTER_IGNORE
+	c.add_child(t)
+	var d := ColorRect.new()
+	d.color = Color(0.01, 0.015, 0.025, dim)
+	d.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	d.mouse_filter = MOUSE_FILTER_IGNORE
+	c.add_child(d)
+	return c
 
 
 func _center(s: Control) -> VBoxContainer:
@@ -135,35 +157,36 @@ func title() -> void:
 	v.add_child(t)
 	v.add_child(UIKit.label("SUBTITLE", 24, UIKit.EMBER, 700, start))
 	var sp := Control.new()
-	sp.custom_minimum_size.y = 26
+	sp.custom_minimum_size.y = 12
 	v.add_child(sp)
 	var b := UIKit.button("STORY", true, 30)
 	b.custom_minimum_size = Vector2(360, 72)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(func() -> void: story.emit())
 	v.add_child(b)
+	var fr := UIKit.button("FRIENDS", false, 26)
+	fr.custom_minimum_size = Vector2(360, 62)
+	fr.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	fr.add_theme_stylebox_override("normal", UIKit.box(Color(0.20, 0.09, 0.03, 0.88), 8, UIKit.EMBER, 2))
+	fr.pressed.connect(friends)
+	v.add_child(fr)
 	var rooms_row := HBoxContainer.new()
 	rooms_row.add_theme_constant_override("separation", 12)
 	v.add_child(rooms_row)
-	for a: Array in [["FRIENDS", friends], ["NIGHT", night], ["ROOMS", rooms]]:
-		var rb := UIKit.button(a[0], false, 19)
-		rb.custom_minimum_size = Vector2(134 if a[0] == "FRIENDS" else 106, 60)
-		rb.add_theme_color_override("font_color", UIKit.EMBER)
-		rb.pressed.connect(func() -> void:
-			if a[1] is Callable:
-				(a[1] as Callable).call()
-			else:
-				(a[1] as Signal).emit())
+	for a: Array in [["NIGHT", night], ["ROOMS", rooms.emit]]:
+		var rb := UIKit.button(a[0], false, 22)
+		rb.custom_minimum_size = Vector2(174, 58)
+		rb.pressed.connect(a[1])
 		rooms_row.add_child(rb)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
-	var st := UIKit.button("SETTINGS", false, 22)
-	st.custom_minimum_size = Vector2(174, 56)
+	var st := UIKit.button("SETTINGS", false, 19)
+	st.custom_minimum_size = Vector2(174, 48)
 	st.pressed.connect(func() -> void: settings(title))
 	row.add_child(st)
-	var lg := UIKit.button("English" if Loc.rtl() else "العربية", false, 22)
-	lg.custom_minimum_size = Vector2(174, 56)
+	var lg := UIKit.button("English" if Loc.rtl() else "العربية", false, 19)
+	lg.custom_minimum_size = Vector2(174, 48)
 	lg.pressed.connect(func() -> void:
 		Settings.language = "en" if Loc.rtl() else "ar"
 		Settings.apply()
@@ -190,7 +213,7 @@ func title() -> void:
 		who.add_child(hb)
 	v.add_child(who)
 	var sp2 := Control.new()
-	sp2.custom_minimum_size.y = 12
+	sp2.custom_minimum_size.y = 4
 	v.add_child(sp2)
 	if Settings.best_score > 0:
 		v.add_child(UIKit.label("%s   %s" % [tr("BEST"), Hud._group(Settings.best_score)], 20, UIKit.PALE, 600, start))
@@ -293,6 +316,7 @@ func friends() -> void:
 	v.add_theme_constant_override("separation", 10)
 	v.add_child(UIKit.label("FRIENDS", 36, UIKit.PALE, 900))
 	v.add_child(UIKit.label("FRIENDS_D", 17, UIKit.DIM, 500))
+	v.add_child(_lan_note(true))
 	var who := HBoxContainer.new()
 	who.alignment = BoxContainer.ALIGNMENT_CENTER
 	who.add_theme_constant_override("separation", 12)
@@ -354,6 +378,20 @@ func friends() -> void:
 	if not Net.rooms_changed.is_connected(_list_rooms):
 		Net.rooms_changed.connect(_list_rooms)
 	_list_rooms()
+
+
+## Same network, same version: said wherever people meet.
+func _lan_note(full: bool) -> Control:
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.EMBER, 0.14), 8, UIKit.EMBER, 1))
+	var l := VBoxContainer.new()
+	box.add_child(l)
+	for k: String in (["LAN_NOTE", "LAN_NOTE_D"] if full else ["LAN_NOTE"]):
+		var t := UIKit.label(k, 17 if full else 15, UIKit.PALE, 700 if k == "LAN_NOTE" else 500)
+		if not full:
+			t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_child(t)
+	return box
 
 
 func _edit(text: String, hint: String, longest: int, width: int) -> LineEdit:
@@ -565,49 +603,52 @@ func room() -> void:
 	else:
 		v.add_child(UIKit.label("WAIT_HOST" if shared else "ROOM_NOTE", 16, UIKit.EMBER if shared else UIKit.DIM, 500))
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 18)
+	h.add_theme_constant_override("separation", 16)
 	v.add_child(h)
-	var left := PanelContainer.new()
-	h.add_child(left)
-	var list := VBoxContainer.new()
-	list.custom_minimum_size = Vector2(690, 0)
-	list.add_theme_constant_override("separation", 5)
-	left.add_child(list)
 	var c := session.config
-	var modes: Array = RoomConfig.MODES
-	_room_choice(list, "R_MODE", modes, modes.map(func(m: String) -> String: return (load("res://data/modes/%s.tres" % m) as ModeData).name_key), "mode", 200)
-	var brief := UIKit.label(c.mode_data().brief_key, 15, UIKit.EMBER, 500)
-	list.add_child(brief)
-	_room_choice(list, "R_MAP", RoomConfig.MAPS, RoomConfig.MAPS.map(func(m: String) -> String: return (load("res://data/maps/%s.tres" % m) as MapData).name_key), "map", 150)
-	_room_choice(list, "R_HERO", Heroes.ALL.keys(), Heroes.ALL.values(), "hero", 120)
-	_room_choice(list, "R_GUN", Arsenal.PRIMARIES, Arsenal.PRIMARIES.map(func(g: String) -> String: return "G_" + g), "gun", 98)
-	_room_choice(list, "R_TEAM", [0, 1], ["TEAM_0", "TEAM_1"], "team", 200)
-	var crowd := _room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 62)
-	_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 52, crowd)
-	_room_choice(list, "R_SKILL", RoomConfig.SKILLS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "skill", 120)
 	var d := c.mode_data()
-	var goal := _room_choice(list, "R_TIME", d.minute_choices, d.minute_choices.map(func(n: int) -> String: return str(n)), "minutes", 62)
-	_room_choice(list, "R_LIMIT", d.limit_choices, d.limit_choices.map(func(n: int) -> String: return str(n)), "limit", 62, goal)
-	var right := PanelContainer.new()
-	h.add_child(right)
-	var seats := VBoxContainer.new()
-	seats.custom_minimum_size = Vector2(330, 0)
-	seats.add_theme_constant_override("separation", 5)
-	right.add_child(seats)
+	# the match: what, where and how long
+	var list := _panel(h, "R_MATCH", 630)
+	var modes: Array = RoomConfig.MODES
+	_room_choice(list, "", modes, modes.map(func(m: String) -> String: return (load("res://data/modes/%s.tres" % m) as ModeData).name_key), "mode", 200)
+	list.add_child(UIKit.label(d.brief_key, 15, UIKit.EMBER, 500))
+	_map_cards(list)
+	if not d.duel:
+		var crowd := _room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 54)
+		_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 48, crowd)
+	if not (d.duel and shared):
+		_room_choice(list, "R_SKILL", RoomConfig.SKILLS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "skill", 120)
+	var goal := _room_choice(list, "R_TIME", d.minute_choices, d.minute_choices.map(func(n: int) -> String: return str(n)), "minutes", 54)
+	_room_choice(list, "R_LIMIT", d.limit_choices, d.limit_choices.map(func(n: int) -> String: return str(n)), "limit", 54, goal)
+	# the people: you, then who sits where
+	var seats := _panel(h, "R_YOU", 510)
+	_room_choice(seats, "R_HERO", Heroes.ALL.keys(), Heroes.ALL.values(), "hero", 112)
+	_room_choice(seats, "", Arsenal.PRIMARIES, Arsenal.PRIMARIES.map(func(g: String) -> String: return "G_" + g), "gun", 92)
+	if not d.duel:
+		_room_choice(seats, "R_TEAM", [0, 1], ["TEAM_0", "TEAM_1"], "team", 170)
+	var sides := HBoxContainer.new()
+	sides.add_theme_constant_override("separation", 22)
+	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	seats.add_child(sides)
 	for t in 2:
-		if t == 1:
-			var gap := Control.new()
-			gap.custom_minimum_size.y = 8
-			seats.add_child(gap)
-		seats.add_child(UIKit.label("TEAM_%d" % t, 21, ArenaMatch.COLORS[t], 800, HORIZONTAL_ALIGNMENT_LEFT))
+		var side := VBoxContainer.new()
+		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		side.add_theme_constant_override("separation", 2)
+		sides.add_child(side)
+		side.add_child(UIKit.label("TEAM_%d" % t, 19, ArenaMatch.COLORS[t], 800, HORIZONTAL_ALIGNMENT_LEFT))
 		for m in session.crew(t):
 			var r := HBoxContainer.new()
-			var n := UIKit.label(m.name_key, 19, UIKit.PALE, 600, HORIZONTAL_ALIGNMENT_LEFT)
+			var n := UIKit.label(m.name_key, 17, UIKit.PALE, 600, HORIZONTAL_ALIGNMENT_LEFT)
 			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			n.clip_text = true
 			r.add_child(n)
 			var tag := "BOT" if m.bot else ("YOU" if m.id == session.me else ("HOST" if m.peer == 1 else "FRIEND"))
-			r.add_child(UIKit.label(tag, 15, UIKit.DIM if m.bot else (UIKit.EMBER if m.id == session.me else UIKit.GOOD), 700))
-			seats.add_child(r)
+			r.add_child(UIKit.label(tag, 14, UIKit.DIM if m.bot else (UIKit.EMBER if m.id == session.me else UIKit.GOOD), 700))
+			side.add_child(r)
+		if session.crew(t).is_empty():
+			side.add_child(UIKit.label("WAIT_RIVAL", 17, UIKit.DIM, 500, HORIZONTAL_ALIGNMENT_LEFT))
+	if shared:
+		seats.add_child(_lan_note(false))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
@@ -616,6 +657,7 @@ func room() -> void:
 	go.custom_minimum_size = Vector2(340, 56)
 	go.pressed.connect(func() -> void: start_room.emit())
 	if runs:
+		go.disabled = not session.can_start()
 		row.add_child(go)
 	else:
 		go.free()
@@ -626,9 +668,64 @@ func room() -> void:
 	_focus(go if runs else out)
 
 
+func _panel(h: Control, title_key: String, width: int) -> VBoxContainer:
+	var p := PanelContainer.new()
+	h.add_child(p)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(width, 0)
+	v.add_theme_constant_override("separation", 6)
+	p.add_child(v)
+	v.add_child(UIKit.label(title_key, 18, UIKit.DIM, 700, HORIZONTAL_ALIGNMENT_LEFT))
+	return v
+
+
+## Maps are chosen by their picture.
+func _map_cards(list: Control) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	list.add_child(h)
+	for id: String in RoomConfig.MAPS:
+		var on := session.config.map == id
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(204, 112)
+		b.clip_contents = true
+		b.disabled = not session.is_authority()
+		for st: String in ["normal", "hover", "pressed", "disabled"]:
+			b.add_theme_stylebox_override(st, UIKit.box(Color(0.03, 0.04, 0.06), 8, UIKit.EMBER if on else Color(1, 1, 1, 0.16), 3 if on else 1))
+		var art := TextureRect.new()
+		art.texture = load("res://assets/textures/map_%s.jpg" % id)
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art.set_anchors_and_offsets_preset(PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+		art.modulate = Color.WHITE if on else Color(0.62, 0.62, 0.66)
+		art.mouse_filter = MOUSE_FILTER_IGNORE
+		b.add_child(art)
+		var strip := ColorRect.new()
+		strip.color = Color(0.86, 0.34, 0.07, 0.92) if on else Color(0.01, 0.015, 0.025, 0.78)
+		strip.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE, 4)
+		strip.offset_top = -34
+		strip.mouse_filter = MOUSE_FILTER_IGNORE
+		b.add_child(strip)
+		var n := UIKit.label((load("res://data/maps/%s.tres" % id) as MapData).name_key, 17, Color.WHITE if on else UIKit.PALE, 700)
+		n.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		strip.add_child(n)
+		b.pressed.connect(func() -> void:
+			Sfx.play(&"click", -8.0)
+			var c := RoomConfig.from_dict(session.config.to_dict())
+			c.map = id
+			session.update_config(c)
+			Settings.room = session.config.to_dict()
+			room()
+			_screen.modulate.a = 1.0)
+		h.add_child(b)
+
+
 ## beside: an existing row to share, for two short choices that belong together.
 func _room_choice(list: Control, key: String, values: Array, names: Array, prop: String, width: int, beside: HBoxContainer = null) -> HBoxContainer:
 	var h := beside if beside else _row(list, key)
+	if key == "":                                # no name: the buttons share the whole row
+		h.get_child(0).free()
 	if beside:
 		var l := UIKit.label(key, 19, UIKit.PALE, 600)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -645,6 +742,8 @@ func _room_choice(list: Control, key: String, values: Array, names: Array, prop:
 			var m := session.member(session.me)
 			mine = {"hero": (session as LanSession).hero, "gun": (session as LanSession).gun, "team": m.team if m else 0}[prop]
 		b.disabled = not own and not session.is_authority()
+		if values[i] is String and values[i] == "duel" and session.is_online() and (session as LanSession).humans() > 2:
+			b.disabled = true
 		b.set_pressed_no_signal(mine == values[i])
 		b.pressed.connect(func() -> void:
 			Sfx.play(&"click", -8.0)

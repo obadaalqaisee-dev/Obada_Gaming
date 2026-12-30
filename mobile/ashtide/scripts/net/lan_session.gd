@@ -89,7 +89,10 @@ func leave_room() -> void:
 func update_config(c: RoomConfig) -> Error:
 	if not hosting or status == Status.IDLE or status == Status.LIVE:
 		return ERR_UNAVAILABLE
-	config = c.sanitize()
+	c.sanitize()
+	if c.mode_data().duel and _guests.size() > 1:     # a duel has no seat for a third
+		return ERR_UNAVAILABLE
+	config = c
 	hero = config.hero
 	gun = config.gun
 	status = Status.ROOM
@@ -123,6 +126,9 @@ func _on_guest(from: int, d: Array) -> void:
 	if d.size() != 4 or not d.all(func(x: Variant) -> bool: return x is String or x is int) or int(d[0]) != Net.VERSION:
 		Net.tell(from, "no", ["NET_VERSION"])
 		return
+	if config.mode_data().duel and not _guests.is_empty():
+		Net.tell(from, "no", ["NET_FULL"])
+		return
 	_guests[from] = {"nick": Net.clean_name(str(d[1])), "hero": Heroes.valid(str(d[2])), "gun": str(d[3]) if str(d[3]) in Arsenal.PRIMARIES else "rifle", "team": config.team}
 	if _people_in(config.team) > 4:                 # friends sit together while there is room
 		_guests[from].team = 1 - config.team
@@ -145,7 +151,7 @@ func _on_guest_left(peer: int) -> void:
 		for m in members:
 			if m.peer == peer:
 				m.peer = 0
-				m.bot = true
+				m.bot = not config.mode_data().duel
 				seat_lost.emit(m)
 		Net.tell(0, "seats", [_pack()])
 	else:
@@ -153,9 +159,13 @@ func _on_guest_left(peer: int) -> void:
 		_share()
 
 
-## Humans first, then bots up to the size the host asked for.
+## Humans first, then bots up to the size the host asked for. A duel seats the two people and nobody else.
 func _seat() -> void:
 	members.clear()
+	var duel := config.mode_data().duel
+	if duel:
+		for g: Dictionary in _guests.values():
+			g.team = 1 - config.team
 	for t in 2:
 		var seats: Array[RoomMember] = []
 		if t == config.team:
@@ -164,7 +174,7 @@ func _seat() -> void:
 			var g: Dictionary = _guests[p]
 			if g.team == t:
 				seats.append(_human(p, g.nick, g.hero, g.gun, t))
-		var size := config.mates + 1 if t == config.team else config.foes
+		var size := 0 if duel else config.crew_size(t)
 		var i := 0
 		while seats.size() < size:
 			var b := RoomMember.new()
@@ -217,8 +227,12 @@ func _share() -> void:
 
 
 # ------------------------------------------------------------ match
+func can_start() -> bool:
+	return hosting and (not config.mode_data().duel or _guests.size() == 1)
+
+
 func start_match() -> Error:
-	if not hosting or status == Status.IDLE:
+	if status == Status.IDLE or not can_start():
 		return ERR_UNAVAILABLE
 	if status != Status.LIVE:
 		_seat()                                       # whoever left since the last match has made room

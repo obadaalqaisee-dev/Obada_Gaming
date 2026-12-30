@@ -97,4 +97,4 @@ func _guest() -> void:
 	check(await _until(func() -> bool: return main.menus.current() == "room"), "follows the host back to the lobby")
 	check(await _until(func() -> bool: return main.game is ArenaMatch and main.game.phase == ArenaMatch.Phase.LIVE, 30.0), "and into the next match")
 	check(await _until(func() -> bool: return main.menus.current() == "notice"), "is told when the host goes")
-	check(main.game is Match and not main.session.is_online(), "and lands safely at the menu")
+	check(main.game == null and not main.session.is_online(), "and lands safely at the menu")

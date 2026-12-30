@@ -446,6 +446,7 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------ world services
 func shot_fired(by: Player, gun: WeaponData, from: Vector3, dirs: PackedVector3Array, point: Vector3) -> void:
+	radar.mark(by)
 	if sync:
 		sync.fired(by, gun, from, dirs, point)
 
@@ -525,6 +526,16 @@ func _on_supply(kind: String, s: Dictionary) -> void:
 		p.arsenal.refill(0.5)
 	if p.local:
 		show_supply_taken(kind)
+
+
+## Kits and ammunition lying about right now, for the small map.
+func supplies_out() -> Array:
+	var out := []
+	for i in _supplies.size():
+		var n: Variant = _supplies[i].node if referee else sync._pick.get(i)
+		if is_instance_valid(n):
+			out.append(_supplies[i])
+	return out
 
 
 func show_supply_taken(kind: String) -> void:

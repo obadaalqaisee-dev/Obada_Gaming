@@ -12,7 +12,7 @@ round() { # name, guests, mode, map, limit, quit seconds of the last guest
   wait $h; sleep 1
 }
 round ui 1;
-round pair 1 tdm quay7 12; round trio 2 domination souk 40; round leaver 1 tdm tunnels 10 24
+round pair 1 tdm quay7 12; round trio 2 domination souk 40; round leaver 1 tdm tunnels 10 24; round duel 1 duel souk 5; round quitter 1 duel quay7 15 20
 python3 - "$L" <<'P'
 import json,re,sys,glob
 L=sys.argv[1]; bad=0
@@ -23,12 +23,14 @@ def get(f,k):
 u=open(f'{L}/ui.host',errors='replace').read()+open(f'{L}/ui.guest',errors='replace').read()
 for l in re.findall(r'^(?:ok|FAIL) .*',u,re.M): print(l); bad+=l.startswith('FAIL')
 ck(u.count('UI DONE')==2 and 'SCRIPT ERROR' not in u,'ui: both phones walk through every screen')
-for r in ('pair','trio','leaver'):
+for r in ('pair','trio','leaver','duel','quitter'):
     fs=sorted(glob.glob(f'{L}/{r}.guest*')); h=f'{L}/{r}.host'; txt=''.join(open(f,errors='replace').read() for f in [h]+fs)
     ck('SCRIPT ERROR' not in txt,r+': no script errors'); hr=json.loads(get(h,'RESULT') or 'null'); ck(hr is not None,r+': the host reaches a result')
     print('   ',get(h,'OPEN'),'|',get(h,'SEATS')); 
     if not hr: continue
     print('   ',hr['scores'],hr['seats']); hw=json.loads(get(h,'WHERE'))
+    if r in ('duel','quitter'): ck(len(hr['seats'])==2 and [s[2] for s in hr['seats']]==[0,1] and not any(s[1].startswith('BOT') for s in hr['seats']),r+': two people on opposite sides, no bots')
+    if r=='quitter': ck('PULLED' in txt and hr['won'],r+': the one who stays wins'); continue
     if r=='leaver': ck('PULLED' in txt and any(s[1].startswith('Friend') for s in hr['seats']),r+': the match goes on after a phone dies'); continue
     for f in fs:
         ck('FOUND [{' in open(f).read(),r+': the room is found without a code'); g=json.loads(get(f,'RESULT') or 'null'); ck(g is not None,r+': '+f[-6:]+' sees the result')

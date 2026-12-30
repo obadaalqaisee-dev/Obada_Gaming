@@ -217,6 +217,7 @@ func _guest_shot(from: int, d: Array) -> void:
 
 
 func _show_bang(p: Player, gun: WeaponData, point: Vector3) -> void:
+	world.radar.mark(p)
 	if p.arsenal.current().data.id != gun.id:
 		p.arsenal.hold(gun.id)
 	p.animator.fire(gun.fire_anim)
@@ -416,6 +417,9 @@ func _show_supply(i: int, on: bool) -> void:
 # ------------------------------------------------------------ someone's phone went away
 func _on_seat_lost(m: RoomMember) -> void:
 	if not host:
+		return
+	if world.mode.duel:                    # nobody left to fight: the one who stayed wins
+		world.rules.forfeit(m.team)
 		return
 	for p in world.people:
 		if p.member == m:

@@ -20,6 +20,13 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
+func release() -> void:
+	w = null
+	s = null
+	visible = false
+	_feed.clear()
+
+
 func bind(world: ArenaMatch) -> void:
 	w = world
 	s = world.session
@@ -33,7 +40,7 @@ func bind(world: ArenaMatch) -> void:
 		_big = str(n) if n > 0 else tr("GO")
 		_big_t = 0.95)
 	s.seat_lost.connect(func(who: RoomMember) -> void:
-		_note = "%s %s" % [tr("LEFT_BOT"), who.name_key]
+		_note = "%s %s" % [tr("LEFT_DUEL" if w.mode.duel else "LEFT_BOT"), who.name_key]
 		_note_col = UIKit.PALE
 		_note_t = 3.0)
 	w.zone_event.connect(func(kind: String, point: int, team: int) -> void:
@@ -94,7 +101,7 @@ func _draw() -> void:
 	_crew(st, Vector2(ins.x + 34, 74 + ins.y), mine)
 	_feed_list(Vector2(size.x - ins.z - 96, 34 + ins.y))
 	if _note_t > 0.0:
-		_text(Vector2(c.x, 168 + ins.y), _note, 25, Color(_note_col, minf(1.0, _note_t * 2.0)), 800)
+		_text(Vector2(c.x, 200 + ins.y), _note, 25, Color(_note_col, minf(1.0, _note_t * 2.0)), 800)
 	if _big_t > 0.0:
 		# scaled, not resized: a new font size every frame would rebuild the glyph atlas
 		var k := 0.8 + 0.4 * _big_t
@@ -105,6 +112,15 @@ func _draw() -> void:
 		_down(st, c)
 	elif w.player.shield > 0.0 and w.phase == ArenaMatch.Phase.LIVE:
 		_text(Vector2(c.x, size.y * 0.63), tr("SHIELDED"), 19, UIKit.GOOD)
+
+
+## In a duel the two people's names say more than their crews'.
+func _side_name(t: int) -> String:
+	if w.mode.duel:
+		for p in w.people:
+			if p.team == t:
+				return tr(p.member.name_key)
+	return tr("TEAM_%d" % t)
 
 
 func _scores(st: Dictionary, o: Vector2, mine: int) -> void:
@@ -123,7 +139,7 @@ func _scores(st: Dictionary, o: Vector2, mine: int) -> void:
 		draw_rect(Rect2(r.position.x if side > 0 else r.end.x - k, r.position.y, k, 7), col)
 		var al := HORIZONTAL_ALIGNMENT_LEFT if side > 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		var tw := _text(Vector2(x, o.y + 9), str(st.scores[t]), 30, col, 800, al, true)
-		_text(Vector2(x + side * (tw + 10), o.y + 11), tr("TEAM_%d" % t), 16, UIKit.PALE, 700, al)
+		_text(Vector2(x + side * (tw + 10), o.y + 11), _side_name(t), 16, UIKit.PALE, 700, al)
 	_text(o + Vector2(0, 50), str(st.limit), 13, UIKit.DIM, 600, HORIZONTAL_ALIGNMENT_CENTER, true)
 	var n: int = st.points.size()
 	for i in n:
@@ -207,6 +223,8 @@ func _world_marks(st: Dictionary, mine: int) -> void:
 		return
 	for i in st.points.size():
 		var at := w.map.points[i] + Vector3.UP * 2.3
+		if absf(cam.global_basis.z.dot(at - cam.global_position)) < 0.05:      # exactly beside the eye: no place on screen
+			continue
 		var q := cam.unproject_position(at)
 		if cam.is_position_behind(at):
 			q = Vector2(size.x - q.x, size.y)

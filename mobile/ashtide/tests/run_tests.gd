@@ -21,7 +21,7 @@ func _ready() -> void:
 	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -197,6 +197,7 @@ func test_lose() -> void:
 func test_ui() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	await _boot(main)
 	await _wait(2.0)
 	check(main.menus.current() == "title", "opens on the title")
 	main.menus.settings(main.menus.title)
@@ -316,6 +317,12 @@ func test_session() -> void:
 	c.mates = 0
 	s.update_config(c)
 	check(s.crew(0).size() == 1 and s.crew(1).size() == 4, "solo against bots")
+	c.set_mode("duel")
+	s.update_config(c)
+	check(s.crew(0).size() == 1 and s.crew(1).size() == 1 and s.can_start(), "a duel seats two")
+	c.set_mode("tdm")
+	s.update_config(c)
+	check(s.crew(1).size() == 4, "and the crews come back after it")
 	check(s.start_match() == OK and s.update_config(c) == ERR_UNAVAILABLE, "settings lock once the match runs")
 	s.publish_state({"scores": [1, 0]})
 	check(s.state.scores == [1, 0], "snapshots arrive through the session")
@@ -401,6 +408,73 @@ func _arena_checks(o: Dictionary) -> void:
 	check(k > 5 and k <= d, "kills and deaths add up (%d / %d)" % [k, d])
 
 
+## The small map, what it knows about the enemy, and the commander.
+func test_map() -> void:
+	var s := LocalSession.new()
+	var c := RoomConfig.new()
+	c.set_mode("domination")
+	s.create_room(c)
+	var a := ArenaMatch.create(s)
+	s.start_match()
+	add_child(a)
+	var hud := Hud.new()
+	add_child(hud)
+	hud.bind(a)
+	var orders: Array[String] = []
+	var jobs: Array[String] = []
+	a.order.connect(func(k: String, _w: String) -> void: orders.append(k))
+	a.mission.connect(func(t: String) -> void: jobs.append(t))
+	await get_tree().physics_frame
+	for b in a.brains:
+		b.set_physics_process(false)
+	var p := a.player
+	for yaw: float in [0.0, 1.2, -2.0]:
+		p.yaw = yaw
+		var mid := hud._map.size * 0.5
+		var ahead: Vector2 = hud._map._at(p.global_position + Vector3(-sin(yaw), 0, -cos(yaw)) * 10.0) - mid
+		var right: Vector2 = hud._map._at(p.global_position + Vector3(cos(yaw), 0, -sin(yaw)) * 10.0) - mid
+		check(ahead.y < -30.0 and absf(ahead.x) < 0.5 and right.x > 30.0 and absf(right.y) < 0.5, "ahead is up and right is right, facing %.1f" % yaw)
+	check(hud._map._tri.size() > 60, "the floor plan is drawn")
+	check(a.radar.enemies().is_empty(), "nobody is given away at the start")
+	var foe := s.crew(1)[0]
+	var who: Player = a.people.filter(func(x: Player) -> bool: return x.member == foe)[0]
+	a.shot_fired(who, who.arsenal.current().data, Vector3.ZERO, PackedVector3Array(), Vector3.ZERO)
+	check(a.radar.enemies().size() == 1, "a shot shows where it came from")
+	a.begin()
+	await _wait(9.0)
+	check(orders.size() >= 1 and orders[0].begins_with("C_TAKE_"), "the commander names a zone (%s)" % [orders])
+	check(not jobs.is_empty() and a.commander.target != Vector3.INF, "the mission has words and a place (%s)" % [jobs])
+	for k: String in ["C_TAKE_A", "C_LOST_B", "C_HOLD", "C_TDM", "C_DUEL", "C_SUPPLY", "C_AHEAD", "C_BEHIND", "C_LAST", "C_FINISH", "C_HURT", "C_AMMO", "C_GUN", "C_HURT_NORA", "C_AMMO_NORA"]:
+		check(Sfx.voice(k) != null, k + " is voiced")
+	for i in LoadingScreen.TIPS:
+		check(tr("TIP_%d" % i) != "TIP_%d" % i, "tip %d exists" % i)
+	for x in LoadingScreen.SLIDES:
+		check(ResourceLoader.exists(LoadingScreen.DIR + x + ".jpg"), "picture " + x)
+	hud.release()
+	await get_tree().process_frame
+	hud.queue_free()
+	a.queue_free()
+
+
+## Files are read on other threads, in real time, however fast the test's own clock runs.
+func _boot(main: Node) -> void:
+	while Stock.progress() < 1.0 or (main.opening == null and (main._busy or main.menus.current() == "")):
+		await get_tree().process_frame
+
+
+func test_duel() -> void:
+	var o := await _arena("duel", "normal", 5, 5)
+	check(o.done and o.outside == 0 and o.pace > 1.2, "a duel runs to a result")
+	if o.done:
+		_report(o)
+		check(o.result.seats.size() == 2 and maxi(o.result.scores[0], o.result.scores[1]) > 0, "two people, and they find each other")
+	var r := TdmRules.new()
+	r.setup(load("res://data/modes/duel.tres"), 10, 300.0, 0)
+	r.elimination(0, 1)
+	r.forfeit(0)
+	check(r.over and r.winner == 1, "whoever leaves a duel loses it")
+
+
 func test_tdm() -> void:
 	var o := await _arena("tdm", "normal", 3, 15)
 	_arena_checks(o)
@@ -475,6 +549,7 @@ func test_story() -> void:
 	Settings.play_intro = true
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	await _boot(main)
 	await _wait(2.0)
 	main._unhandled_input(_tap())
 	await _wait(0.5)
@@ -490,7 +565,7 @@ func test_story() -> void:
 	await _wait(1.5)
 	for i in range(1, 7):
 		check(Sfx.stream(StringName("voice_q%d" % i)) != null, "line %d is voiced" % i)
-	check(main.menus.current() == "title" and main.game.player.visible, "then the title")
+	check(main.menus.current() == "title" and main.game == null and get_viewport().disable_3d, "then the title, with no world left behind it")
 	Settings.play_intro = false
 	main.menus.play.emit()
 	await _wait(1.5)
@@ -507,6 +582,7 @@ func test_rooms() -> void:
 	Settings.room = {}
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	await _boot(main)
 	await _wait(2.0)
 	check(main.opening != null and main.menus.current() == "", "the opening plays at launch")
 	main._unhandled_input(_tap())
@@ -552,7 +628,7 @@ func test_rooms() -> void:
 	check(main.menus.current() == "arena_result" and main.session.result.won, "the result screen follows")
 	main.menus.rooms.emit()
 	await _wait(1.5)
-	check(main.menus.current() == "room" and main.game is Match and main.session.config.mode == "domination", "back to the room with its settings")
+	check(main.menus.current() == "room" and main.game == null and main.session.config.mode == "domination", "back to the room with its settings")
 	main._back()
 	await _wait(1.8)
 	check(main.menus.current() == "title" and main.session.status == MatchSession.Status.IDLE, "leaving returns to the title")
@@ -710,6 +786,7 @@ func test_campaign() -> void:
 	Settings.hero = "layth"
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
+	await _boot(main)
 	await _wait(2.0)
 	main.menus.story.emit()
 	check(main.menus.current() == "chapters", "the chapter list opens")
@@ -804,6 +881,14 @@ func test_aim() -> void:
 			p.input.look = Vector2(0.5, 0.0)
 			await get_tree().process_frame
 			check(absf(p.yaw) > 0.2, "a firm swipe is never fought")
+			p.input.fire = false                        # and it finds a target the player is not looking at yet
+			p.yaw = 0.75
+			await get_tree().process_frame
+			p.input.fire = true
+			for i in 60:
+				await get_tree().process_frame
+			o = p.camera.global_position
+			check(p.forward().angle_to((a.chest_position() - o).normalized()) < 0.06, "holding fire turns to an enemy forty degrees away")
 		m.queue_free()
 		await get_tree().process_frame
 	print(hits)

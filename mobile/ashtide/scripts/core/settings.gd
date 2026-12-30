@@ -68,6 +68,12 @@ func _ready() -> void:
 		if OS.has_feature("mobile"):
 			quality = ""
 			height = 0
+	if tuned < 2:                                # 0.8: shooting made easier again, so everyone starts from it
+		tuned = 2
+		aim_assist = true
+		difficulty = "easy"
+		adaptive = true
+		auto_quality = true
 	if quality not in PRESETS:
 		quality = detect_quality()
 	if language == "":

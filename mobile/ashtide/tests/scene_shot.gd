@@ -27,8 +27,15 @@ func _ready() -> void:
 		await get_tree().create_timer(2.0).timeout
 	main.hud.controls.visible_touch = true
 	(main.hud.get_parent() as CanvasLayer).visible = false
+	while main._busy or (main.menus.current() != "title" and main.opening == null):
+		await get_tree().process_frame
 	match what:
 		"title": pass
+		"loading":
+			main.menus.close()
+			main._fade.modulate.a = 1.0
+			main._wait.visible = true
+			main._wait.value = 0.6
 		"chapters":
 			Settings.chapter = 2
 			main.menus.chapters()
@@ -50,6 +57,12 @@ func _ready() -> void:
 			while main.opening == null:
 				await get_tree().process_frame
 		"room": main.menus.rooms.emit()
+		"friends": main.menus.friends()
+		"shared", "duel":
+			var rc := RoomConfig.new()
+			rc.set_mode("duel" if a[0] == "duel" else "tdm")
+			Settings.room = rc.to_dict()
+			main.menus.open_shared.emit()
 		"night":
 			main._start(true)
 			await get_tree().create_timer(1.5).timeout
@@ -61,14 +74,14 @@ func _ready() -> void:
 			pilot.match_ref = n
 			pilot.god = true
 			n.add_child(pilot)
-		"tdm", "domination", "result", "top", "crew":
+		"tdm", "domination", "result", "top", "crew", "thumb":
 			var c := RoomConfig.new()
 			for x in a:
 				if x.begins_with("--map="):
 					c.map = x.get_slice("=", 1)
 				if x.begins_with("--gun="):
 					c.gun = x.get_slice("=", 1)
-			c.set_mode("domination" if what == "top" else ("tdm" if what in ["result", "crew"] else what))
+			c.set_mode("domination" if what == "top" else ("tdm" if what in ["result", "crew", "thumb"] else what))
 			main.session.create_room(c)
 			main.session.start_match()
 			await get_tree().create_timer(1.0).timeout
@@ -102,6 +115,15 @@ func _ready() -> void:
 			if what == "result":
 				await get_tree().create_timer(30.0).timeout
 				main.game.rules._finish(false)
+			if what == "thumb":                     # a picture of the map for the room screen
+				main.hud.visible = false
+				for p in main.game.people:
+					p.visible = false
+				main.game.set_process(false)
+				main.game._cine.current = true
+				main.game._cine.fov = 70.0
+				var eye: Array = {"quay7": [Vector3(9, 4.2, 13), Vector3(-4, 1.2, -6)], "souk": [Vector3(3.5, 2.0, 9.5), Vector3(-1.5, 1.4, -4)], "tunnels": [Vector3(2.0, 2.2, 8), Vector3(-2, 1.2, -6)]}[c.map]
+				main.game._cine.look_at_from_position(eye[0], eye[1])
 			if what == "top":
 				main.game._cine.current = true
 				main.hud.visible = false
