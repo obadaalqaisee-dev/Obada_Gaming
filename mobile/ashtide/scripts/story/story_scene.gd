@@ -120,7 +120,7 @@ func _ready() -> void:
 
 ## A hero on set. armed puts the rifle in his hands.
 func _actor(look: String, at: Vector3, yaw: float, armed := false) -> Dictionary:
-	var m: Node3D = (load("res://assets/characters/%s.glb" % look) as PackedScene).instantiate()
+	var m: Node3D = GameWorld.person(look).instantiate()
 	add_child(m)
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		Player.finish_material(mi)
@@ -147,7 +147,7 @@ func _actor(look: String, at: Vector3, yaw: float, armed := false) -> Dictionary
 
 func _ghost(kind: String, model: String, pos: Vector3, face: Vector3, anim: StringName, at := 0.0, speed := 1.0) -> Ashen:
 	var d := (load("res://data/enemies/%s.tres" % kind) as EnemyData).duplicate() as EnemyData
-	d.models = [load("res://assets/characters/%s.glb" % model)] as Array[PackedScene]
+	d.models = [GameWorld.person(model)] as Array[PackedScene]
 	var a := Ashen.create(d)
 	a.fx = world.fx
 	add_child(a)

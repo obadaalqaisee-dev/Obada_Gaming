@@ -10,7 +10,7 @@ const MAX_FOES := 4
 
 var mode := "tdm"
 var map := "quay7"
-var skill := "normal"
+var skill := "easy"
 var mates := 3            ## bots on the player's crew; 0 plays alone
 var foes := 4             ## bots on the other crew
 var minutes := 5
@@ -44,7 +44,7 @@ func sanitize() -> RoomConfig:
 	if map not in MAPS:
 		map = MAPS[0]
 	if skill not in SKILLS:
-		skill = "normal"
+		skill = "easy"
 	mates = clampi(mates, 0, MAX_MATES)
 	foes = clampi(foes, 1, MAX_FOES)
 	team = clampi(team, 0, 1)

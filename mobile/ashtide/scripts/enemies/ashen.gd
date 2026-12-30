@@ -58,6 +58,46 @@ var _charge_dir := Vector3.ZERO
 var _rammed := false
 var _call_cd := 5.0
 var _called := false
+var _owed := 0.0
+var _tick := randi() % 6
+
+
+static var _stock := {}         ## PackedScene -> bodies made ahead of time
+
+
+static func _take(scene: PackedScene) -> Node3D:
+	var shelf: Array = _stock.get(scene, [])
+	return shelf.pop_back() if not shelf.is_empty() else scene.instantiate()
+
+
+## Makes one missing body at most, so a quiet frame pays for it and not the frame of a spawn.
+static func stock_up(kinds: Array, each := 2) -> void:
+	for d: EnemyData in kinds:
+		for m in d.models:
+			var shelf: Array = _stock.get_or_add(m, [])
+			if shelf.size() < (1 if d.boss else each):
+				shelf.append(m.instantiate())
+				return
+
+
+static func clear_stock() -> void:
+	for shelf: Array in _stock.values():
+		for n: Node in shelf:
+			n.free()
+	_stock.clear()
+
+
+## Far bodies move at a third or half of the frame rate; nobody can tell at that size.
+func _process(delta: float) -> void:
+	_owed += delta
+	_tick += 1
+	var every := 1
+	if fx.camera:
+		var d := fx.camera.global_position.distance_squared_to(global_position)
+		every = 3 if d > 480.0 else (2 if d > 170.0 else 1)
+	if _tick % every == 0:
+		_anim.advance(_owed)
+		_owed = 0.0
 
 
 static func create(d: EnemyData) -> Ashen:
@@ -78,11 +118,12 @@ func _ready() -> void:
 	c.position.y = data.height * 0.5
 	add_child(c)
 	health = data.health
-	_model = (data.models.pick_random() as PackedScene).instantiate()
+	_model = _take(data.models.pick_random())
 	add_child(_model)
 	_anim = _model.find_child("AnimationPlayer", true, false)
 	for n: StringName in [&"idle", &"walk_a", &"walk_b", &"run"]:
 		_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_sk = _model.find_child("Skeleton3D", true, false)
 	_head = _sk.find_bone("head")
 	_chest = _sk.find_bone("spine_03")
@@ -268,7 +309,7 @@ func chest_position() -> Vector3:
 
 
 func hit_radius() -> float:
-	return data.radius * 0.98
+	return data.radius * 0.98 * Difficulty.now().target
 
 
 func body_height() -> float:

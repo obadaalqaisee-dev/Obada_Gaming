@@ -18,9 +18,10 @@ func _ready() -> void:
 	Settings.persist = false
 	Settings.play_intro = false
 	Settings.seen_story = true
+	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "senses", "tdm", "domination", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "domination", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -161,6 +162,7 @@ func _play(god: bool, limit: float, coop := false, story := "") -> Dictionary:
 
 ## Not part of the default run: how far an unassisted bot gets. -- balance <seed>
 func test_balance() -> void:
+	Settings.difficulty = "easy"
 	var a := OS.get_cmdline_user_args()          # optional third word: night or finale, fought with the friend
 	var o := await _play(false, 900.0, a.size() > 2, a[2] if a.size() > 2 else "")
 	print("BALANCE ", o)
@@ -303,7 +305,7 @@ func test_session() -> void:
 	check(not s.is_online() and s.join_room("ABCD") == ERR_UNAVAILABLE, "a local room cannot be joined and says so")
 	check(s.start_match() == ERR_UNAVAILABLE, "no match without a room")
 	var c := RoomConfig.from_dict({"mode": "nope", "mates": 99, "foes": -4, "limit": 7, "minutes": "x", "skill": "god", "team": 5, "junk": 1})
-	check(c.mode == "tdm" and c.mates == 3 and c.foes == 1 and c.limit == 35 and c.minutes == 5 and c.skill == "normal" and c.team == 1, "bad settings are pulled back to playable ones")
+	check(c.mode == "tdm" and c.mates == 3 and c.foes == 1 and c.limit == 35 and c.minutes == 5 and c.skill == "easy" and c.team == 1, "bad settings are pulled back to playable ones")
 	check(RoomConfig.from_dict(c.to_dict()).to_dict() == c.to_dict(), "settings survive a round trip")
 	c.foes = 4
 	check(s.create_room(c) == OK and s.members.size() == 8, "seats are filled")
@@ -469,7 +471,7 @@ func test_opening() -> void:
 
 
 func test_story() -> void:
-	Settings.seen_story = false
+	Settings.seen_story = true                      # seen before: it still plays at every launch
 	Settings.play_intro = true
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -488,7 +490,7 @@ func test_story() -> void:
 	await _wait(1.5)
 	for i in range(1, 7):
 		check(Sfx.stream(StringName("voice_q%d" % i)) != null, "line %d is voiced" % i)
-	check(Settings.seen_story and main.menus.current() == "title" and main.game.player.visible, "then the title, once")
+	check(main.menus.current() == "title" and main.game.player.visible, "then the title")
 	Settings.play_intro = false
 	main.menus.play.emit()
 	await _wait(1.5)
@@ -508,8 +510,11 @@ func test_rooms() -> void:
 	await _wait(2.0)
 	check(main.opening != null and main.menus.current() == "", "the opening plays at launch")
 	main._unhandled_input(_tap())
+	await _wait(0.6)
+	check(main.opening is StoryScene or main.opening is StoryVideo, "a tap skips to the story")
+	main._unhandled_input(_tap())
 	await _wait(1.5)
-	check(main.opening == null and main.menus.current() == "title", "a tap skips to the title")
+	check(main.opening == null and main.menus.current() == "title", "another tap reaches the title")
 	main.menus.rooms.emit()
 	await _wait(0.3)
 	check(main.menus.current() == "room" and main.session.members.size() == 8, "the room opens with its seats")
@@ -755,3 +760,52 @@ func test_campaign() -> void:
 	Settings.hero = "faris"
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Easy shooting: a sloppy thumb still hits, and harder levels ask for more.
+func test_aim() -> void:
+	var hits := {}
+	for level: String in Difficulty.LEVELS:
+		Settings.difficulty = level
+		var m := await _match()
+		m.set_physics_process(false)
+		var p := m.player
+		p.control = true
+		p.global_position = Vector3(-1, 0.05, 13)
+		m._spawn(&"drifter", 0.0)
+		var a := m.alive[0]
+		a.set_physics_process(false)
+		a.global_position = Vector3(-1, 0.05, 1)
+		await _wait(0.4)
+		var rifle: WeaponData = load("res://data/weapons/rifle.tres")
+		var n := 0
+		var from := Vector3(-0.5, 1.6, 15.5)
+		var to := (a.chest_position() - from).normalized()
+		for i in 40:                                       # aimed four to six degrees off, all around
+			a.health = 9999.0
+			var off := Basis(Vector3.UP, 0.0).rotated(to.cross(Vector3.UP).normalized(), 0.0) * to
+			var side := to.cross(Vector3.UP).normalized()
+			var ang := i * TAU / 40.0
+			off = (to + (side * cos(ang) + side.cross(to) * sin(ang)) * randf_range(0.05, 0.10)).normalized()
+			n += int(m.shoot(from, m.assist(from, off, Difficulty.now().cone, rifle.range_m), rifle, 1.0, false, false).enemy)
+		hits[level] = n
+		# the view leans onto a target that is a little off the sights while firing
+		p.camera.current = true
+		p.yaw = 0.09
+		p.pitch = -0.05
+		await get_tree().process_frame
+		p.input.fire = true
+		for i in 45:
+			await get_tree().process_frame
+		if level == "easy":
+			var o := p.camera.global_position
+			var miss := p.forward().angle_to((a.chest_position() - o).normalized())
+			check(miss < 0.05, "firing pulls the view onto him")
+			p.input.look = Vector2(0.5, 0.0)
+			await get_tree().process_frame
+			check(absf(p.yaw) > 0.2, "a firm swipe is never fought")
+		m.queue_free()
+		await get_tree().process_frame
+	print(hits)
+	check(hits.easy >= 38 and hits.hard < hits.easy, "easy forgives a sloppy aim (%s)" % hits)
+	Settings.difficulty = "normal"

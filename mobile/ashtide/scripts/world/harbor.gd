@@ -25,6 +25,8 @@ var _probe: ReflectionProbe
 var _ash: CPUParticles3D
 var _noise: Texture2D
 var _cache := {}
+static var _scenes := {}             ## models stay loaded between matches: rebuilding the harbour is then quick
+static var _baked := {}              ## navigation per layout, baked once
 var _time := 0.0
 var _beams: Array[MeshInstance3D] = []
 
@@ -49,9 +51,9 @@ func _ready() -> void:
 
 # ------------------------------------------------------------ helpers
 func _scene(n: String) -> PackedScene:
-	if not _cache.has(n):
-		_cache[n] = load(M + n + ".glb")
-	return _cache[n]
+	if not _scenes.has(n):
+		_scenes[n] = load(M + n + ".glb")
+	return _scenes[n]
 
 
 func _aabb(n: Node, xf := Transform3D.IDENTITY) -> AABB:
@@ -606,6 +608,9 @@ func _boundary() -> void:
 
 
 func _bake_navigation() -> void:
+	if _baked.has(arena):
+		nav.navigation_mesh = _baked[arena]
+		return
 	var nm := NavigationMesh.new()
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_collision_mask = 1
@@ -618,6 +623,7 @@ func _bake_navigation() -> void:
 	nm.filter_baking_aabb = AABB(Vector3(-30, -0.6, -24), Vector3(62, 2.4, 41))
 	nav.navigation_mesh = nm
 	nav.bake_navigation_mesh(false)
+	_baked[arena] = nm
 
 
 # ------------------------------------------------------------ runtime

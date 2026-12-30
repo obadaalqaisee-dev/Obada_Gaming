@@ -4,6 +4,7 @@ extends Node
 var game: GameWorld
 var session: MatchSession = LocalSession.new()     ## swap for a networked session later
 var opening: Node                 ## Opening or Quarrel while one plays
+var _warmed := false
 var _just_seen := false                             ## the launch already played the first scene
 var _chapter := -1                                  ## story chapter being played, -1 outside the story
 var _in_room := false                               ## what restart and result refer to
@@ -77,7 +78,7 @@ func _ready() -> void:
 	elif "--room" in _args:                    # developer shortcut: --room [--mode=domination]
 		_quick()
 	elif Settings.play_intro and "--no-intro" not in _args:
-		await _opening(Opening.create)
+		await _opening(Opening.create, true)
 	else:
 		await _title()
 
@@ -96,6 +97,9 @@ func _new_game(next: GameWorld) -> void:
 	hud.bind(game)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if not _warmed:
+		_warmed = true
+		await game.warm_up(get_viewport().get_camera_3d().global_transform)
 
 
 func _wire_night(night: Match) -> void:
@@ -117,7 +121,7 @@ func _fade_to(a: float, time: float) -> void:
 
 
 ## Shown at launch, or from settings. Never between matches.
-func _opening(scene: Callable) -> void:
+func _opening(scene: Callable, with_story := false) -> void:
 	if _busy:
 		return
 	_busy = true
@@ -130,7 +134,7 @@ func _opening(scene: Callable) -> void:
 	stage.set_meta("menu", true)
 	stage.player.control = false
 	await _play_scene(scene.call(stage), stage)
-	if not Settings.seen_story:                # the story follows the first opening, then waits in settings
+	if with_story:                              # the story follows the opening at every launch; a tap skips each
 		await _play_scene(_story().call(stage), stage)
 		_just_seen = true
 	stage.menu_mode()
@@ -238,7 +242,7 @@ func _play_chapter(n: int, retry: bool) -> void:
 	var night := Match.new()
 	night.coop = true
 	night.story = Campaign.CHAPTERS[n].fight
-	var picked := Settings.hero
+	var picked: String = Settings.hero
 	Settings.hero = hero
 	await _new_game(night)
 	Settings.hero = picked
@@ -420,6 +424,8 @@ func _back() -> void:
 
 func _notification(what: int) -> void:
 	match what:
+		NOTIFICATION_PREDELETE:
+			Ashen.clear_stock()
 		NOTIFICATION_WM_GO_BACK_REQUEST: 
 			if opening:
 				opening.skip()

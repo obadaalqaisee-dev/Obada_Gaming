@@ -27,7 +27,7 @@ static func room(n: int, hero: String) -> RoomConfig:
 	c.set_mode(CHAPTERS[n].fight)
 	c.limit = CHAPTERS[n].limit
 	c.minutes = CHAPTERS[n].minutes
-	c.skill = "normal"
+	c.skill = Difficulty.now().bots
 	c.hero = lead(hero)
 	c.team = 0 if c.hero == "faris" else 1          # Obada keeps the light, Younis the fuel
 	return c

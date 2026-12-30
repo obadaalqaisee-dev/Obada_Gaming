@@ -78,7 +78,7 @@ func _ready() -> void:
 	c.shape = s
 	c.position.y = 0.89
 	add_child(c)
-	_model = load("res://assets/characters/%s.glb" % look).instantiate()
+	_model = GameWorld.person(look).instantiate()
 	_model.name = "Model"
 	add_child(_model)
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
@@ -318,11 +318,11 @@ func _on_fired(d: WeaponData) -> void:
 	shield = 0.0
 	animator.fire(d.fire_anim)
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / JOG, 0.0, 1.0)
-	var spread := arsenal.spread(input.aim, moving)
+	var spread := arsenal.spread(input.aim, moving) * (float(Difficulty.now().spread) if local else 1.0)
 	var from := aim_origin()
 	var base := forward()
 	if local and Settings.aim_assist:
-		base = match_ref.assist(from, base, 0.055 if not input.aim else 0.04, d.range_m)
+		base = match_ref.assist(from, base, float(Difficulty.now().cone) * (1.0 if not input.aim else 0.8), d.range_m)
 	var muzzle := muzzle_position()
 	fx.muzzle(muzzle, d.flash_scale)
 	match_ref.noise(global_position, 34.0, self)
@@ -344,7 +344,7 @@ func _on_fired(d: WeaponData) -> void:
 	if landed:
 		hits += 1
 		hit_confirmed.emit(best_head, killed)
-	kick += Vector2(randf_range(-0.35, 0.35), 1.0) * deg_to_rad(d.recoil)
+	kick += Vector2(randf_range(-0.35, 0.35), 1.0) * deg_to_rad(d.recoil) * (float(Difficulty.now().kick) if local else 1.0)
 	if local:
 		fx.add_shake(0.05 * d.recoil)
 		Settings.buzz(int(10 + d.recoil * 9))
@@ -439,7 +439,15 @@ func _process(delta: float) -> void:
 	if control and alive and local:
 		var slow := 1.0
 		if Settings.aim_assist and match_ref and match_ref.is_on_target:
-			slow = 0.62
+			slow = 0.5 if Settings.difficulty == "easy" else 0.62
+		var follow: float = Difficulty.now().follow
+		if Settings.aim_assist and follow > 0.0 and match_ref and (input.fire or _auto or input.aim) and camera and not has_node("Bot"):
+			# the view leans after whoever is near the sights; a firm swipe always wins
+			var p := match_ref.pull_view(camera.global_position, forward(), float(Difficulty.now().cone) * 1.6, arsenal.current().data.range_m * 0.8)
+			var give := clampf(1.0 - input.look.length() * 22.0, 0.0, 1.0)
+			var k := (1.0 - exp(-delta * follow)) * give
+			yaw += p.x * k
+			pitch = clampf(pitch + p.y * k, -0.85, 0.75)
 		yaw -= input.look.x * slow
 		pitch = clampf(pitch - input.look.y * slow, -0.85, 0.75)
 		input.look = Vector2.ZERO

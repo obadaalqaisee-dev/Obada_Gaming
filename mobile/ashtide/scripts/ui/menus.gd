@@ -281,6 +281,7 @@ func settings(back: Callable) -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 10)
 	sc.add_child(list)
+	_choice(list, "S_DIFF", Difficulty.LEVELS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "difficulty")
 	_choice(list, "S_QUALITY", Settings.PRESETS, ["Q_low", "Q_medium", "Q_high", "Q_ultra"], "quality")
 	var hs := Settings.available_heights()
 	var names: Array = []
@@ -293,6 +294,7 @@ func settings(back: Callable) -> void:
 		list.add_child(w)
 	_choice(list, "S_FPS", [30, 60, 90, 120], ["30", "60", "90", "120"], "fps_cap")
 	_choice(list, "S_ADAPT", [true, false], ["ON", "OFF"], "adaptive")
+	_choice(list, "S_AUTOQ", [true, false], ["ON", "OFF"], "auto_quality")
 	_slider(list, "S_BRIGHT", 0.6, 1.8, "brightness")
 	_slider(list, "S_SENS", 0.3, 2.5, "sensitivity")
 	_choice(list, "S_ASSIST", [true, false], ["ON", "OFF"], "aim_assist")

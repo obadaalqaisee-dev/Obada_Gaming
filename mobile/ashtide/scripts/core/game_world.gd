@@ -18,6 +18,44 @@ var _cine: Camera3D
 var _cine_t := 0.0
 
 
+## Characters stay loaded for the whole run; reading them again on every start is what made changes slow.
+static var _people := {}
+
+
+static func person(look: String) -> PackedScene:
+	if not _people.has(look):
+		_people[look] = load("res://assets/characters/%s.glb" % look)
+	return _people[look]
+
+
+## Shows one of everything for a few frames behind the black screen, so the first enemy, shot and
+## explosion of a fight do not stop to prepare their shaders.
+func warm_up(cam_at: Transform3D) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var shelf := Node3D.new()
+	add_child(shelf)
+	shelf.global_transform = cam_at
+	var x := -1.6
+	for k: String in Waves.KINDS:
+		var d: EnemyData = load("res://data/enemies/%s.tres" % k)
+		for burning: bool in [false, true]:
+			var m: Node3D = d.models[0].instantiate()
+			shelf.add_child(m)
+			m.position = Vector3(x, -1.0, -4.5)
+			x += 0.35
+			for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+				for i in mi.mesh.get_surface_count():
+					mi.set_surface_override_material(i, Ashen._material(mi.mesh.surface_get_material(i), burning))
+	for k: String in fx._pools:
+		fx.burst(k, cam_at * Vector3(0, 0, -5.0))
+	fx.muzzle(cam_at * Vector3(0.4, 0, -4.0), 0.5)
+	fx.scorch(cam_at * Vector3(0, -1.0, -5.0), 1.0)
+	for i in 4:
+		await get_tree().process_frame
+	shelf.queue_free()
+
+
 func _build(arena: bool) -> void:
 	harbor = Harbor.new()
 	harbor.arena = arena
@@ -137,7 +175,27 @@ func assist(from: Vector3, dir: Vector3, cone: float, reach: float) -> Vector3:
 		if ang < best and _clear(from, aim_at):
 			best = ang
 			out = to / l
-	return dir.slerp(out, 0.72) if best < cone else dir
+	return dir.slerp(out, Difficulty.now().pull) if best < cone else dir
+
+
+## How far the view should turn to stay on the target nearest the sights: x yaw, y pitch. Zero when nothing is close.
+func pull_view(from: Vector3, dir: Vector3, cone: float, reach: float) -> Vector2:
+	var best := cone
+	var out := Vector2.ZERO
+	for a: Node3D in targets(player):
+		if a is Ashen and a.state == Ashen.SPAWN:
+			continue
+		var at: Vector3 = a.chest_position().lerp(a.head_position(), 0.35)
+		var to := at - from
+		var l := to.length()
+		if l > reach:
+			continue
+		var ang := dir.angle_to(to / l)
+		if ang < best and _clear(from, at):
+			best = ang
+			var t := to / l
+			out = Vector2(angle_difference(atan2(-dir.x, -dir.z), atan2(-t.x, -t.z)), asin(t.y) - asin(dir.y))
+	return out
 
 
 func _clear(a: Vector3, b: Vector3) -> bool:

@@ -35,6 +35,7 @@ PEOPLE = {   # name: avatar folder, clip set, clothes tint, body texture size
     'ashen_clerk': dict(src='Professions/Business_Male_02', clips='zombie', tint=(.80, .78, .76), size=1024, drop=('glasses',)),
     'ashen_stray': dict(src='Professions/Business_Female_01', clips='zombie', tint=(.80, .78, .78), size=1024, drop=('glasses',)),
 }
+KEEP_FACE = ('face_MJaw', 'face_LEye', 'face_REye', 'face_MTongue', 'face_MBottomLip')
 SIDE = {'L': 'l', 'R': 'r'}
 LIMB = {'Clavicle': 'clavicle', 'UpperArm': 'upperarm', 'Forearm': 'lowerarm', 'Hand': 'hand', 'Thigh': 'thigh', 'Calf': 'calf', 'Foot': 'foot', 'Toe0': 'ball'}
 CORE = {'Pelvis': 'pelvis', 'Spine': 'spine_01', 'Spine1': 'spine_02', 'Spine2': 'spine_03', 'Neck': 'neck_01', 'Head': 'head'}
@@ -208,6 +209,14 @@ def build(name, c):
     c['_hand_all'] = raw['_hand_all']; hands = raw['palm']
     paint = features(o, c, rig, keys, dom, uv) if c.get('beard') else None
     keep = keep.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(2))
+    lean = not c.get('beard_len') and not c.get('gaiter')      # everyone but the two heroes: the jaw and eyes are face enough
+    if lean:
+        ix = {g.name: g.index for g in o.vertex_groups}; hd = o.vertex_groups['head']
+        fold = [i for n, i in ix.items() if n.startswith('face_') and n not in KEEP_FACE]
+        for v in o.data.vertices:
+            w = sum(g.weight for g in v.groups if g.group in fold)
+            if w > 0: hd.add([v.index], w, 'ADD')
+        for n in [n for n in ix if n.startswith('face_') and n not in KEEP_FACE]: o.vertex_groups.remove(o.vertex_groups[n])
     mats = {k: dress(name, c, k, keep, hands if c.get('gloves') else None, paint) for k in dict.fromkeys(keys) if k not in c.get('drop', ())}
     import bmesh
     parts = {}
@@ -238,13 +247,24 @@ def build(name, c):
         shell = ([v.co.copy() for v in o.data.vertices], [list(p.vertices) for p in o.data.polygons if keys[p.material_index] == 'body'])
         for q in gear.wear(shell, rig.h, name, mk, bool(c.get('gaiter'))): q.parent = ao; q.modifiers.new('arm', 'ARMATURE').object = ao; parts[q.name] = q
     if c.get('detail'):         # rounder heads and folds close up; the engine's own LODs take over with distance
-        q = parts['Body']; m = q.modifiers.new('s', 'SUBSURF'); m.levels = m.render_levels = c['detail']; m.uv_smooth = 'PRESERVE_BOUNDARIES'; m.boundary_smooth = 'PRESERVE_CORNERS'
+        # only the head: it fills the screen in the scenes, while a denser body just costs every frame
+        q = parts['Body']; bm = bmesh.new(); bm.from_mesh(q.data); hs = [i for i, m in enumerate(q.data.materials) if '_head_' in m.name]
+        bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len({f.material_index in hs for f in e.link_faces}) > 1]); bm.to_mesh(q.data); bm.free()
+        with bpy.context.temp_override(active_object=q, object=q, selected_editable_objects=[q], selected_objects=[q]):
+            bpy.context.view_layer.objects.active = q; bpy.ops.object.select_all(action='DESELECT'); q.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); q.active_material_index = hs[0]; bpy.ops.object.material_slot_select(); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+        new = next(x for x in bpy.context.selected_objects if x is not q); q.name, new.name = 'Trunk', 'Head'; both = [q, new]; q = max(both, key=lambda x: sum('_head_' in x.data.materials[p.material_index].name for p in x.data.polygons)); parts['Body'] = next(x for x in both if x is not q); parts['Head'] = q
+        m = q.modifiers.new('s', 'SUBSURF'); m.levels = m.render_levels = c['detail']; m.uv_smooth = 'PRESERVE_BOUNDARIES'; m.boundary_smooth = 'PRESERVE_CORNERS'
         bpy.context.view_layer.objects.active = q
         with bpy.context.temp_override(active_object=q, object=q, selected_editable_objects=[q]):
             bpy.ops.object.modifier_move_to_index(modifier='s', index=0); bpy.ops.object.modifier_apply(modifier='s')
+            d = q.modifiers.new('d', 'DECIMATE'); d.ratio = .42; d.use_collapse_triangulate = True; bpy.ops.object.modifier_move_to_index(modifier='d', index=0); bpy.ops.object.modifier_apply(modifier='d')
             bpy.ops.object.vertex_group_limit_total(limit=4); bpy.ops.object.vertex_group_normalize_all(lock_active=False)
     bpy.data.objects.remove(o); bpy.data.objects.remove(src)
     for x in [x for x in bpy.data.objects if x.type == 'EMPTY']: bpy.data.objects.remove(x)
+    if lean:
+        bpy.context.view_layer.objects.active = ao; bpy.ops.object.mode_set(mode='EDIT')
+        for n in [e.name for e in ad.edit_bones if e.name.startswith('face_') and e.name not in KEEP_FACE]: ad.edit_bones.remove(ad.edit_bones[n])
+        bpy.ops.object.mode_set(mode='OBJECT'); rig.order = [b for b in rig.order if not b.startswith('face_') or b in KEEP_FACE]
     bake(ao, rig, getattr(clips, 'make_' + c['clips'])(rig, H), c['clips'] != 'player')
     out = f'{OUT}/{name}.glb'
     bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_animation_mode='NLA_TRACKS', export_image_format='AUTO',
@@ -358,7 +378,7 @@ def curls(name, c, rig, host, keys, beard=False):
         t = np.clip((P[2] - eye[2] - .045) / .05, 0, 1); return (side + (tall - side) * t) * np.clip((w - .45) / .45, .05, 1) * (1 + .22 * math.sin(P[0] * 90 + 1) * math.sin(P[1] * 80))
     bm = bmesh.new(); uvl = bm.loops.layers.uv.new('UVMap'); nm = {}; N0 = 14 if beard else 9
     def suv(P): d = P - C; return (math.atan2(d[0], d[1]) / (2 * math.pi) * N0, d[2] / .20 * N0 * .3)
-    LAY = 4 if beard else 6
+    LAY = 3 if beard else 4
     for k in range(LAY):
         vs = {}; q = (k + .6) / LAY
         for p in fs:
@@ -372,7 +392,7 @@ def curls(name, c, rig, host, keys, beard=False):
             for l, (u, v) in zip(f.loops, uv): l[uvl].uv = (u + N0 if m - u > N0 / 2 else u, v)
             f.material_index = k; f.smooth = True
     # tufts
-    area = np.array([p.area for p in fs]); pick = R.choice(len(fs), 500 if beard else 1500, p=area / area.sum())
+    area = np.array([p.area for p in fs]); pick = R.choice(len(fs), 420 if beard else 1100, p=area / area.sum())
     for fi in pick:
         p = fs[fi]; w = R.dirichlet(np.ones(len(p.vertices))); P = sum(np.array(H.vertices[i].co) * a for i, a in zip(p.vertices, w)); N = sum(nr[key(i)] * a for i, a in zip(p.vertices, w)); N /= np.linalg.norm(N)
         L = room(P, sum(W[i] * a for i, a in zip(p.vertices, w)));

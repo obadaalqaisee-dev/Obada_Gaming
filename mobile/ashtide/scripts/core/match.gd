@@ -45,6 +45,7 @@ var _awaiting_perk := false
 var _drops := 0
 var _met_spitter := false
 var _terror := 0.0
+var _stock_t := 0.0
 
 
 func _ready() -> void:
@@ -59,6 +60,7 @@ func _ready() -> void:
 	add_child(player)
 	fx.camera = player.camera
 	people = [player] as Array[Player]
+	player.regen_cap = Difficulty.now().regen
 	player.died.connect(_on_fallen.bind(player))
 	if coop:
 		_add_partner()
@@ -165,6 +167,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_stock_t -= delta
+	if _stock_t <= 0.0:
+		_stock_t = 0.12
+		Ashen.stock_up(_data.values())
 	harbor.follow(player.global_position if player.camera.current else _cine.global_position)
 	if _cine.current:
 		_cine_t += delta
@@ -198,7 +204,7 @@ func _cinematic() -> void:
 func _start_wave(i: int) -> void:
 	wave = i
 	phase = Phase.WAVE
-	queue = Waves.order(i, plan, 1.2 if coop and story != "finale" else 1.0)
+	queue = Waves.order(i, plan, (1.2 if coop and story != "finale" else 1.0) * float(Difficulty.now().crowd))
 	_spawn_t = 0.6
 	wave_started.emit(i, i == plan.size() - 1)
 	say.emit(plan[i].say, 5.0)
@@ -253,7 +259,8 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 	a.others = alive
 	add_child(a)
 	var hm: float = plan[maxi(0, wave)].health
-	a.health *= hm
+	a.health *= hm * Difficulty.now().enemy_health
+	a.damage_scale = Difficulty.now().enemy_damage
 	a.full_health = a.health
 	a.called.connect(_on_called)
 	var rise := kind != &"hulk" and randf() < rise_chance

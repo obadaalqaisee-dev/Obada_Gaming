@@ -37,6 +37,7 @@ var _last_shots := 0
 
 
 func _ready() -> void:
+	name = "Bot"
 	lean = 1.0 if randf() < 0.5 else -1.0
 	me.struck.connect(_on_struck)
 
