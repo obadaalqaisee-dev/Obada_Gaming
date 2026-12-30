@@ -7,7 +7,7 @@ import { Arcade } from '../arcade.js';
 import { maze, setMazeHooks, nextStageToPlay } from '../maze-ui.js';
 import { playSplash } from '../splash.js';
 import { notePlayStarted, noteRunFinished, noteMazeWin } from '../progress.js';
-import { $ } from '../dom.js';
+import { $, firstLaunch } from '../dom.js';
 
 /** Portal callbacks: onScore() after a score was sent, onClosed(game) after a game closed. */
 const hooks = { onScore() {}, onClosed() {} };
@@ -65,6 +65,16 @@ function begin(game) {
 
 export const isOpen = () => session !== null;
 
+const fetched = new Set();
+/** Starts downloading a game's code before it is opened (hover, focus or finger down on a play button). */
+export function prefetch(id) {
+  const game = byId(id);
+  if (!game || fetched.has(id)) return;
+  fetched.add(id);
+  const jobs = game.type === 'maze' ? [maze.warmUp()] : game.type === 'studio' ? [import('../engine/studio.js'), import(`../games3d/${id}/index.js`)] : [import(`../games/${id}.js`)];
+  Promise.all(jobs).catch(() => fetched.delete(id)); // launch() reports the error
+}
+
 export async function launch(id) {
   const game = byId(id);
   if (!game || session) return;
@@ -78,8 +88,8 @@ export async function launch(id) {
       await studio.open(game);
       return;
     }
-    if (game.type === 'maze') maze.warmUp();
-    await playSplash(game, { long: game.type === 'maze', signal: s.abort.signal, onExit: () => close() });
+    prefetch(id); // downloads behind the title card
+    await playSplash(game, { long: game.type === 'maze', brief: !firstLaunch(), signal: s.abort.signal, onExit: () => close() });
     if (session !== s) return;
     if (game.type === 'maze') await maze.open(nextStageToPlay());
     else await arcade.open(game);

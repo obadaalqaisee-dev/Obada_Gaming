@@ -45,3 +45,18 @@ test('FrameScaler lowers the resolution on slow devices only', () => {
   const run = (dt) => { let ratio = 0, now = 0; const s = new FrameScaler({ setPixelRatio: (r) => { ratio = r; } }, 2); for (let i = 0; i < 400; i++) s.tick(now += dt); return ratio; };
   assert.equal(run(16), 1); assert.equal(run(50), 0.5);
 });
+
+test('each string is defined once per language, and every key used in the code exists', () => {
+  const src = fs.readFileSync('js/i18n.js', 'utf8'), cut = src.indexOf(' ar: {');
+  const keys = (s) => [...s.matchAll(/'([\w]+\.[\w.]+)':/g)].map((m) => m[1]);
+  const en = keys(src.slice(0, cut)), ar = keys(src.slice(cut));
+  for (const l of [en, ar]) assert.deepEqual(l.filter((k, i) => l.indexOf(k) !== i), [], 'duplicate keys');
+  const have = new Set(en), files = fs.readdirSync('js', { recursive: true }).filter((f) => f.endsWith('.js') && !f.includes('vendor') && f !== 'i18n.js');
+  const html = fs.readFileSync('index.html', 'utf8'), used = [...html.matchAll(/data-i18n="([\w.]+)"/g)].map((m) => m[1]);
+  for (const f of files) {
+    const s = fs.readFileSync(`js/${f}`, 'utf8');
+    used.push(...[...s.matchAll(/\bt\('([\w]+\.[\w.]+)'/g)].map((m) => m[1]));
+    for (const [, prefix] of s.matchAll(/\bt\(`([\w.]+\.\w*)\$\{/g)) assert.ok(en.some((k) => k.startsWith(prefix)), `${f}: no string starts with ${prefix}`);
+  }
+  assert.deepEqual([...new Set(used)].filter((k) => !have.has(k)), []);
+});

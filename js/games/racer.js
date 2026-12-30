@@ -487,7 +487,7 @@ export default {
           }
         }
         // Speedometer
-        const R = api.touch ? 62 : 78, gx = api.touch ? W2 - R - 18 : W2 - R - 28, gy = api.touch ? H2 - R - 230 : H2 - R - 26;
+        const R = api.touch ? 62 : 78, land = api.landscape, gx = land ? W2 - R - 140 : W2 - R - (api.touch ? 18 : 28), gy = land ? H2 - R - 32 : api.touch ? H2 - R - 230 : H2 - R - 26;
         ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.arc(gx, gy, R, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(212,175,55,.7)'; ctx.lineWidth = 2; ctx.stroke();
         const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, kmh = Math.round(sp * 3.6), maxK = 340;
@@ -518,7 +518,7 @@ export default {
         ctx.fillText(`⏱ ${fmt(raceTime)}`, px + 14, py + 68);
         ctx.fillText(`★ ${bestLap ? fmt(bestLap) : '--:--'}`, px + 14, py + 90);
         // Minimap
-        const mm = 120, mx0 = api.touch ? 14 : 22, my0 = py + 116;
+        const mm = 120, mx0 = land ? px + 200 : px, my0 = land ? py : py + 116;
         ctx.fillStyle = 'rgba(0,0,0,.45)'; roundRect(ctx, mx0, my0, mm, mm * 0.8, 10); ctx.fill();
         let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
         for (let i = 0; i < N; i += 10) { const p = S[i].p; minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }

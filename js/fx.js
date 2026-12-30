@@ -9,11 +9,8 @@ export function intro() {
   if (!el) return;
   const done = () => { el.classList.add('is-done'); setTimeout(() => el.remove(), 700); };
   if (reduced()) return el.remove();
-  // Leave as soon as the page is ready, but show the logo animation for at least ~0.9 s.
-  const start = performance.now();
-  const finish = () => setTimeout(done, Math.max(0, 900 - (performance.now() - start)));
-  if (document.readyState === 'complete') finish(); else addEventListener('load', finish, { once: true });
-  setTimeout(done, 3000); // never block for long on a slow connection
+  // This module runs once the page is usable, so the logo only has to finish appearing (time counts from navigation).
+  setTimeout(done, Math.max(0, 700 - performance.now()));
 }
 
 // ------------------------------------------------------------------ background embers
@@ -25,7 +22,8 @@ export function background() {
   if (!finePointer() || reduced()) { cv.remove(); return; }
   const ctx = cv.getContext('2d');
   const FRAME_MS = 1000 / 30;
-  let w = 0, h = 0, parts = [], raf = 0, lastT = 0;
+  const REST_MS = 5000; // the page goes idle when nobody touches it
+  let w = 0, h = 0, parts = [], raf = 0, lastT = 0, active = performance.now();
   const mouse = { x: -999, y: -999 };
 
   const spawn = (anywhere) => ({
@@ -55,12 +53,14 @@ export function background() {
     }
   };
   const schedule = () => {
-    if (raf || document.hidden || document.body.classList.contains('is-playing')) return;
+    if (raf || performance.now() - active > REST_MS || document.hidden || document.body.classList.contains('is-playing')) return;
     raf = requestAnimationFrame(frame);
   };
   resize();
   addEventListener('resize', resize);
-  addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; }, { passive: true });
+  const wake = () => { active = performance.now(); schedule(); };
+  addEventListener('pointermove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; wake(); }, { passive: true });
+  addEventListener('scroll', wake, { passive: true });
   document.addEventListener('visibilitychange', schedule);
   // Restart when a game overlay closes.
   new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });

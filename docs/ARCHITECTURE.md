@@ -68,12 +68,18 @@ simulation's `events` into sound, particles, camera and HUD.
 2. Create `js/games3d/<id>/index.js` with `export default async (ctx) => ({ mainMenu, restart, quit, update, idle, controls, dispose })`.
    `ctx` provides `renderer`, `scene`, `assets`, `audio`, `input`, `ui`, `fx`, `save`, `shell` and `T`.
 3. Call `shell.play({...})` to begin and `shell.finish({...})` to end a run. The cinematic, pause, settings, saving and scoring come with the shell.
-4. Add `assets/covers/<id>.jpg`, list new files in `docs/ASSETS.md`, and test the simulation in `tests/`.
+4. Add `assets/covers/<id>.webp` (960×540), list new files in `docs/ASSETS.md`, and test the simulation in `tests/`.
 
 ## Performance
 
 - **Presets** set pixel ratio, shadow size, texture size, MSAA, post effects, vegetation, crowd and particle density. Auto mode reads the GPU name, cores and memory.
-- **Adaptive resolution** aims for 55+ fps by scaling the render size between 50 % and 100 %.
+- **Adaptive resolution** aims for 55+ fps by scaling the render size between 50 % and 100 %. If the game is still slow at 50 % and
+  quality is on Auto, the renderer moves to the next lighter preset and remembers it (`autoCap`).
+- **No mid-game freezes**: `Renderer.warm()` compiles all shaders behind the loading veil before the menu and before each run. A game
+  must therefore add its objects to the scene (hidden if needed) before calling `shell.play()`.
+- **People**: vertices are shared, and beyond about 7 m each person uses a light head (`updateHumanDetail` in `human.js`).
+- **Openings**: the full studio credit plays once per visit; later games show a short title. Hovering or touching a play button starts
+  the download (`prefetch` in `launcher.js`).
 - **Draw calls**: instancing, merged static geometry, spatial chunks for culling, one mesh per character, simplified traffic cars.
 - **Memory**: nothing 3D loads until a game starts, and closing one frees its geometry, textures, audio and GL context.
 - **Fallbacks**: Low skips post-processing and shadows; missing HDRIs, scanned textures or sounds are replaced or skipped; without WebGL 2 the player sees a clear message.

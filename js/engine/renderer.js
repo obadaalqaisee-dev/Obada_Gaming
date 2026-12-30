@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { AdaptiveResolution, detectPreset, resolveQuality } from './quality.js';
+import { AdaptiveResolution, detectPreset, resolveQuality, PRESET_IDS } from './quality.js';
 
 const GradeShader = {
   uniforms: {
@@ -52,13 +52,15 @@ export class Renderer {
     };
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     this.detected = detectPreset(this.info);
+    // A lighter preset learned from an earlier slow session on this device
+    if (settings.autoCap && PRESET_IDS.indexOf(settings.autoCap) < PRESET_IDS.indexOf(this.detected)) this.detected = settings.autoCap;
     this.settings = settings;
     this.q = resolveQuality(settings, this.detected);
     this.host = host;
     this.gl = new THREE.WebGLRenderer({ antialias: !this.q.post && this.q.id !== 'low', powerPreference: 'high-performance', stencil: false });
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.shadowTick = 0;
     this.gl.domElement.className = 'st-canvas';
     this.gl.domElement.setAttribute('aria-hidden', 'true');
     host.prepend(this.gl.domElement);
@@ -73,11 +75,13 @@ export class Renderer {
   }
 
   applyQuality() {
+    if (!this.settings.autoCap) this.detected = detectPreset(this.info);
     this.q = resolveQuality(this.settings, this.detected);
     this.adaptive.enabled = this.settings.adaptive;
     this.adaptive.min = this.q.id === 'low' ? 0.6 : 0.5;
-    this.adaptive.scale = 1; this.adaptive.reset();
-    this.gl.shadowMap.enabled = this.q.shadows > 0;
+    this.adaptive.scale = 1; this.adaptive.reset(); this.starved = 0;
+    this.gl.shadowMap.enabled = this.q.shadows > 0; this.gl.shadowMap.type = this.q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.gl.shadowMap.autoUpdate = this.q.shadowEvery === 1; this.gl.shadowMap.needsUpdate = true;
     if (this.sun) this._sunShadow();
     this._buildPost();
     this.resize();
@@ -107,7 +111,7 @@ export class Renderer {
 
   resize() {
     const w = Math.max(2, this.host.clientWidth || innerWidth), h = Math.max(2, this.host.clientHeight || innerHeight);
-    this.w = w; this.h = h;
+    this.w = w; this.h = h; this.applied = this.adaptive.scale;
     this.gl.setPixelRatio(this.pixelRatio);
     this.gl.setSize(w, h, false);
     if (this.composer) { this.composer.setPixelRatio(this.pixelRatio); this.composer.setSize(w, h); }
@@ -145,12 +149,34 @@ export class Renderer {
   /** Measure real frame time; drives the FPS counter and adaptive resolution. */
   tick(realDt) {
     if (realDt > 0 && realDt < 1) this.fps += (1 / realDt - this.fps) * 0.08;
-    if (this.adaptive.sample(realDt)) this.resize();
+    const a = this.adaptive;
+    // Every resize reallocates the render targets, so small corrections are saved up instead of applied one by one.
+    if (a.sample(realDt) && (Math.abs(a.scale - this.applied) >= 0.075 || ((a.scale === a.min || a.scale === a.max) && a.scale !== this.applied))) this.resize();
+    // Still slow at the lowest resolution: the preset is too heavy for this device.
+    this.starved = a.enabled && realDt < 0.5 && a.scale === a.min && this.fps < a.target * 0.8 ? this.starved + realDt : 0;
+    if (this.starved > 3) { this.starved = 0; this.stepDown(); }
+  }
+
+  /** Auto quality only: moves to the next lighter preset. Returns false when there is none. */
+  stepDown() {
+    const i = PRESET_IDS.indexOf(this.q.id); if (this.settings.quality !== 'auto' || i <= 0) return false;
+    this.detected = this.settings.autoCap = PRESET_IDS[i - 1]; this.applyQuality(); this.onStepDown?.(this.detected); return true;
+  }
+
+  /** Compiles the shaders of everything in the scene without blocking the page, then draws once to upload textures. */
+  async warm(limit = 9000) {
+    if (this.lost) return; const old = this.gl.getRenderTarget();
+    if (this.composer) this.gl.setRenderTarget(this.composer.readBuffer); // programs depend on where they draw
+    const parallel = this.gl.extensions.has('KHR_parallel_shader_compile'), ready = parallel ? this.gl.compileAsync(this.scene, this.camera) : Promise.resolve(this.gl.compile(this.scene, this.camera)); this.gl.setRenderTarget(old);
+    let timer; await Promise.race([ready.catch(() => {}), new Promise((r) => { timer = setTimeout(r, limit); })]); clearTimeout(timer);
+    // Two real frames upload textures and compile the shadow and post passes; reading a pixel waits until the GPU is done.
+    for (let i = 0; i < 2 && !this.dead && !this.lost; i++) { this.gl.shadowMap.needsUpdate = true; this.render(0); await new Promise((r) => setTimeout(r, 0)); }
+    if (!this.dead && !this.lost) { const g = this.gl.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); }
   }
 
   render(dt = 0.016) {
     if (this.lost) return;
-    this.time += dt;
+    this.time += dt; if (!this.gl.shadowMap.autoUpdate && ++this.shadowTick % this.q.shadowEvery === 0) this.gl.shadowMap.needsUpdate = true;
     const f = this.fx;
     if (!this.composer) { this.gl.render(this.scene, this.camera); return; }
     if (this.bloomPass) { this.bloomPass.strength = f.bloom; this.bloomPass.threshold = f.bloomThreshold; }

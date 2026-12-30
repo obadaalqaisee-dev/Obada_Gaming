@@ -29,7 +29,7 @@ function slide(g, i) {
 
 export function renderFeatured() {
   el.track.replaceChildren(...GAMES.map(slide));
-  el.track.querySelectorAll('.slide-art').forEach((cv, i) => mountThumb(cv, GAMES[i].id, { animate: 'visible' }));
+  el.track.querySelectorAll('.slide-art').forEach((cv, i) => mountThumb(cv, GAMES[i].id, { animate: 'hover' }));
   el.dots.replaceChildren(...GAMES.map((g, i) => {
     const d = document.createElement('button');
     d.type = 'button'; d.className = 'dot'; d.setAttribute('role', 'tab');

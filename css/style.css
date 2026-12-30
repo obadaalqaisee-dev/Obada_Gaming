@@ -382,6 +382,9 @@ html[dir='rtl'] .flip { display: inline-block; transform: scaleX(-1); }
 @media (max-width: 520px) { .stats { grid-template-columns: repeat(2, 1fr); } }
 
 .featured { position: relative; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: #111; box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(212,175,55,.08) inset; touch-action: pan-y; }
+/* Same box before the slides are rendered, so nothing below jumps. */
+.featured-track:empty { aspect-ratio: 16 / 10; }
+@media (max-width: 560px) { .featured-track:empty { aspect-ratio: 4 / 3.4; } }
 .featured-track { display: flex; transition: transform .6s cubic-bezier(.6,.05,.2,1); }
 .slide { position: relative; flex: 0 0 100%; aspect-ratio: 16 / 10; min-height: 260px; }
 .slide-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -565,7 +568,7 @@ body.is-playing .fx-bg { display: none; }
 
 }
 /* Ambient motion runs only with a mouse: on phones it kept the processor busy while the page was idle. */
-@media (hover: hover) and (pointer: fine) { .hero-floaters span { will-change: transform; animation: float-y 9s ease-in-out infinite; animation-delay: var(--d); } }
+@media (hover: hover) and (pointer: fine) { .hero-floaters span { will-change: transform; animation: float-y 9s ease-in-out 2; animation-delay: var(--d); } }
 @keyframes float-y { 0%, 100% { transform: translateY(0) rotate(-8deg); } 50% { transform: translateY(-34px) rotate(10deg); } }
 @media (max-width: 900px) { .hero-floaters span { opacity: .14; } }
 
@@ -844,3 +847,12 @@ html[dir='rtl'] .ticker-track { animation-name: marquee-rtl; }
 /* Reduced motion: still version of the launch title. */
 .sp-still .sp-game-stage, .sp-still .sp-vortex, .sp-still .sp-shock, .sp-still .sp-sparks, .sp-still .sp-skip { display: none; }
 .sp-still .sp-l, .sp-still .sp-l2, .sp-still .sp-plate, .sp-still .sp-presents { opacity: 1; transform: none; filter: none; }
+
+/* During a game on a phone, badges stay small and out of the way of the controls. */
+@media (pointer: coarse) {
+  body.is-playing .ach-toast { min-width: 0; padding: 5px 12px; gap: 8px; font-size: .8rem; }
+  body.is-playing .ach-toast .ach-ico { width: 28px; height: 28px; font-size: 1rem; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  body.is-playing .ach-toasts { top: auto; bottom: calc(8px + var(--safe-b, 0px)); inset-inline: 0; justify-items: center; }
+}
