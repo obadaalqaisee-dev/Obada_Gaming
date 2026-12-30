@@ -44,7 +44,8 @@ Decimated, merged and re-textured to 512/1024 px by `tools/build_props.py`.
 
 - Base body, body shapes, facial shapes, skeleton and skin weights: MakeHuman / MPFB2 data (CC0 1.0), read from the PyPI package `anny` 0.6.2, folder `data/mpfb2`. Only that CC0 folder is used.
 - Clothes, shoes, hair, eyes, teeth and skin textures: MakeHuman system assets (CC0 1.0, © Data Collection AB, Joel Palmius, Jonas Hauquier), read from the npm package `ara3d-data` 1.4.0. Its motion-capture data is **not** used.
-- The Ashen look, the atlases and **all 35 animation clips** (`tools/clips.py`) are original.
+- Survivors `keeper_a`, `keeper_b`, `trader_a`, `trader_b` and `ashen_spitter` come from the same sources and script. Every character is fully dressed.
+- The Ashen look, the atlases and **all 36 animation clips** (`tools/clips.py`) are original.
 
 ## Sound — CC0 1.0
 
@@ -59,8 +60,9 @@ Cairo and Orbitron; licence texts are next to the fonts.
 - Models: Kestrel rifle, Gantry shotgun, tug NOUR-7, lighthouse, gantry crane, container frame (`tools/build_props.py`).
 - Sky, noise, effect sprites and icon (`tools/build_textures.py`).
 - Music, gunshots, ship horn and interface sounds (`tools/build_audio.py`).
+- Opening, room and spitter sounds, all synthesised (`tools/build_audio.py synth`): `name_swell`, `dread_loop`, `creak`, `drag_step`, `near_breath`, `lights_out`, `scare`, `tick`, `go`, `zone_won`, `zone_lost`, `spit_charge`, `spit_throw`, `spit_burn`.
 - All shaders, code, story and text.
 
 ## Engine
 
-Godot Engine 4.7.2, MIT licence, https://godotengine.org/license. The licence notice must be shown in a published build; an in-game credits screen is still to be added.
+Godot Engine 4.7.2, MIT licence, https://godotengine.org/license. The licence notice is shown in the game under Settings > Credits (`data/credits.txt` plus the engine's own text).

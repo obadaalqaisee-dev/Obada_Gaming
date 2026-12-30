@@ -293,3 +293,13 @@ def make_hulk(rig, H):
     dn = P(st, sx=62, hx=-30, pz=-.17, lh=V(.08, -.44, .16), rh=V(-.08, -.44, .16), lf=V(.07, -.16, 0), rf=V(-.06, .12, 0), rfp=20, lc=75, rc=75)
     c['slam'] = (1.6, B([(0, st), (.36, up), (.46, up), (.56, dn), (.74, P(dn, sx=58)), (1, st)]))
     return c
+
+
+def make_spitter(rig, H):
+    c = make_zombie(rig, H)
+    B = lambda ks: (lambda p: build(rig, H, keys(ks, p)))
+    st = claw(sx=14, hx=-10, pz=-.04, lh=V(.19, -.06, .46), rh=V(-.20, -.04, .46), lp=V(.8, .8, .1), rp=V(-.8, .8, .1), lf=V(.03, -.08, 0), rf=V(-.03, .08, 0), rfz=-20)
+    draw = P(st, sx=-24, hx=-32, pz=-.05, py=.03, lh=V(.30, .06, .56), rh=V(-.30, .06, .56), lp=V(1, .7, 0), rp=V(-1, .7, 0), lc=60, rc=60)
+    out = P(st, sx=40, hx=-30, pz=-.09, py=-.05, lh=V(.26, .12, .52), rh=V(-.26, .12, .52), lp=V(1, .7, .2), rp=V(-1, .7, .2), lf=V(.03, -.16, 0))
+    c['spit'] = (1.5, B([(0, st), (.22, P(draw, sx=-12)), (.52, draw), (.60, draw), (.68, out), (.80, P(out, sx=34)), (1, st)]))
+    return c

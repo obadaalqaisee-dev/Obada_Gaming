@@ -104,6 +104,18 @@ func refill(fraction: float) -> void:
 	ammo_changed.emit()
 
 
+## Full magazines and pouches, as after a respawn.
+func restock() -> void:
+	for s in slots:
+		s.rounds = magazine_of(s.data)
+		s.reserve = s.data.reserve
+	reloading = 0.0
+	cooldown = 0.0
+	bloom = 0.0
+	_swap = 0.0
+	ammo_changed.emit()
+
+
 func spread(aiming: bool, moving: float) -> float:
 	var d := current().data
 	return deg_to_rad((d.spread_aim if aiming else d.spread_hip) * (1.0 + bloom * 1.1 + moving * 0.5))

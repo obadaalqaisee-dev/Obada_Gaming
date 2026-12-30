@@ -38,6 +38,22 @@ const T := {
 	"S_BRIGHT": ["السطوع", "Brightness"],
 	"S_SENS": ["حساسية التصويب", "Aim sensitivity"], "S_AUTO": ["إطلاق تلقائي عند التصويب", "Auto-fire on target"], "S_ASSIST": ["مساعد التصويب", "Aim assist"], "S_VIB": ["الاهتزاز", "Vibration"], "S_INV": ["عكس المحور العمودي", "Invert Y"],
 	"S_SHOWFPS": ["إظهار عدّاد الإطارات", "Show FPS"], "S_MUSIC": ["الموسيقى", "Music"], "S_SFX": ["المؤثرات", "Effects"], "S_LANG": ["اللغة", "Language"], "ON": ["مفعّل", "On"], "OFF": ["معطّل", "Off"],
+	"ROOMS": ["الرومات", "ROOMS"], "QUICK": ["لعب سريع", "QUICK PLAY"], "ROOM_TITLE": ["روم محلي", "LOCAL ROOM"], "ROOM_NOTE": ["ضد البوتات على هذا الجهاز، بلا إنترنت.", "Against bots on this device. No internet needed."],
+	"R_MODE": ["الطور", "Mode"], "R_MAP": ["الخريطة", "Map"], "R_SKILL": ["مستوى البوتات", "Bot skill"], "R_MATES": ["زملاؤك", "Teammates"], "R_FOES": ["الخصوم", "Opponents"], "R_TIME": ["المدة (دقائق)", "Minutes"], "R_LIMIT": ["نقاط الفوز", "Score to win"], "R_TEAM": ["فريقك", "Your crew"],
+	"R_SOLO": ["وحدك", "Solo"], "START_MATCH": ["ابدأ المباراة", "START MATCH"], "ROOM_BACK": ["الروم", "ROOM"], "LEAVE_ROOM": ["مغادرة الروم", "LEAVE ROOM"],
+	"SKILL_easy": ["سهل", "Easy"], "SKILL_normal": ["متوسط", "Normal"], "SKILL_hard": ["صعب", "Hard"],
+	"MODE_TDM": ["مباراة فرق", "Team clash"], "MODE_TDM_D": ["أسقط خصومك. أول فريق يبلغ الحد يفوز.", "Drop your opponents. First crew to the limit wins."],
+	"MODE_DOM": ["الاستحواذ", "Hold the quay"], "MODE_DOM_D": ["سيطر على المناطق أ وب وج. كل منطقة لك تكسبك نقاطًا.", "Take zones A, B and C. Every zone you hold pays points."],
+	"MAP_QUAY7": ["الرصيف السابع", "Quay 7"], "POINT_A": ["أ", "A"], "POINT_B": ["ب", "B"], "POINT_C": ["ج", "C"],
+	"TEAM_0": ["حرّاس المنارة", "LIGHT KEEPERS"], "TEAM_1": ["تجّار الجمر", "EMBER TRADERS"], "YOU": ["أنت", "YOU"], "LAYTH": ["ليث", "Layth"], "BOT": ["بوت", "BOT"],
+	"BOT_SALIM": ["سليم", "Salim"], "BOT_HALA": ["هالة", "Hala"], "BOT_IDRIS": ["إدريس", "Idris"], "BOT_RIMA": ["ريما", "Rima"], "BOT_KASIR": ["كاسر", "Kasir"], "BOT_WARDA": ["وردة", "Warda"], "BOT_JABER": ["جابر", "Jaber"], "BOT_ZUBAYDA": ["زبيدة", "Zubayda"],
+	"GO": ["انطلق!", "GO!"], "RESPAWN_IN": ["تعود خلال", "Back in"], "KILLED_BY": ["أسقطك", "Dropped by"], "SHIELDED": ["محميّ حتى تطلق النار", "Protected until you fire"],
+	"ZONE_WON": ["سيطرتم على المنطقة", "Zone taken:"], "ZONE_LOST": ["خسرتم المنطقة", "Zone lost:"], "ZONE_FOE": ["سيطر الخصم على المنطقة", "Enemy took zone"], "TAKING": ["جارٍ الاحتلال", "Taking zone"], "CONTESTED": ["متنازع عليها", "Contested"], "HOLDING": ["المنطقة لكم", "Zone held"], "LOSING": ["الخصم ينتزعها!", "Enemy is taking it!"],
+	"A_WIN": ["فاز فريقك", "YOUR CREW WINS"], "A_LOSE": ["خسر فريقك", "YOUR CREW LOSES"], "A_DRAW": ["تعادل", "DRAW"], "BY_LIMIT": ["بلوغ حد النقاط", "Score limit reached"], "BY_TIME": ["انتهاء الوقت", "Time ran out"],
+	"C_NAME": ["اللاعب", "Player"], "C_K": ["إسقاط", "Kills"], "C_D": ["سقوط", "Deaths"], "C_A": ["مساعدة", "Assists"], "C_Z": ["مناطق", "Zones"], "C_P": ["نقاط", "Points"],
+	"PRESENTS": ["من رماد البحر", "OUT OF THE ASH"], "SKIP": ["المس للتخطي", "Tap to skip"], "CREDITS": ["التراخيص", "CREDITS"],
+	"S_SHAKE": ["اهتزاز الكاميرا", "Camera shake"], "S_CALM": ["تخفيف المفاجآت والاهتزاز", "Soften scares and shake"], "S_BUTTONS": ["حجم أزرار اللمس", "Touch button size"], "S_MUTE": ["كتم كل الأصوات", "Mute all sound"], "S_INTRO": ["الافتتاحية عند التشغيل", "Opening at launch"], "S_REPLAY": ["شاهد الافتتاحية", "WATCH OPENING"],
+	"SPITTER_SAY": ["ترى ذاك الذي يقف بعيدًا؟ يقذف الجمر. تحرّك حين ينتفخ حلقه.", "See the one hanging back? It throws embers. Move when its throat lights up."],
 }
 
 

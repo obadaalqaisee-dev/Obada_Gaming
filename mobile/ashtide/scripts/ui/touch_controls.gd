@@ -58,7 +58,11 @@ func reset() -> void:
 
 func _at(b: Btn) -> Vector2:
 	var s := UIKit.safe_insets(self)
-	return size - Vector2(s.z, s.w * 0.5) + b.pos
+	return size - Vector2(s.z, s.w * 0.5) + b.pos * lerpf(1.0, Settings.button_scale, 0.6)
+
+
+func _radius(b: Btn) -> float:
+	return b.r * Settings.button_scale
 
 
 func _home() -> Vector2:
@@ -103,7 +107,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _touch(e: InputEventScreenTouch) -> void:
 	if e.pressed:
 		for b in _btns:
-			if e.position.distance_to(_at(b)) < b.r * 1.18:
+			if e.position.distance_to(_at(b)) < _radius(b) * 1.18:
 				b.finger = e.index
 				_press(b)
 				return
@@ -185,7 +189,7 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------ drawing
 func _draw() -> void:
-	if not visible_touch or player == null or not player.control:
+	if not visible_touch or player == null or not player.control or not player.alive:
 		return
 	var o := _origin if _stick >= 0 else _home()
 	var a := 0.9 if _stick >= 0 else 0.45
@@ -201,14 +205,14 @@ func _draw() -> void:
 		var c := _at(b)
 		var on := b.finger >= 0 or (b.id == "aim" and _aim_toggle)
 		var fill := Color(UIKit.EMBER, 0.62) if on else (Color(0.55, 0.13, 0.03, 0.55) if b.id == "fire" else Color(0.03, 0.04, 0.06, 0.48))
-		draw_circle(c, b.r, fill, true, -1, true)
-		draw_arc(c, b.r, 0, TAU, 48, Color(1, 0.62, 0.35, 0.85) if b.id == "fire" else Color(1, 1, 1, 0.34), 2.5, true)
+		draw_circle(c, _radius(b), fill, true, -1, true)
+		draw_arc(c, _radius(b), 0, TAU, 48, Color(1, 0.62, 0.35, 0.85) if b.id == "fire" else Color(1, 1, 1, 0.34), 2.5, true)
 		_icon(b, c)
 
 
 func _icon(b: Btn, c: Vector2) -> void:
 	var w := Color(1, 1, 1, 0.94)
-	var r := b.r
+	var r := _radius(b)
 	match b.id:
 		"fire":
 			for i in 3:

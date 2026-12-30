@@ -17,6 +17,7 @@ ONLY = sys.argv[4:]
 FINGERS = ('index', 'middle', 'ring', 'pinky', 'thumb')
 
 # height is metres. morphs are MakeHuman target files with weights.
+# Every character is fully dressed: no short, tight or revealing outfits.
 CHARS = {
     'layth': dict(sex='male', race='caucasian', height=1.80, outfit='male_casualsuit05', shoes='shoes01',
                   skin='young_caucasian_male', skin_tint=(0.86, 0.74, 0.62), hair='short02', hair_rgb=(38, 28, 22),
@@ -35,14 +36,37 @@ CHARS = {
                   skin='middleage_caucasian_male_bare', hair='short04', hair_rgb=(40, 36, 34), brows=None,
                   morphs={'universal-male-old-averagemuscle-averageweight': .5, 'universal-male-old-minmuscle-minweight': .5,
                   'caucasian-male-old': 1}, clothes_tint=(1.25, 1.2, 1.15), clips='zombie', faces=6500),
-    'ashen_stray': dict(sex='female', height=1.68, outfit='female_casualsuit02', shoes='shoes04', solid=True,
-                  skin='middleage_caucasian_female_bare', hair='bob02', hair_rgb=(52, 40, 34), brows=None,
+    'ashen_stray': dict(sex='female', height=1.68, outfit='toigo_female_double-breasted_suit', shoes='shoes04', solid=True,
+                  skin='middleage_caucasian_female', hair='bob02', hair_rgb=(52, 40, 34), brows=None,
                   morphs={'universal-female-old-minmuscle-minweight': .5, 'universal-female-young-averagemuscle-minweight': .5,
-                  'caucasian-female-young': .5, 'caucasian-female-old': .5}, clothes_tint=(.62, .60, .62), clips='zombie', faces=6500),
+                  'caucasian-female-young': .5, 'caucasian-female-old': .5}, clothes_tint=(.13, .15, .22), clips='zombie', faces=6500),
     'ashen_hulk': dict(sex='male', height=2.25, outfit='male_casualsuit04', shoes='shoes02', solid=True,
                   skin='old_caucasian_male_bare', hair=None, brows=None,
                   morphs={'universal-male-young-maxmuscle-maxweight': 1.0, 'caucasian-male-old': 1},
                   clothes_tint=(.55, .42, .36), clips='hulk', faces=8000),
+    'ashen_spitter': dict(sex='male', height=1.94, outfit='male_casualsuit03', shoes='shoes02', solid=True,
+                  skin='old_african_male_bare', hair=None, brows=None,
+                  morphs={'universal-male-old-minmuscle-minweight': 1.0, 'african-male-old': .5, 'caucasian-male-old': .5},
+                  face={'neck/measure-neck-circ-incr': 1.0, 'neck/measure-neck-height-incr': .8, 'neck/neck-double-incr': 1.0, 'expression/units/caucasian/mouth-open': .5},
+                  clothes_tint=(.34, .33, .30), clips='spitter', faces=6500),
+    # ---- survivors: two crews that share Layth's skeleton and clips
+    'keeper_a': dict(sex='male', height=1.79, outfit='male_worksuit01', shoes='shoes02', solid=False,
+                  skin='middleage_caucasian_male', skin_tint=(.80, .68, .56), hair='short04', hair_rgb=(30, 25, 22), brows='eyebrow004',
+                  morphs={'universal-male-young-averagemuscle-averageweight': .8, 'universal-male-old-averagemuscle-averageweight': .2,
+                  'caucasian-male-young': .5, 'caucasian-male-old': .5},
+                  face={'nose/nose-scale-horiz-incr': .3, 'chin/chin-width-incr': .5}, clothes_tint=(.26, .40, .44), clips='player', faces=9000),
+    'keeper_b': dict(sex='female', height=1.70, outfit='male_casualsuit05', shoes='shoes04',
+                  skin='young_caucasian_female', skin_tint=(.84, .72, .60), hair='braid01', hair_rgb=(34, 26, 22), brows='eyebrow006',
+                  morphs={'universal-female-young-averagemuscle-averageweight': .7, 'universal-female-young-maxmuscle-averageweight': .3,
+                  'caucasian-female-young': 1}, face={}, clothes_tint=(.62, 1.05, 1.12), clips='player', faces=9000),
+    'trader_a': dict(sex='male', height=1.84, outfit='male_casualsuit01', shoes='shoes01',
+                  skin='middleage_african_male', skin_tint=(.92, .82, .74), hair=None, brows='eyebrow002',
+                  morphs={'universal-male-young-maxmuscle-averageweight': .8, 'universal-male-old-averagemuscle-averageweight': .2,
+                  'african-male-young': .6, 'african-male-old': .4}, face={'chin/chin-prominent-incr': .5}, clothes_tint=(1.15, .44, .28), clips='player', faces=9000),
+    'trader_b': dict(sex='female', height=1.72, outfit='male_casualsuit03', shoes='shoes01', solid=True,
+                  skin='middleage_caucasian_female', skin_tint=(.78, .64, .52), hair='bob01', hair_rgb=(70, 30, 18), brows='eyebrow007',
+                  morphs={'universal-female-young-averagemuscle-averageweight': .8, 'universal-female-old-averagemuscle-averageweight': .2,
+                  'caucasian-female-young': .6, 'caucasian-female-old': .4}, face={}, clothes_tint=(.52, .20, .12), clips='player', faces=9000),
 }
 ZFACE = {'expression/units/caucasian/mouth-open': .75, 'expression/units/caucasian/eyebrows-left-down': .8,
          'expression/units/caucasian/eyebrows-right-down': .8, 'cheek/l-cheek-volume-decr': 1, 'cheek/r-cheek-volume-decr': 1,
@@ -115,7 +139,7 @@ def build(name, c):
     zombie = c['clips'] != 'player'
     base, uv, faces, groups = load_obj(f'{MH}/3dobjs/base.obj')
     for t, w in c['morphs'].items(): add_target(base, 'macrodetails/' + t, w)
-    for t, w in (ZFACE if zombie else c['face']).items(): add_target(base, t, w)
+    for t, w in ({**ZFACE, **c.get('face', {})} if zombie else c['face']).items(): add_target(base, t, w)
     joints = {g: np.mean([base[i] for f in fs for i, _ in faces[f]], 0) for g, fs in groups.items() if g.startswith('joint-')}
     body_faces = [faces[i] for i in groups['body']]
     ids = sorted({i for f in body_faces for i, _ in f})

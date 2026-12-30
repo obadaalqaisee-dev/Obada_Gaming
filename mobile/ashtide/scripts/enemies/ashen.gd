@@ -1,10 +1,15 @@
 class_name Ashen
 extends CharacterBody3D
-## One of the Ashen: rises or walks in, hunts with the navmesh, attacks, staggers and burns away on death.
+## One of the Ashen. It walks toward the last thing it saw or heard, searches when it finds nothing, and
+## barks once when it spots its target, so the player can always tell what it knows.
 
 signal killed(who: Ashen, head: bool)
 
-enum { SPAWN, CHASE, ATTACK, STAGGER, ROAR, DEAD }
+enum { SPAWN, CHASE, ATTACK, STAGGER, ROAR, DEAD, SEARCH, CHARGE }
+
+const FORGET := 2.5             ## seconds it keeps heading for the target after losing sight
+const SEARCH_TIME := 7.0
+const MAX_THROWERS := 2         ## throws in the air at once, so distance never becomes a barrage
 
 static var _noise: Texture2D
 static var _mats := {}
@@ -36,7 +41,16 @@ var _walk: StringName
 var _voice := 0.0
 var _push := Vector3.ZERO
 var _stuck := 0.0
-var _far := 0.0
+var alert := false              ## has its target; false while wandering or searching
+var known := Vector3.ZERO       ## where it believes the target is
+var _unseen := 0.0
+var _look := randf() * 0.2
+var _search := 0.0
+var _spot := Vector3.INF        ## where it is looking while searching
+var _flank := 0.0               ## -1, 0 or 1: side it circles on
+var _charge_cd := 4.0
+var _charge_dir := Vector3.ZERO
+var _rammed := false
 
 
 static func create(d: EnemyData) -> Ashen:
@@ -76,6 +90,8 @@ func _ready() -> void:
 	_walk = data.walk_anims.pick_random()
 	speed = data.speed * randf_range(0.88, 1.15)
 	_voice = randf_range(0.5, 5.0)
+	if randf() < data.flank_chance:
+		_flank = 1.0 if randf() < 0.5 else -1.0
 
 
 static func _material(src: BaseMaterial3D, dissolving: bool) -> Material:
@@ -106,6 +122,8 @@ static func _material(src: BaseMaterial3D, dissolving: bool) -> Material:
 ## rise: claw out of the ash on the quay instead of walking in from a doorway
 func enter(pos: Vector3, rise: bool) -> void:
 	global_position = pos
+	# the tide carries them toward the living, roughly
+	known = target.global_position + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 	_face(target.global_position, 1.0, 1.0)
 	reset_physics_interpolation()
 	if rise:
@@ -124,9 +142,96 @@ func enter(pos: Vector3, rise: bool) -> void:
 
 
 func _play_walk(blend := 0.25) -> void:
-	_anim.play(_walk, blend, speed / data.anim_speed)
+	_anim.play(_walk, blend, _pace() * speed / data.anim_speed)
 	if blend == 0.0:
 		_anim.seek(randf() * _anim.current_animation_length, true)
+
+
+func _pace() -> float:
+	return 1.0 if alert or data.boss else 0.72
+
+
+# ------------------------------------------------------------ senses
+func _sense(delta: float, dist: float) -> void:
+	_unseen += delta
+	_look -= delta
+	if _look > 0.0:
+		return
+	_look = 0.2
+	if not target.alive or state == SPAWN:
+		return
+	var eye := head_position()
+	var to := target.chest_position() - eye
+	var facing := Basis(Vector3.UP, _model.rotation.y) * Vector3(0, 0, 1)
+	var limit := data.view_angle if not alert else 110.0
+	if dist < data.view_range and (rad_to_deg(facing.angle_to(Vector3(to.x, 0, to.z))) < limit or dist < 2.6) \
+			and get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + to, 1)).is_empty():
+		_notice(true)
+	elif alert and _unseen > FORGET:
+		alert = false                          # lost: go and look where it last was
+		_play_walk()
+
+
+## Sees the target, or is told about it by a neighbour that does.
+func _notice(call_others: bool) -> void:
+	known = target.global_position
+	_unseen = 0.0
+	if alert:
+		return
+	alert = true
+	if state == SEARCH:
+		state = CHASE
+	if state == CHASE:
+		_play_walk()
+	if call_others:
+		Sfx.at(&"roar_5" if data.boss else Sfx.variant("zombie", 5), global_position + Vector3.UP * 1.5, 4.0, randf_range(1.15, 1.35), 0.5)
+		for o in others:
+			if o != self and o.state != DEAD and not o.alert and o.global_position.distance_to(global_position) < 7.0:
+				o._notice(false)
+
+
+func hear(at: Vector3) -> void:
+	if alert or state == DEAD:
+		return
+	known = at + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+	_search = 0.0
+	if state == SEARCH:
+		state = CHASE
+		_play_walk()
+
+
+func _begin_search() -> void:
+	state = SEARCH
+	_search = SEARCH_TIME * randf_range(0.7, 1.2)
+	_spot = Vector3.INF
+	_t = randf_range(0.8, 1.6)
+	_anim.play(&"idle", 0.35, 1.3)
+
+
+## Looks around, shuffles to a nearby spot, looks again. Then the tide pulls it on toward the living.
+func _search_step(delta: float) -> Vector3:
+	_search -= delta
+	if _search <= 0.0:
+		known = target.global_position + Vector3(randf_range(-5, 5), 0, randf_range(-5, 5))
+		state = CHASE
+		_play_walk()
+		return Vector3.ZERO
+	if _spot == Vector3.INF:
+		_t -= delta
+		_model.rotation.y += sin(_search * 2.2) * delta * 1.1
+		if _t <= 0.0:
+			var a := randf() * TAU
+			_spot = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, known + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, 5.5))
+			_repath = 0.0
+			_play_walk()
+		return Vector3.ZERO
+	var d := Vector2(_spot.x - global_position.x, _spot.z - global_position.z).length()
+	if d < 0.8 or _stuck > 1.0:
+		_spot = Vector3.INF
+		_t = randf_range(0.7, 1.5)
+		_anim.play(&"idle", 0.35, 1.3)
+		return Vector3.ZERO
+	return _steer(delta, _spot) * speed * 0.6
 
 
 func head_position() -> Vector3:
@@ -135,6 +240,14 @@ func head_position() -> Vector3:
 
 func chest_position() -> Vector3:
 	return _sk.global_transform * _sk.get_bone_global_pose(_chest).origin
+
+
+func hit_radius() -> float:
+	return data.radius * 0.98
+
+
+func body_height() -> float:
+	return data.height
 
 
 func _face(p: Vector3, delta: float, rate := 6.0) -> void:
@@ -148,6 +261,7 @@ func _physics_process(delta: float) -> void:
 	if state == DEAD:
 		return
 	_cool -= delta
+	_charge_cd -= delta
 	_poise = maxf(0.0, _poise - delta * 18.0)
 	_push = _push.lerp(Vector3.ZERO, 1.0 - exp(-delta * 7.0))
 	_voice -= delta
@@ -160,32 +274,45 @@ func _physics_process(delta: float) -> void:
 	var to := target.global_position - global_position
 	to.y = 0.0
 	var dist := to.length()
+	_sense(delta, dist)
+	if data.ranged and state == ATTACK and not _did_hit:
+		_glow(data.heat + 1.6 * _t / (data.attack_time * data.attack_hit_at))
 	var want := Vector3.ZERO
 	match state:
-		SPAWN, STAGGER, ROAR:
+		SPAWN, STAGGER:
 			_t -= delta
 			if _t <= 0.0:
 				state = CHASE
 				_play_walk()
+		ROAR:                                      # the warning before a rush
+			_t -= delta
+			_face(target.global_position, delta, 5.0)
+			if _t <= 0.0:
+				_begin_charge()
+		CHARGE:
+			want = _charge_step(delta)
+		SEARCH:
+			want = _search_step(delta)
 		CHASE:
 			if not target.alive:
-				want = _steer(delta, dist) * speed * 0.4 if dist > 2.2 else Vector3.ZERO
+				want = _steer(delta, target.global_position) * speed * 0.4 if dist > 2.2 else Vector3.ZERO
 				if dist <= 2.2:
 					_anim.play(&"idle", 0.4)
 			else:
-				want = _steer(delta, dist) * speed
-				if dist < data.reach and _cool <= 0.0:
-					_begin_attack()
+				want = _hunt(delta, dist, to)
 		ATTACK:
 			_t += delta
 			var k := _t / data.attack_time
 			if k < data.attack_hit_at:
 				_face(target.global_position, delta, 7.0)
-				if dist > data.reach * 0.6:
+				if dist > data.reach * 0.6 and not data.ranged:
 					want = to.normalized() * speed * 0.7
 			elif not _did_hit:
 				_did_hit = true
-				_strike(dist, to)
+				if data.ranged:
+					_throw()
+				else:
+					_strike(dist, to)
 			if k >= 1.0:
 				state = CHASE
 				_cool = data.attack_cooldown
@@ -196,6 +323,107 @@ func _physics_process(delta: float) -> void:
 		global_position = Vector3(0, 0.1, -12)
 
 
+## Walks the way its kind fights: straight in, around the side, or keeping its distance.
+func _hunt(delta: float, dist: float, to: Vector3) -> Vector3:
+	if not alert:
+		if Vector2(known.x - global_position.x, known.z - global_position.z).length() < 1.4 or _stuck > 2.5:
+			_stuck = 0.0
+			_begin_search()
+			return Vector3.ZERO
+		return _steer(delta, known) * speed * _pace()
+	if data.ranged:
+		return _keep_distance(delta, dist, to)
+	if data.charges and _charge_cd <= 0.0 and dist > 5.0 and dist < 13.0 and _unseen < 0.3:
+		state = ROAR
+		_t = 0.95
+		_anim.play(&"roar", 0.12, 1.5)
+		Sfx.at(&"roar_4", global_position, 8.0, 0.6)
+		return Vector3.ZERO
+	if dist < data.reach and _cool <= 0.0:
+		_begin_attack()
+		return Vector3.ZERO
+	var goal := target.global_position
+	if _flank != 0.0 and dist > 4.5 and dist < 18.0:
+		goal += to.normalized().cross(Vector3.UP) * _flank * minf(6.0, dist * 0.5)
+	return _steer(delta, goal) * speed
+
+
+func _keep_distance(delta: float, dist: float, to: Vector3) -> Vector3:
+	var sight := _unseen < 0.3
+	if sight and _cool <= 0.0 and dist > 4.0 and dist < data.keep.y + 5.0 and _throwing() < MAX_THROWERS:
+		_begin_attack()
+		return Vector3.ZERO
+	if dist < data.keep.x and sight:               # backs away facing you: rush it to shut it down
+		_face(target.global_position, delta, 6.0)
+		return -to.normalized() * speed * (1.0 if dist > 3.0 else 0.6)
+	if dist > data.keep.y or not sight:
+		return _steer(delta, target.global_position) * speed
+	_face(target.global_position, delta, 6.0)
+	return to.normalized().cross(Vector3.UP) * (1.0 if seed_v > 0.5 else -1.0) * speed * 0.5
+
+
+func _throwing() -> int:
+	var n := 0
+	for o in others:
+		n += int(o.data.ranged and o.state == ATTACK)
+	return n
+
+
+func _throw() -> void:
+	var from := head_position() + Basis(Vector3.UP, _model.rotation.y) * Vector3(0, -0.05, 0.25)
+	var e := EmberShot.new()
+	e.fx = fx
+	e.victims = [target] as Array[Player]
+	e.damage = data.throw_damage * damage_scale
+	e.burn = data.burn_time
+	get_parent().add_child(e)
+	e.global_position = from
+	e.reset_physics_interpolation()
+	var there := known + target.velocity * Vector3(1, 0, 1) * 0.35       # leads a little; changing direction beats it
+	e.velocity = EmberShot.aim(from, there + Vector3.UP * 0.3, data.throw_speed)
+	Sfx.at(&"spit_throw", from, 2.0, randf_range(0.9, 1.1))
+	_glow(data.heat)
+
+
+func _begin_charge() -> void:
+	state = CHARGE
+	_t = data.charge_time
+	_rammed = false
+	_charge_dir = (target.global_position - global_position) * Vector3(1, 0, 1)
+	_charge_dir = _charge_dir.normalized()
+	_anim.play(&"run", 0.12, 1.15)
+
+
+## Commits to a line. A step aside makes it miss, and a wall leaves it open.
+func _charge_step(delta: float) -> Vector3:
+	_t -= delta
+	_face(global_position + _charge_dir, delta, 12.0)
+	var near := target.global_position.distance_to(global_position)
+	if not _rammed and near < data.radius + 0.95:
+		_rammed = true
+		target.hurt(data.damage * 0.8 * damage_scale, global_position)
+	var blocked := _t < data.charge_time - 0.25 and Vector2(get_real_velocity().x, get_real_velocity().z).length() < 1.2
+	if blocked or _t <= 0.0 or _rammed:
+		_charge_cd = data.charge_every
+		_cool = 0.5
+		state = STAGGER if blocked else CHASE
+		if blocked:
+			fx.burst("dust", global_position + Vector3.UP)
+			fx.add_shake(clampf(0.7 - near / 20.0, 0.0, 0.5))
+			Sfx.at(Sfx.variant("metal", 3, 0), global_position, 4.0, 0.6)
+			_anim.play(&"stagger", 0.08, 0.7)
+			_t = _anim.get_animation(&"stagger").length / 0.7
+		else:
+			_play_walk()
+		return Vector3.ZERO
+	return _charge_dir * data.charge_speed
+
+
+func _glow(v: float) -> void:
+	for m in _meshes:
+		m.set_instance_shader_parameter("heat", v)
+
+
 func _begin_attack() -> void:
 	state = ATTACK
 	_t = 0.0
@@ -204,6 +432,8 @@ func _begin_attack() -> void:
 	_anim.play(a, 0.12, _anim.get_animation(a).length / data.attack_time)
 	if data.boss:
 		Sfx.at(&"roar_4", global_position, 6.0, 0.7)
+	elif data.ranged:
+		Sfx.at(&"spit_charge", global_position + Vector3.UP * 1.6, 3.0, randf_range(0.9, 1.05))
 	else:
 		Sfx.at(Sfx.variant("zombie", 5), chest_position(), 1.0, randf_range(1.05, 1.3), 0.2)
 
@@ -224,17 +454,18 @@ func _strike(dist: float, to: Vector3) -> void:
 
 
 ## Direct pursuit with a clear line, otherwise a staggered navmesh path, plus crowd separation.
-func _steer(delta: float, dist: float) -> Vector3:
+func _steer(delta: float, to: Vector3) -> Vector3:
+	var dist := Vector2(to.x - global_position.x, to.z - global_position.z).length()
 	_repath -= delta
 	if _repath <= 0.0:
 		_repath = 0.35 + randf() * 0.25 + clampf(dist * 0.02, 0.0, 0.5)
-		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, target.global_position + Vector3.UP * 0.5, 1)
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.5, to + Vector3.UP * 0.5, 1)
 		if dist < 9.0 and get_world_3d().direct_space_state.intersect_ray(q).is_empty() and _stuck < 0.6:
 			_path = []
 		else:
-			_path = NavigationServer3D.map_get_path(get_world_3d().navigation_map, global_position, target.global_position, true)
+			_path = NavigationServer3D.map_get_path(get_world_3d().navigation_map, global_position, to, true)
 			_pi = 1
-	var goal := target.global_position
+	var goal := to
 	if _pi < _path.size():
 		goal = _path[_pi]
 		if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() < 0.5:
@@ -252,32 +483,33 @@ func _steer(delta: float, dist: float) -> Vector3:
 		if l < need and l > 0.001:
 			sep += Vector3(g.x, 0, g.z) / l * (1.0 - l / need)
 	var moved := Vector2(get_real_velocity().x, get_real_velocity().z).length()
-	_stuck = _stuck + delta if moved < speed * 0.25 and dist > data.reach else maxf(0.0, _stuck - delta * 2.0)
+	_stuck = _stuck + delta if moved < speed * 0.25 * _pace() and dist > data.reach else maxf(0.0, _stuck - delta * 2.0)
 	if _stuck > 1.2:
 		sep += Vector3(d.z, 0, -d.x) * (1.0 if seed_v > 0.5 else -1.0)
 	var dir := (d + sep * 1.5).normalized()
 	_face(global_position + dir, delta, 7.0)
-	if dist < data.reach * 0.75:
+	if alert and dist < data.reach * 0.75:
 		return sep * 0.8
 	return dir
 
 
 ## Applies damage; returns true when this hit kills.
-func hurt(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float) -> bool:
+func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float, _by: Player) -> bool:
 	if state == DEAD:
 		return false
 	health -= amount
+	if not alert:
+		_notice(true)
 	_poise += amount * (1.6 if head else 1.0)
 	_push += Vector3(dir.x, 0, dir.z).normalized() * knock * (0.15 if data.boss else 0.9)
 	fx.burst("ash", at, -dir)
 	fx.burst("ember", at, -dir)
 	var glow := data.heat + (1.0 - clampf(health / data.health, 0.0, 1.0)) * 0.7
-	for m in _meshes:
-		m.set_instance_shader_parameter("heat", glow)
+	_glow(glow)
 	if health <= 0.0:
 		_die(dir, head)
 		return true
-	if _poise >= data.stagger_at and state != SPAWN:
+	if _poise >= data.stagger_at and state != SPAWN and state != CHARGE:
 		_poise = 0.0
 		var clip: StringName = &"stagger" if amount > 40.0 or data.boss else [&"hit_l", &"hit_r"].pick_random()
 		state = STAGGER

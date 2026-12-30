@@ -4,8 +4,8 @@ config_version=5
 
 config/name="ASHTIDE"
 config/name_localized={"ar": "مدّ الرماد"}
-config/description="Third-person survival shooter set in the harbour of Marsa Nour."
-config/version="0.1.0"
+config/description="Third-person survival horror shooter set in the harbour of Marsa Nour."
+config/version="0.2.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 boot_splash/bg_color=Color(0.02, 0.028, 0.04, 1)

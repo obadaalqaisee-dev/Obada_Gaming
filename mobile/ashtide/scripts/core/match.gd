@@ -1,22 +1,16 @@
 class_name Match
-extends Node3D
+extends GameWorld
 ## One night on Quay 7: intro, five waves with supplies and perks between them, extraction, result.
 
 signal wave_started(index: int, final: bool)
 signal wave_cleared(rest: float)
 signal remaining_changed(n: int)
-signal say(key: String, seconds: float)
-signal objective(key: String)
 signal perk_offer(ids: Array[String])
 signal boss_spawned(who: Ashen)
-signal toast(key: String)
 signal finished(won: bool, stats: Dictionary)
 
 enum Phase { INTRO, REST, WAVE, BOARDING, OVER }
 
-var harbor: Harbor
-var player: Player
-var fx: FX
 var phase := Phase.INTRO
 var wave := -1
 var alive: Array[Ashen] = []
@@ -26,29 +20,23 @@ var headshots := 0
 var score := 0
 var time := 0.0
 var leech := 0.0
-var blast_mult := 1.0
 var perks: Array[String] = []
-var is_on_target := false
 var skip_intro := false
 var rest_left := 0.0
 
 var _spawn_t := 0.0
 var _trickle := 0.0
 var _data := {}
-var _cine: Camera3D
-var _cine_t := 0.0
 var _calm := 0.0
 var _awaiting_perk := false
 var _drops := 0
+var _met_spitter := false
 
 
 func _ready() -> void:
-	for k: String in ["drifter", "sprinter", "hulk"]:
+	for k: String in Waves.KINDS:
 		_data[StringName(k)] = load("res://data/enemies/%s.tres" % k)
-	harbor = Harbor.new()
-	add_child(harbor)
-	fx = FX.new()
-	add_child(fx)
+	_build(false)
 	player = Player.new()
 	player.fx = fx
 	player.match_ref = self
@@ -56,13 +44,6 @@ func _ready() -> void:
 	add_child(player)
 	fx.camera = player.camera
 	player.died.connect(_on_player_died)
-	for b: ExplosiveBarrel in harbor.barrels:
-		b.exploded.connect(_on_barrel)
-	_cine = Camera3D.new()
-	_cine.fov = 52.0
-	_cine.far = 260.0
-	_cine.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_cine)
 
 
 ## Called once the menu fades. The menu itself uses the same scene as a live backdrop.
@@ -208,6 +189,9 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 	a.enter(pos, rise)
 	if a.data.boss:
 		boss_spawned.emit(a)
+	if a.data.ranged and not _met_spitter:
+		_met_spitter = true
+		say.emit("SPITTER_SAY", 5.0)
 	remaining_changed.emit(queue.size() + alive.size())
 
 
@@ -223,6 +207,12 @@ func _rise_point() -> Vector3:
 		if c.distance_to(p) < 1.0 and c.y < 0.6:
 			return Vector3(c.x, 0.05, c.z)
 	return Vector3.ZERO
+
+
+func noise(at: Vector3, radius: float, _by: Player) -> void:
+	for a in alive:
+		if a.global_position.distance_to(at) < radius * a.data.hearing:
+			a.hear(at)
 
 
 func _on_killed(who: Ashen, head: bool) -> void:
@@ -352,117 +342,16 @@ func _finish(won: bool, wait: float) -> void:
 
 
 # ------------------------------------------------------------ hits
-## Closest approach of a ray to a point: returns [distance along ray, miss distance]
-static func _ray_point(o: Vector3, d: Vector3, p: Vector3) -> Vector2:
-	var t := maxf(0.0, (p - o).dot(d))
-	return Vector2(t, (o + d * t).distance_to(p))
+func targets(_shooter: Player) -> Array:
+	return alive
 
 
-## Tests the body as a segment from shin to chest. Returns ray distance or -1.
-func _body_hit(o: Vector3, d: Vector3, a: Ashen) -> float:
-	var top := a.chest_position()
-	var low := a.global_position + Vector3.UP * 0.35
-	var best := -1.0
-	for i in 5:
-		var r := _ray_point(o, d, low.lerp(top, i / 4.0))
-		if r.y < a.data.radius * 0.98 and (best < 0.0 or r.x < best):
-			best = r.x
-	return best
-
-
-func shoot(from: Vector3, dir: Vector3, d: WeaponData, mult: float, effects := true, impact := true) -> Dictionary:
-	var out := {"point": from + dir * d.range_m, "enemy": false, "head": false, "killed": false}
-	var start := from + dir * maxf(0.0, (player.global_position + Vector3.UP * 1.4 - from).dot(dir))
-	var q := PhysicsRayQueryParameters3D.create(start, from + dir * (d.range_m + 4.0), 1)
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	var limit := d.range_m + 4.0
-	if h:
-		limit = from.distance_to(h.position)
-		out.point = h.position
-	var who: Ashen = null
-	var best := limit + 0.15
-	var head := false
-	var floor_t := from.distance_to(start) - 0.3
-	for a in alive:
-		var r := _ray_point(from, dir, a.head_position())
-		if r.y < 0.17 * a.data.height / 1.75 and r.x < best and r.x > floor_t:
-			best = r.x
-			who = a
-			head = true
-		var b := _body_hit(from, dir, a)
-		if b > floor_t and b < best - (0.25 if who == a else 0.0):
-			best = b
-			who = a
-			head = false
-	if who:
-		out.point = from + dir * best
-		out.enemy = true
-		out.head = head
-		var fall := 1.0 - 0.65 * smoothstep(d.falloff_start, d.range_m, best)
-		out.killed = who.hurt(d.damage * mult * fall * (d.head_multiplier if head else 1.0), dir, out.point, head, d.knockback)
-	elif h:
-		if h.collider is ExplosiveBarrel:
-			(h.collider as ExplosiveBarrel).hurt(d.damage * mult)
-		if impact:
-			fx.impact(h.position, h.normal)
-	return out
-
-
-## Gentle bullet magnetism: pulls the shot toward the nearest visible target inside a small cone.
-func assist(from: Vector3, dir: Vector3, cone: float, reach: float) -> Vector3:
-	var best := cone
-	var out := dir
-	for a in alive:
-		var head := a.head_position()
-		var chest := a.chest_position()
-		var to_h := (head - from).normalized()
-		var aim_at := head if dir.angle_to(to_h) < 0.022 else chest
-		var to := aim_at - from
-		var l := to.length()
-		if l > reach:
-			continue
-		var ang := dir.angle_to(to / l)
-		if ang < best and _clear(from, aim_at):
-			best = ang
-			out = to / l
-	return dir.slerp(out, 0.72) if best < cone else dir
-
-
-func _clear(a: Vector3, b: Vector3) -> bool:
-	var s := a + (b - a).normalized() * maxf(0.0, (player.global_position + Vector3.UP * 1.4 - a).dot((b - a).normalized()))
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(s, b, 1)).is_empty()
-
-
-func _update_target() -> void:
-	is_on_target = false
-	if not player.camera.current or not player.alive:
-		return
-	var o := player.camera.global_position
-	var d := player.forward()
-	var reach := player.arsenal.current().data.range_m * 0.8
-	for a in alive:
-		if a.state == Ashen.SPAWN:
-			continue
-		var t := _body_hit(o, d, a)
-		var r := _ray_point(o, d, a.head_position())
-		if r.y < 0.2:
-			t = r.x
-		if t > 0.0 and t < reach and _clear(o, o + d * t):
-			is_on_target = true
-			return
-
-
-func _on_barrel(at: Vector3) -> void:
-	var radius := 4.6 * (1.0 + (blast_mult - 1.0) * 0.6)
-	fx.explode(at, radius)
+func _blast(at: Vector3, radius: float, by: Player) -> void:
 	for a: Ashen in alive.duplicate():
 		var d := a.global_position.distance_to(at)
 		if d < radius:
 			var dir := (a.global_position - at).normalized()
-			a.hurt(260.0 * blast_mult * (1.0 - 0.6 * d / radius), dir, a.chest_position(), false, 7.0)
+			a.take_hit(260.0 * blast_mult * (1.0 - 0.6 * d / radius), dir, a.chest_position(), false, 7.0, by)
 	var pd := player.global_position.distance_to(at)
 	if pd < radius * 0.8:
 		player.hurt(42.0 * (1.0 - pd / radius), at)
-	for b: ExplosiveBarrel in harbor.barrels:
-		if not b.dead and b.global_position.distance_to(at) < radius:
-			b.hurt(100.0)

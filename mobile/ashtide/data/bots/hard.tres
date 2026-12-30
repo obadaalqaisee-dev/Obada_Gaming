@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BotSkill" format=3]
+
+[ext_resource type="Script" path="res://scripts/bots/bot_skill.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"hard"
+reaction = 0.27
+view_range = 44.0
+view_angle = 70.0
+hearing = 1.25
+turn_speed = 7.5
+aim_error = 1.6
+settle_time = 0.55
+recoil_control = 0.85
+head_chance = 0.25
+burst = Vector2i(4, 9)
+burst_pause = Vector2(0.2, 0.5)
+strafe = 0.9
+dodge_chance = 0.3
+teamwork = 0.95

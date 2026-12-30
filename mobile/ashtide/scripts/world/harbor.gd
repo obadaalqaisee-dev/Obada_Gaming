@@ -8,6 +8,7 @@ const HALF := Vector2(22.0, 17.0)      ## playable half extents (x, z)
 const BAYS := [-12.0, 3.0, 12.0]       ## open warehouse doors, zombie entrances
 const BOARD := Vector3(1.0, 0.0, 14.6) ## boarding zone for the finale
 
+var arena := false                     ## rooms: outer gates shut, warehouse open as a second route
 var spawns: Array[Vector3] = []
 var environment: Environment
 var sun: DirectionalLight3D
@@ -18,6 +19,8 @@ var barrels: Array[Node3D] = []
 var _beam: Node3D
 var _flicker: Array = []
 var _optional_lights: Array[Light3D] = []
+var hall: Array = []                   ## entries of _flicker for the warehouse lamps, west to east
+var _ambience: Array[AudioStreamPlayer] = []
 var _probe: ReflectionProbe
 var _ash: CPUParticles3D
 var _noise: Texture2D
@@ -34,6 +37,8 @@ func _ready() -> void:
 	_ground()
 	_buildings()
 	_props()
+	if arena:
+		_arena_dressing()
 	_lamps()
 	_sea()
 	_boundary()
@@ -400,6 +405,23 @@ func _props() -> void:
 		barrels.append(n)
 
 
+## Shuts the outer gates with containers and furnishes the warehouse hall, which joins the two flanks.
+func _arena_dressing() -> void:
+	_container(Vector3(-23.9, 0, -0.8), 90, Color(0.28, 0.44, 0.40))
+	_container(Vector3(24.2, 0, -2.0), 90, Color(0.62, 0.58, 0.50))
+	for c: Array in [["military_crate", -5.4, -19.4, 12], ["military_crate", -5.6, -21.9, -20], ["crate_a", -8.6, -20.2, 30], ["crate_b", -8.4, -21.0, 5],
+			["military_crate", 5.6, -21.7, 24], ["military_crate", 5.2, -19.2, -6], ["crate_b", 8.7, -20.9, 65], ["crate_a", 8.5, -20.0, -12]]:
+		prop(c[0], Vector3(c[1], 0, c[2]), c[3])
+		if c[0] == "military_crate":
+			prop(c[0], Vector3(c[1], 0.31, c[2]), c[3] + 9)
+			prop(c[0], Vector3(c[1], 0.62, c[2]), c[3] - 5)
+	for b: Array in [[-1.9, -22.9, 0], [2.0, -18.6, 4], [-14.6, -20.6, 88], [14.7, -20.4, 92]]:
+		prop("road_barrier", Vector3(b[0], 0, b[1]), b[2])
+	prop("barrel_blue", Vector3(-17.2, 0, -23.0), 0)
+	prop("barrel_blue", Vector3(17.2, 0, -23.0), 40)
+	_omni(Vector3(0, 2.5, -20.8), Color(1.0, 0.74, 0.44), 2.6, 8.0)
+
+
 func _omni(pos: Vector3, color: Color, energy: float, radius: float, optional := false) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = pos
@@ -473,6 +495,7 @@ func _lamps() -> void:
 	for i in BAYS.size():
 		var l := _omni(Vector3(BAYS[i], 2.4, -20.6), Color(1.0, 0.10, 0.05), 3.6, 8.5, i == 1)
 		_flicker.append([l, 3.6, 20.0 + i * 3.0])
+		hall.append(_flicker[-1])
 	_omni(Vector3(26.5, 3.2, -2.0), Color(1.0, 0.62, 0.32), 2.4, 10.0, true)
 	var g := AudioStreamPlayer3D.new()
 	g.stream = Sfx.loop(&"generator_loop")
@@ -487,9 +510,11 @@ func _lamps() -> void:
 		var a := AudioStreamPlayer.new()
 		a.stream = Sfx.loop(s[0])
 		a.volume_db = s[1]
+		a.set_meta("base", s[1])
 		a.bus = &"Effects"
 		a.autoplay = true
 		add_child(a)
+		_ambience.append(a)
 
 
 func _sea() -> void:
@@ -572,6 +597,8 @@ func _boundary() -> void:
 		_box_collider(b[0], b[1])
 	# Only Layth is stopped at the spawn mouths; the Ashen walk through.
 	for b: Array in [[Vector3(-22.2, 2, -0.8), Vector3(0.4, 4, 5)], [Vector3(22.6, 2, -2.0), Vector3(0.4, 4, 6)], [Vector3(0, 2, -17.6), Vector3(37, 4, 0.4)]]:
+		if arena and b[0].x == 0.0:
+			continue
 		var s := BoxShape3D.new()
 		s.size = b[1]
 		var body := _collider(self, s, b[0])
@@ -609,6 +636,12 @@ func apply_quality() -> void:
 			l.shadow_enabled = p.shadow >= 2048
 	for b in _beams:
 		b.visible = p.beams or b.get_parent() == _beam
+
+
+## Wind and sea, relative to their normal level in decibels.
+func ambience_level(db: float) -> void:
+	for a in _ambience:
+		a.volume_db = float(a.get_meta("base")) + db
 
 
 func follow(pos: Vector3) -> void:

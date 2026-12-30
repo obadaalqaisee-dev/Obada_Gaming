@@ -21,3 +21,22 @@ extends Resource
 @export var stagger_at := 45.0
 @export var heat := 0.0
 @export var boss := false
+
+@export_group("Senses")
+@export var view_range := 24.0
+@export var view_angle := 75.0          ## half angle in degrees
+@export var hearing := 1.0              ## multiplies how far noises carry
+@export var flank_chance := 0.35        ## share of this kind that circles instead of walking straight in
+
+@export_group("Ranged")
+@export var ranged := false             ## keeps its distance and throws embers
+@export var keep := Vector2(8.0, 14.0)  ## distance it tries to hold
+@export var throw_damage := 14.0
+@export var throw_speed := 12.0
+@export var burn_time := 3.0
+
+@export_group("Charge")
+@export var charges := false            ## roars, then rushes in a straight line
+@export var charge_speed := 6.4
+@export var charge_time := 1.35
+@export var charge_every := 9.0

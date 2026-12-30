@@ -3,12 +3,18 @@ extends Control
 ## Title, settings, pause, perk choice and results. One screen is shown at a time.
 
 signal play
+signal rooms
+signal quick
+signal watch_opening
+signal start_room
+signal leave_room
 signal resume
 signal restart
 signal to_menu
 signal perk_chosen(id: String)
 signal language_changed
 
+var session: MatchSession       ## set by main; the room and arena screens read it
 var _screen: Control
 var _back: Callable
 var _name := ""
@@ -112,6 +118,15 @@ func title() -> void:
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.pressed.connect(func() -> void: play.emit())
 	v.add_child(b)
+	var rooms_row := HBoxContainer.new()
+	rooms_row.add_theme_constant_override("separation", 12)
+	v.add_child(rooms_row)
+	for a: Array in [["QUICK", quick], ["ROOMS", rooms]]:
+		var rb := UIKit.button(a[0], false, 24)
+		rb.custom_minimum_size = Vector2(174, 62)
+		rb.add_theme_color_override("font_color", UIKit.EMBER)
+		rb.pressed.connect(func() -> void: (a[1] as Signal).emit())
+		rooms_row.add_child(rb)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
@@ -171,15 +186,28 @@ func settings(back: Callable) -> void:
 	_choice(list, "S_AUTO", [true, false], ["ON", "OFF"], "auto_fire")
 	_choice(list, "S_INV", [true, false], ["ON", "OFF"], "invert_y")
 	_choice(list, "S_VIB", [true, false], ["ON", "OFF"], "vibration")
+	_slider(list, "S_SHAKE", 0.0, 1.0, "camera_shake")
+	_choice(list, "S_CALM", [true, false], ["ON", "OFF"], "calm_scares")
+	_slider(list, "S_BUTTONS", 0.8, 1.35, "button_scale")
 	_slider(list, "S_MUSIC", 0.0, 1.0, "music")
 	_slider(list, "S_SFX", 0.0, 1.0, "effects")
+	_choice(list, "S_MUTE", [true, false], ["ON", "OFF"], "muted")
+	_choice(list, "S_INTRO", [true, false], ["ON", "OFF"], "play_intro")
 	_choice(list, "S_SHOWFPS", [true, false], ["ON", "OFF"], "show_fps")
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 14)
+	v.add_child(foot)
 	var b := UIKit.button("BACK", true)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(func() -> void:
 		Settings.save_file()
 		_back.call())
-	v.add_child(b)
+	foot.add_child(b)
+	if _back == title:
+		for a: Array in [["S_REPLAY", func() -> void: watch_opening.emit()], ["CREDITS", credits]]:
+			var x := UIKit.button(a[0], false, 22)
+			x.pressed.connect(a[1])
+			foot.add_child(x)
 	_focus(b)
 
 
@@ -226,6 +254,169 @@ func _slider(list: Control, key: String, lo: float, hi: float, prop: String) -> 
 		if prop != "sensitivity":
 			Settings.apply())
 	h.add_child(s)
+
+
+func credits() -> void:
+	var v := _center(_open("credits", 0.88))
+	v.add_child(UIKit.label("CREDITS", 34, UIKit.PALE, 800))
+	var pc := PanelContainer.new()
+	v.add_child(pc)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(1060, 450)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pc.add_child(sc)
+	var l := UIKit.label(FileAccess.get_file_as_string("res://data/credits.txt") + "\n\n" + Engine.get_license_text(), 15, UIKit.PALE, 500, HORIZONTAL_ALIGNMENT_LEFT)
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.text_direction = Control.TEXT_DIRECTION_LTR
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(l)
+	var b := UIKit.button("BACK", true)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func() -> void: settings(title))
+	v.add_child(b)
+
+
+# ------------------------------------------------------------ rooms
+## Every control writes a RoomConfig through the session, then redraws the seats from what the session accepted.
+func room() -> void:
+	var s := _open("room", 0.80)
+	var v := _center(s)
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(UIKit.label("ROOM_TITLE", 32, UIKit.PALE, 800))
+	v.add_child(UIKit.label("ROOM_NOTE", 16, UIKit.DIM, 500))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	v.add_child(h)
+	var left := PanelContainer.new()
+	h.add_child(left)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size = Vector2(690, 0)
+	list.add_theme_constant_override("separation", 7)
+	left.add_child(list)
+	var c := session.config
+	var modes: Array = RoomConfig.MODES
+	_room_choice(list, "R_MODE", modes, modes.map(func(m: String) -> String: return (load("res://data/modes/%s.tres" % m) as ModeData).name_key), "mode", 200)
+	var brief := UIKit.label(c.mode_data().brief_key, 15, UIKit.EMBER, 500)
+	list.add_child(brief)
+	_room_choice(list, "R_MAP", RoomConfig.MAPS, [c.map_data().name_key], "map", 200)
+	_room_choice(list, "R_TEAM", [0, 1], ["TEAM_0", "TEAM_1"], "team", 200)
+	_room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 78)
+	_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 78)
+	_room_choice(list, "R_SKILL", RoomConfig.SKILLS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "skill", 120)
+	var d := c.mode_data()
+	_room_choice(list, "R_TIME", d.minute_choices, d.minute_choices.map(func(n: int) -> String: return str(n)), "minutes", 78)
+	_room_choice(list, "R_LIMIT", d.limit_choices, d.limit_choices.map(func(n: int) -> String: return str(n)), "limit", 78)
+	var right := PanelContainer.new()
+	h.add_child(right)
+	var seats := VBoxContainer.new()
+	seats.custom_minimum_size = Vector2(330, 0)
+	seats.add_theme_constant_override("separation", 5)
+	right.add_child(seats)
+	for t in 2:
+		if t == 1:
+			var gap := Control.new()
+			gap.custom_minimum_size.y = 8
+			seats.add_child(gap)
+		seats.add_child(UIKit.label("TEAM_%d" % t, 21, ArenaMatch.COLORS[t], 800, HORIZONTAL_ALIGNMENT_LEFT))
+		for m in session.crew(t):
+			var r := HBoxContainer.new()
+			var n := UIKit.label(m.name_key, 19, UIKit.PALE, 600, HORIZONTAL_ALIGNMENT_LEFT)
+			n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(n)
+			r.add_child(UIKit.label("BOT" if m.bot else "YOU", 15, UIKit.DIM if m.bot else UIKit.EMBER, 700))
+			seats.add_child(r)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var go := UIKit.button("START_MATCH", true, 28)
+	go.custom_minimum_size = Vector2(340, 66)
+	go.pressed.connect(func() -> void: start_room.emit())
+	row.add_child(go)
+	var out := UIKit.button("LEAVE_ROOM", false, 22)
+	out.custom_minimum_size = Vector2(220, 66)
+	out.pressed.connect(func() -> void: leave_room.emit())
+	row.add_child(out)
+	_focus(go)
+
+
+func _room_choice(list: Control, key: String, values: Array, names: Array, prop: String, width: int) -> void:
+	var h := _row(list, key)
+	for i in values.size():
+		var b := Button.new()
+		b.toggle_mode = true
+		b.text = names[i]
+		b.custom_minimum_size = Vector2(width, 46)
+		b.add_theme_font_size_override("font_size", 18)
+		b.set_pressed_no_signal(session.config.get(prop) == values[i])
+		b.pressed.connect(func() -> void:
+			Sfx.play(&"click", -8.0)
+			var c := RoomConfig.from_dict(session.config.to_dict())
+			if prop == "mode":
+				c.set_mode(values[i])
+			else:
+				c.set(prop, values[i])
+			session.update_config(c)
+			Settings.room = session.config.to_dict()
+			room()
+			_screen.modulate.a = 1.0)
+		h.add_child(b)
+
+
+func arena_result(r: Dictionary) -> void:
+	var v := _center(_open("arena_result", 0.70))
+	v.add_theme_constant_override("separation", 8)
+	var draw: bool = r.winner < 0
+	v.add_child(UIKit.label("A_DRAW" if draw else ("A_WIN" if r.won else "A_LOSE"), 54, UIKit.PALE if draw else (UIKit.GOOD if r.won else UIKit.BAD), 900))
+	v.add_child(UIKit.label("BY_LIMIT" if r.by_limit else "BY_TIME", 18, UIKit.DIM, 500))
+	var sc := HBoxContainer.new()
+	sc.alignment = BoxContainer.ALIGNMENT_CENTER
+	sc.add_theme_constant_override("separation", 22)
+	v.add_child(sc)
+	var order := [r.team, 1 - int(r.team)]
+	for i in 2:
+		var n := UIKit.number(50, ArenaMatch.COLORS[order[i]])
+		n.text = str(r.scores[order[i]])
+		sc.add_child(n)
+		if i == 0:
+			sc.add_child(UIKit.number(34, UIKit.DIM))
+			(sc.get_child(-1) as Label).text = ":"
+	var pc := PanelContainer.new()
+	v.add_child(pc)
+	var g := GridContainer.new()
+	var zones: bool = r.mode == "domination"
+	var heads := ["C_NAME", "C_K", "C_D", "C_A"] + (["C_Z"] if zones else []) + ["C_P"]
+	g.columns = heads.size()
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 3)
+	pc.add_child(g)
+	for k: String in heads:
+		g.add_child(UIKit.label(k, 15, UIKit.DIM))
+	for t: int in order:
+		var crew: Array = r.seats.filter(func(m: Dictionary) -> bool: return m.team == t)
+		var pts := func(m: Dictionary) -> int: return m.kills * 100 + m.assists * 40 + m.captures * 150
+		crew.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return pts.call(a) > pts.call(b))
+		for m: Dictionary in crew:
+			var own: bool = m.id == session.me
+			var n := UIKit.label(m.name, 18, UIKit.PALE if own else ArenaMatch.COLORS[t], 900 if own else 600, HORIZONTAL_ALIGNMENT_LEFT)
+			n.custom_minimum_size.x = 210
+			g.add_child(n)
+			for x: int in [m.kills, m.deaths, m.assists] + ([m.captures] if zones else []) + [pts.call(m)]:
+				var l := UIKit.number(17, UIKit.PALE if own else UIKit.DIM)
+				l.text = str(x)
+				g.add_child(l)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	for a: Array in [["RESTART", restart, true], ["ROOM_BACK", rooms, false], ["MENU", to_menu, false]]:
+		var b := UIKit.button(a[0], a[2], 23)
+		b.custom_minimum_size = Vector2(230, 60)
+		b.pressed.connect(func() -> void: (a[1] as Signal).emit())
+		row.add_child(b)
+		if a[2]:
+			_focus(b)
 
 
 # ------------------------------------------------------------ pause / perks / result

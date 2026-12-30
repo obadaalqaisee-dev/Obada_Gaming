@@ -83,6 +83,14 @@ func at(n: StringName, pos: Vector3, db := 0.0, pitch := 1.0, min_gap := 0.0) ->
 	p.play()
 
 
+## Cuts every one-shot at once.
+func hush() -> void:
+	for p in _p2:
+		p.stop()
+	for p in _p3:
+		p.stop()
+
+
 func loop(n: StringName) -> AudioStream:
 	var s := stream(n)
 	if s is AudioStreamOggVorbis:

@@ -16,10 +16,11 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	Settings.persist = false
+	Settings.play_intro = false
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "combat", "win", "lose", "ui", "balance"]:
-		if (only.is_empty() and t != "balance") or (not only.is_empty() and only[0] == t):
+	for t: String in ["units", "rules", "session", "combat", "senses", "tdm", "domination", "opening", "rooms", "win", "lose", "ui", "balance", "arena_balance"]:
+		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
 	print("RESULT passed=%d failed=%d" % [passed, failed])
@@ -31,7 +32,8 @@ func _match() -> Match:
 	add_child(m)
 	for i in 60:
 		await get_tree().physics_frame
-		if NavigationServer3D.map_get_iteration_id(m.get_world_3d().navigation_map) > 1:
+		# regions join the map on a worker thread, so ask for a real path instead of counting iterations
+		if NavigationServer3D.map_get_path(m.get_world_3d().navigation_map, m.harbor.spawns[0], Vector3(0, 0.05, 11.2), true).size() > 1:
 			break
 	return m
 
@@ -47,7 +49,7 @@ func test_units() -> void:
 		check(Loc.T.has("PERK_" + id) and Loc.T.has("PERK_%s_D" % id), "perk text " + id)
 	for i in Waves.LIST.size():
 		var w := Waves.LIST[i]
-		check(Waves.order(i).size() == int(w.get("drifter", 0)) + int(w.get("sprinter", 0)) + int(w.get("hulk", 0)), "wave %d size" % i)
+		check(Waves.order(i).size() == Waves.KINDS.reduce(func(n: int, k: String) -> int: return n + int(w.get(k, 0)), 0), "wave %d size" % i)
 		check(Loc.T.has(w.say), "wave line %d" % i)
 	var a := Arsenal.new()
 	add_child(a)
@@ -231,4 +233,351 @@ func test_ui() -> void:
 	await _wait(1.5)
 	check(not get_tree().paused and main.game.kills == 0 and main.game.player.alive, "restart gives a fresh match")
 	main.queue_free()
+	await get_tree().process_frame
+
+
+# ------------------------------------------------------------ rooms
+func _rules(mode: String, limit: int, seconds: float) -> ModeRules:
+	var d: ModeData = load("res://data/modes/%s.tres" % mode)
+	var r: ModeRules = d.rules.new()
+	r.setup(d, limit, seconds, 3 if d.uses_points else 0)
+	return r
+
+
+func test_rules() -> void:
+	var r := _rules("tdm", 3, 10.0)
+	r.elimination(0, 1)
+	r.elimination(1, 1)
+	r.elimination(-1, 0)
+	check(r.scores == [1, 0], "only opponents score")
+	r.elimination(0, 1)
+	r.elimination(0, 1)
+	r.elimination(1, 0)
+	check(r.over and r.winner == 0 and r.by_limit and r.scores == [3, 0], "the limit ends the match and freezes the score")
+	r = _rules("tdm", 9, 1.0)
+	r.elimination(1, 0)
+	r.tick(1.1, [])
+	check(r.over and r.winner == 1 and not r.by_limit, "the leader wins on time")
+	r = _rules("tdm", 9, 1.0)
+	r.tick(1.1, [])
+	check(r.over and r.winner == ModeRules.DRAW, "level scores are a draw")
+
+	var none := [[0, 0], [0, 0], [0, 0]]
+	r = _rules("domination", 20, 300.0)
+	for i in 65:
+		r.tick(0.1, [[1, 0], [0, 0], [0, 0]])
+	check(r.points[0].owner == 0 and r.events.size() == 1 and r.events[0].type == "captured", "standing in a neutral zone takes it")
+	var before: int = r.scores[0]
+	for i in 30:
+		r.tick(0.1, none)
+	check(r.scores[0] >= before + 1 and r.scores[1] == 0 and r.points[0].owner == 0, "a held zone keeps paying when empty")
+	for i in 40:
+		r.tick(0.1, [[1, 1], [0, 0], [0, 0]])
+	check(r.points[0].owner == 0 and r.points[0].contested, "a contested zone does not move")
+	r.events.clear()
+	for i in 70:
+		r.tick(0.1, [[0, 1], [0, 0], [0, 0]])
+	check(r.points[0].owner == -1 and r.events[0].type == "lost" and r.events[0].team == 0, "an enemy first breaks the hold")
+	for i in 70:
+		r.tick(0.1, [[0, 1], [0, 0], [0, 0]])
+	check(r.points[0].owner == 1, "then takes the zone")
+	var solo := CapturePoint.new()
+	var trio := CapturePoint.new()
+	solo.tick(1.0, [1, 0], 6.0)
+	trio.tick(1.0, [3, 0], 6.0)
+	check(absf(trio.control) > absf(solo.control) * 1.8, "more people take a zone faster")
+	for i in 3000:
+		r.tick(0.1, [[0, 1], [0, 1], [0, 0]])
+	check(r.over and r.winner == 1 and r.scores[1] == 20, "zones win the match at the limit, never past it")
+
+
+func test_session() -> void:
+	var base := MatchSession.new()
+	check(base.create_room(RoomConfig.new()) == ERR_UNAVAILABLE and base.start_match() == ERR_UNAVAILABLE, "the bare interface does nothing")
+	var s := LocalSession.new()
+	check(not s.is_online() and s.join_room("ABCD") == ERR_UNAVAILABLE, "a local room cannot be joined and says so")
+	check(s.start_match() == ERR_UNAVAILABLE, "no match without a room")
+	var c := RoomConfig.from_dict({"mode": "nope", "mates": 99, "foes": -4, "limit": 7, "minutes": "x", "skill": "god", "team": 5, "junk": 1})
+	check(c.mode == "tdm" and c.mates == 3 and c.foes == 1 and c.limit == 35 and c.minutes == 5 and c.skill == "normal" and c.team == 1, "bad settings are pulled back to playable ones")
+	check(RoomConfig.from_dict(c.to_dict()).to_dict() == c.to_dict(), "settings survive a round trip")
+	c.foes = 4
+	check(s.create_room(c) == OK and s.members.size() == 8, "seats are filled")
+	check(s.crew(1).size() == 4 and not s.member(s.me).bot and s.member(s.me).team == 1, "the player sits with the chosen crew")
+	s.choose_team(0)
+	check(s.member(s.me).team == 0 and s.crew(0).size() == 4, "changing crew reseats the room")
+	c = RoomConfig.from_dict(s.config.to_dict())
+	c.mates = 0
+	s.update_config(c)
+	check(s.crew(0).size() == 1 and s.crew(1).size() == 4, "solo against bots")
+	check(s.start_match() == OK and s.update_config(c) == ERR_UNAVAILABLE, "settings lock once the match runs")
+	s.publish_state({"scores": [1, 0]})
+	check(s.state.scores == [1, 0], "snapshots arrive through the session")
+	s.publish_result({"winner": 0})
+	s.publish_state({"scores": [9, 9]})
+	check(s.state.scores == [1, 0] and s.status == MatchSession.Status.RESULT, "nothing changes after the result")
+	s.leave_room()
+	check(s.status == MatchSession.Status.IDLE and s.members.is_empty(), "leaving empties the room")
+
+
+## Plays a whole room match with a bot in the player's seat as well.
+func _arena(mode: String, skill: String, minutes: int, limit: int, team := 0, mates := 3, foes := 4) -> Dictionary:
+	var s := LocalSession.new()
+	var c := RoomConfig.new()
+	c.set_mode(mode)
+	c.skill = skill
+	c.mates = mates
+	c.foes = foes
+	c.team = team
+	s.create_room(c)
+	s.config.minutes = minutes
+	s.config.limit = limit
+	var a := ArenaMatch.create(s)
+	s.start_match()
+	add_child(a)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	a.add_brain(a.player)
+	var out := {"done": false, "stuck": 0, "outside": 0, "respawn_seen": 0, "samples": 0, "far": 0.0}
+	s.ended.connect(func(r: Dictionary) -> void: out.merge({"done": true, "result": r}, true))
+	a.begin()
+	var born := {}
+	var last := {}
+	var t := 0.0
+	while not out.done and t < minutes * 60.0 + 20.0:
+		await _wait(1.0)
+		t += 1.0
+		for p in a.people:
+			if absf(p.global_position.x) > 23.0 or p.global_position.z > 17.0 or p.global_position.z < -24.5 or p.global_position.y < -0.6:
+				out.outside += 1
+			if p.alive and last.has(p) and a.phase == ArenaMatch.Phase.LIVE:
+				out.samples += 1
+				out.far += p.global_position.distance_to(last[p])
+			if not p.alive:
+				born[p] = true
+			elif born.has(p):
+				out.respawn_seen += 1
+				born.erase(p)
+			last[p] = p.global_position
+	var shots := 0
+	var hits := 0
+	for p in a.people:
+		shots += p.shots
+		hits += p.hits
+	out.accuracy = float(hits) / maxf(1.0, shots)
+	out.shots = shots
+	out.pace = out.far / maxf(1.0, out.samples)
+	out.peak_nodes = get_tree().get_node_count()
+	a.queue_free()
+	await get_tree().process_frame
+	return out
+
+
+func _report(o: Dictionary) -> void:
+	print("score %s  time %.0f  accuracy %.2f  shots %d  pace %.1f m/s  respawns %d" % [o.result.scores, o.result.duration, o.accuracy, o.shots, o.pace, o.respawn_seen])
+	for m: Dictionary in o.result.seats:
+		print("  %-12s team %d  %2d / %2d / %2d  zones %d" % [m.name, m.team, m.kills, m.deaths, m.assists, m.captures])
+
+
+func _arena_checks(o: Dictionary) -> void:
+	check(o.done, "the match reaches a result")
+	if not o.done:
+		return
+	_report(o)
+	check(o.outside == 0, "nobody leaves the map (%d)" % o.outside)
+	check(o.respawn_seen > 0, "people come back after falling")
+	check(o.pace > 1.2, "bots keep moving")
+	check(o.accuracy > 0.08 and o.accuracy < 0.55, "bot aim is human, neither blind nor perfect (%.2f)" % o.accuracy)
+	var k := 0
+	var d := 0
+	for m: Dictionary in o.result.seats:
+		k += m.kills
+		d += m.deaths
+	check(k > 5 and k <= d, "kills and deaths add up (%d / %d)" % [k, d])
+
+
+func test_tdm() -> void:
+	var o := await _arena("tdm", "normal", 3, 15)
+	_arena_checks(o)
+	if o.done:
+		var sum := [0, 0]
+		for m: Dictionary in o.result.seats:
+			sum[m.team] += m.kills
+		check(o.result.scores[0] == sum[0] and o.result.scores[1] == sum[1], "the score equals the eliminations")
+
+
+func test_domination() -> void:
+	var o := await _arena("domination", "normal", 3, 75)
+	_arena_checks(o)
+	if o.done:
+		var z := 0
+		for m: Dictionary in o.result.seats:
+			z += m.captures
+		check(z >= 3 and o.result.scores[0] + o.result.scores[1] > 40, "bots play the zones (%d captures)" % z)
+
+
+## Not part of the default run: match scores to compare the two sides. -- arena_balance <seed> [swap]
+func test_arena_balance() -> void:
+	var map: MapData = load("res://data/maps/quay7.tres")
+	if "swap" in OS.get_cmdline_user_args():
+		var x := map.spawns_a
+		map.spawns_a = map.spawns_b
+		map.spawns_b = x
+	for mode: String in ["tdm", "domination"]:
+		var o := await _arena(mode, "normal", 5, 40 if mode == "tdm" else 200, randi() % 2)
+		var caps := [0, 0]
+		for m: Dictionary in o.result.seats:
+			caps[m.team] += m.captures
+		print("%s %s zones %s %.0fs" % [mode, o.result.scores, caps, o.result.duration])
+
+
+func _tap() -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.position = Vector2(500, 300)
+	e.pressed = true
+	return e
+
+
+func test_opening() -> void:
+	check(Branding.current().presenter != "", "the presenter name is set in one resource")
+	for calm: bool in [false, true]:
+		Settings.calm_scares = calm
+		var m := await _match()
+		m.set_meta("menu", true)
+		var env := m.harbor.environment
+		var fog := env.fog_density
+		var o := Opening.create(m)
+		var ended := [false]
+		o.finished.connect(func() -> void: ended[0] = true)
+		m.add_child(o)
+		var beats := {}
+		var t := 0.0
+		while not ended[0] and t < 40.0:
+			await get_tree().process_frame
+			t += 1.0 / 60.0
+			beats[o.beat] = true
+		check(ended[0] and t < 24.0, "the opening ends by itself (%.1fs)" % t)
+		check(beats.has("name") and beats.has("silence") and beats.has("hall") and beats.has("dark") and beats.has("scare"), "every part plays")
+		check(is_equal_approx(env.fog_density, fog), "the harbour is restored")
+		m.queue_free()
+		await get_tree().process_frame
+	Settings.calm_scares = false
+
+
+func test_rooms() -> void:
+	Settings.play_intro = true
+	Settings.room = {}
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _wait(2.0)
+	check(main.opening != null and main.menus.current() == "", "the opening plays at launch")
+	main._unhandled_input(_tap())
+	await _wait(1.5)
+	check(main.opening == null and main.menus.current() == "title", "a tap skips to the title")
+	main.menus.rooms.emit()
+	await _wait(0.3)
+	check(main.menus.current() == "room" and main.session.members.size() == 8, "the room opens with its seats")
+	var c := RoomConfig.from_dict(main.session.config.to_dict())
+	c.set_mode("domination")
+	c.team = 1
+	c.mates = 1
+	c.foes = 2
+	main.session.update_config(c)
+	main.menus.start_room.emit()
+	await _wait(6.5)
+	var a: ArenaMatch = main.game
+	check(a.phase == ArenaMatch.Phase.LIVE and a.player.control and a.player.team == 1 and a.people.size() == 4, "the match starts as configured")
+	check(main.session.state.points.size() == 3 and main.hud.arena.visible, "the overlay has the zones")
+	main._pause()
+	var left: float = a.rules.time_left
+	await get_tree().create_timer(0.5, true).timeout
+	check(get_tree().paused and main.menus.current() == "pause" and is_equal_approx(left, a.rules.time_left), "pausing stops the clock")
+	main._resume()
+	a.player.shield = 0.0
+	a.player.hurt(500.0, Vector3.ZERO, a.people[2])
+	await _wait(0.3)
+	check(not a.player.alive and a.people[2].member.kills == 1, "a fall is credited")
+	await _wait(a.mode.respawn_time + 0.4)
+	check(a.player.alive and a.player.health == a.player.max_health and a.player.animator.tree.active, "the player comes back ready to fight")
+	main._pause()
+	main.menus.restart.emit()
+	await _wait(2.0)
+	check(main.game != a and not get_tree().paused and main.game.time < 3.0 and main.session.member(0).deaths == 0, "restart gives a clean match")
+	main.game._warm = 0.0
+	await _wait(0.2)
+	main.game.rules.scores[1] = main.game.rules.limit
+	main.game.rules._finish(true)
+	await _wait(4.5)
+	check(main.menus.current() == "arena_result" and main.session.result.won, "the result screen follows")
+	main.menus.rooms.emit()
+	await _wait(1.5)
+	check(main.menus.current() == "room" and main.game is Match and main.session.config.mode == "domination", "back to the room with its settings")
+	main._back()
+	await _wait(1.8)
+	check(main.menus.current() == "title" and main.session.status == MatchSession.Status.IDLE, "leaving returns to the title")
+	main.menus.play.emit()
+	await _wait(1.5)
+	check(main.game is Match and main.game.in_intro() and main.opening == null, "the night still starts, without the opening")
+	main.queue_free()
+	Settings.play_intro = false
+	Settings.room = {}
+	await get_tree().process_frame
+
+
+## The Ashen act on what they saw or heard, not on where the player is.
+func test_senses() -> void:
+	var m := await _match()
+	m.set_physics_process(false)
+	var p := m.player
+	p.control = false
+	p.global_position = Vector3(-1.0, 0.05, 14.0)
+	m._spawn(&"drifter", 0.0)
+	var a := m.alive[0]
+	a.global_position = Vector3(0, 0.05, -21.0)           # deep in the warehouse, walls between them
+	a.known = Vector3(0, 0, -21.0)
+	await _wait(1.0)
+	check(not a.alert and a.state == Ashen.SEARCH, "with nothing seen or heard it searches")
+	m.noise(Vector3(12, 0, -10), 60.0, p)
+	check(a.known.distance_to(Vector3(12, 0, -10)) < 3.0 and a.state == Ashen.CHASE, "a noise draws it to the noise, not to the player")
+	a.global_position = Vector3(-1.0, 0.05, 4.0)
+	a.known = p.global_position
+	a._model.rotation.y = PI                              # back turned
+	a._look = 0.0
+	a._sense(0.1, 10.0)
+	check(not a.alert, "it does not see behind itself")
+	a._model.rotation.y = 0.0
+	a._look = 0.0
+	a._sense(0.1, 10.0)
+	check(a.alert, "it sees a clear target ahead")
+	a.take_hit(9999.0, Vector3.FORWARD, a.chest_position(), false, 0.0, p)
+
+	m._spawn(&"spitter", 0.0)
+	var s := m.alive[0]
+	s.global_position = Vector3(-1.0, 0.05, 3.0)
+	s._model.rotation.y = 0.0
+	s._cool = 0.0
+	p.control = true
+	await _wait(3.2)
+	check(p.health < p.max_health, "an ember reaches someone who stands still")
+	check(s.global_position.distance_to(p.global_position) > 6.0, "the spitter keeps its distance")
+	s._cool = 0.0
+	s.state = Ashen.CHASE
+	await _wait(0.3)
+	check(s.state == Ashen.ATTACK, "it winds up in the open")
+	s.take_hit(30.0, Vector3.BACK, s.chest_position(), false, 0.0, p)
+	check(s.state == Ashen.STAGGER, "a solid hit interrupts the throw")
+	s.take_hit(9999.0, Vector3.BACK, s.chest_position(), false, 0.0, p)
+
+	p.global_position = Vector3(-1.0, 0.05, 6.0)
+	m._spawn(&"hulk", 0.0)
+	var h := m.alive[0]
+	h.global_position = Vector3(-1.0, 0.05, -4.0)
+	h._model.rotation.y = 0.0
+	h._charge_cd = 0.0
+	p.control = false
+	var seen := {}
+	for i in 40:
+		await _wait(0.1)
+		seen[h.state] = true
+	check(seen.has(Ashen.ROAR) and seen.has(Ashen.CHARGE), "the hulk warns, then rushes")
+	m.queue_free()
 	await get_tree().process_frame

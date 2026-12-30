@@ -23,3 +23,5 @@ score = 1500
 stagger_at = 420.0
 heat = 0.8
 boss = true
+charges = true
+flank_chance = 0.0

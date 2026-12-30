@@ -13,7 +13,8 @@ var _tracers: Array[MeshInstance3D] = []
 var _ti := 0
 var _decals: Array[Decal] = []
 var _di := 0
-var _flash: MeshInstance3D
+var _flashes: Array[MeshInstance3D] = []
+var _fi := 0
 
 
 func _ready() -> void:
@@ -37,7 +38,7 @@ func _ready() -> void:
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1, 1)
 	qm.orientation = PlaneMesh.FACE_Y
-	for i in 12:
+	for i in 18:
 		var t := MeshInstance3D.new()
 		t.mesh = qm
 		t.material_override = tm
@@ -53,19 +54,21 @@ func _ready() -> void:
 		d.visible = false
 		add_child(d)
 		_decals.append(d)
-	_flash = MeshInstance3D.new()
 	var fm := QuadMesh.new()
 	fm.size = Vector2(0.5, 0.5)
-	_flash.mesh = fm
 	var m := _mat("muzzle", true)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	m.billboard_keep_scale = true
 	m.albedo_color = Color(1, 0.72, 0.36)
-	_flash.material_override = m
-	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_flash.visible = false
-	_flash.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_flash)
+	for i in 4:                            # several people can fire in the same instant
+		var f := MeshInstance3D.new()
+		f.mesh = fm
+		f.material_override = m
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.visible = false
+		f.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(f)
+		_flashes.append(f)
 
 
 func _mat(tex: String, add: bool) -> StandardMaterial3D:
@@ -159,10 +162,12 @@ func light(pos: Vector3, color: Color, energy: float, radius: float, time: float
 
 
 func muzzle(pos: Vector3, size: float) -> void:
-	_flash.global_position = pos
-	_flash.scale = Vector3.ONE * size * randf_range(0.8, 1.25)
-	_flash.visible = true
-	get_tree().create_timer(0.045, false).timeout.connect(_flash.hide)
+	var f := _flashes[_fi]
+	_fi = (_fi + 1) % _flashes.size()
+	f.global_position = pos
+	f.scale = Vector3.ONE * size * randf_range(0.8, 1.25)
+	f.visible = true
+	get_tree().create_timer(0.045, false).timeout.connect(f.hide)
 	light(pos, Color(1, 0.68, 0.36), 3.2 * size, 8.0, 0.09)
 
 
@@ -217,7 +222,7 @@ func explode(pos: Vector3, radius: float) -> void:
 
 
 func add_shake(v: float) -> void:
-	shake = minf(1.0, shake + v)
+	shake = minf(1.0, shake + v * Settings.camera_shake * (0.4 if Settings.calm_scares else 1.0))
 
 
 func _process(delta: float) -> void:

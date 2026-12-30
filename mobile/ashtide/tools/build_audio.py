@@ -1,6 +1,7 @@
 """Synthesises the ASHTIDE score, guns and horns, and copies the CC0 foley.
 
 usage: python3 build_audio.py <game-sound-effects sounds dir> <out dir>    (needs numpy, ffmpeg)
+       python3 build_audio.py synth <out dir>    only the synthesised opening, arena and spitter sounds
 """
 import os, shutil, subprocess, sys
 import numpy as np
@@ -86,7 +87,59 @@ def score():
     wet = np.stack([verb(m[i], 1.6, .16, 1) for i in (0, 1)]); save('music_combat', wrap(np.tanh(wet * .9), L), .75, 3)
 
 
+def sweep(f0, f1, d, curve=1.0):
+    x = t(d); f = f0 + (f1 - f0) * (x / d) ** curve; return np.sin(2 * np.pi * np.cumsum(f) / SR)
+
+
+def opening():
+    """Sounds for the opening. All synthesised here."""
+    # slow swell under the name: stacked fifths over a deep bed, opening up in brightness
+    d = 7.5; x = t(d); up = np.minimum(1, x / 3.2) ** 1.6 * np.minimum(1, (d - x) / 1.2)
+    bed = chord([36.71, 55, 73.42, 110], d, .003, 7, 4); top = chord([146.83, 220, 293.66, 440], d, .005, 10, 4)
+    sw = bed * up * .5 + top * (np.clip((x - 1.4) / 2.4, 0, 1) ** 2 * np.minimum(1, (d - x) / 1.6)) * .16
+    bell = sum(np.sin(2 * np.pi * f * x) * np.exp(-np.maximum(0, x - 2.6) * k) * (x > 2.6) * g for f, k, g in ((293.66, 1.1, .5), (441.2, 1.5, .35), (733, 2.2, .22), (1174, 3.1, .12)))
+    save('name_swell', np.stack([verb(sw[i] + bell * .8 + band(noise(len(x)), 60, 400) * up * .10, 4.5, .5, 2.5) for i in (0, 1)]), .85, 4)
+    # low room tone with a slow beat between two detuned tones, loops cleanly over 8 s
+    d = 8; x = t(d); hum = sum(np.sin(2 * np.pi * f * x) * g for f, g in ((38, 1), (38.5, .9), (57, .35), (76.25, .2))); air = band(noise(len(x) + SR), 70, 420)
+    a = air[:len(x)].copy(); k = np.linspace(0, 1, SR); a[:SR] = a[:SR] * k + air[len(x):] * (1 - k); save('dread_loop', hum * .5 + a * .22, .6, 3)
+    # metal groaning far away
+    d = 2.8; x = t(d); g = sum(np.sin(2 * np.pi * np.cumsum(f * (1 + .06 * np.sin(2 * np.pi * r * x + p) + .03 * np.sin(2 * np.pi * r * 3.1 * x))) / SR) * a for f, r, p, a in ((163, .7, 0, 1), (241, .9, 1, .7), (397, 1.3, 2, .45), (612, .6, 3, .3)))
+    save('creak', verb(band(g * (1 + .6 * band(noise(len(x)), 8, 40) * 3) * np.minimum(1, x / .5) * np.minimum(1, (d - x) / 1.2), 120, 2400), 3.5, .8, 2.5, 120, 2600), .6)
+    # one heavy dragged step
+    x = t(.9); st = np.sin(2 * np.pi * (52 * x + 5 * (1 - np.exp(-x / .02)))) * env(len(x), .002, .07) + band(noise(len(x)), 300, 2600) * np.clip((x - .18) / .1, 0, 1) * np.exp(-np.maximum(0, x - .25) * 7) * .22
+    save('drag_step', verb(st, 2.6, .7, 1.6, 80, 2200), .7)
+    # breath close to the ear
+    d = 2.6; x = t(d); inh = np.exp(-((x - .55) / .28) ** 2); out = np.exp(-((x - 1.65) / .42) ** 2); n = noise(len(x))
+    v = band(n, 500, 2300) * inh * .5 + band(n, 220, 1500) * out + band(n, 70, 240) * out * (1 + .8 * np.sign(np.sin(2 * np.pi * 27 * x))) * .7
+    save('near_breath', np.stack([v, .55 * np.roll(v, 24)]), .75)
+    # power dying: a tone sliding down into nothing
+    d = 1.6; x = t(d); save('lights_out', verb((np.tanh(sweep(190, 28, d, .6) * 2) * .6 + np.sin(2 * np.pi * 50 * x) * .3) * np.exp(-x * 1.7) + band(noise(len(x)), 1500, 7000) * env(len(x), .0005, .03), 2.4, .4, 1.4), .85)
+    # the hit: a torn, falling shriek over a sub drop. One event, no repeats
+    d = 2.2; x = t(d); vib = 1 + .035 * np.sin(2 * np.pi * 31 * x); sh = np.zeros(len(x))
+    for f, g in ((620, 1), (655, .9), (931, .7), (1387, .5), (1960, .35)): sh += np.sin(2 * np.pi * np.cumsum(f * vib * (1 - .28 * (x / d) ** .7)) / SR + 3 * band(noise(len(x)), 30, 120)) * g
+    sh = np.tanh(sh * 1.6) * np.minimum(1, x / .012) * np.exp(-x * 2.4); sub = np.sin(2 * np.pi * np.cumsum(70 * np.exp(-x * 1.3) + 26) / SR) * np.minimum(1, x / .004) * np.exp(-x * 1.8)
+    y = sh * .5 + sub + band(noise(len(x)), 200, 5000) * env(len(x), .001, .18) * .7
+    save('scare', np.stack([verb(np.roll(y, k), 3.2, .45, 2.4) for k in (0, 190)]), .95, 4)
+
+
+def arena():
+    x = t(.16); save('tick', np.sin(2 * np.pi * 440 * x) * env(len(x), .001, .04) + band(noise(len(x)), 900, 4000) * env(len(x), .0005, .008) * .5, .5)
+    x = t(.8); save('go', verb(np.tanh(sum(np.sin(2 * np.pi * f * x) for f in (220, 293.66, 440)) * .8) * env(len(x), .004, .22), 1.6, .35, 1), .6)
+    x = t(.9); up = sum(np.sin(2 * np.pi * f * x) * np.exp(-np.maximum(0, x - i * .13) * 6) * (x > i * .13) for i, f in enumerate((293.66, 392, 587.33))); save('zone_won', verb(up, 1.8, .4, 1.2), .55)
+    dn = sum(np.sin(2 * np.pi * f * x) * np.exp(-np.maximum(0, x - i * .15) * 5) * (x > i * .15) for i, f in enumerate((311.1, 233.1, 155.6))); save('zone_lost', verb(np.tanh(dn * 1.5), 1.8, .4, 1.2), .55)
+
+
+def spitter():
+    # rising gurgle: the tell before a throw
+    d = 1.0; x = t(d); b = band(noise(len(x)), 180, 1100) * (np.sin(2 * np.pi * np.cumsum(9 + 22 * x) / SR) > 0) * np.minimum(1, x / .7) * np.minimum(1, (d - x) / .08)
+    save('spit_charge', verb(b + np.tanh(sweep(70, 165, d) * 2) * x * .5, 1.0, .25, .6), .8)
+    x = t(.45); save('spit_throw', verb(band(noise(len(x)), 300, 3200) * env(len(x), .004, .07) + sweep(240, 80, .45, .5) * env(len(x), .002, .08), 1.0, .3, .6), .8)
+    d = 1.4; x = t(d); fz = band(noise(len(x)), 2200, 9000) * np.exp(-x * 2.6) * (.6 + .4 * np.sin(2 * np.pi * 17 * x)); save('spit_burn', verb(fz * .6 + band(noise(len(x)), 90, 900) * env(len(x), .001, .09) * 1.4, 1.2, .25, .6), .7)
+
+
 if __name__ == '__main__':
+    opening(); arena(); spitter()
+    if SRC == 'synth': sys.exit()
     for k, v in COPY.items():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{SRC}/{v}.mp3', '-c:a', 'libvorbis', '-q:a', '3', f'{OUT}/{k}.ogg'], check=True)
     gun('gun_pistol', 7500, 120, .06, .5, .30, 1.1); gun('gun_rifle', 9000, 92, .075, .35, .28, 1.3); gun('gun_shotgun', 5200, 62, .13, .1, .45, 1.9)

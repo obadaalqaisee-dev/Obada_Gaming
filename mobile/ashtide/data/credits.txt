@@ -1,0 +1,8 @@
+ASHTIDE · original story, characters, code, shaders, animation, music and synthesised sound.
+
+Photo-scanned props and surfaces: Poly Haven (CC0 1.0) - Mateusz Sadek, DanKit, Ulan Cabanilla, MP, Amal Kumar, Josh Dean, Jorge Camacho, Serhii Khromov, James Ray Cock, Jurita Burger, Jack Mavar, Benny Weimer, Raunox, GurJas Studios, Kuutti Siitonen, PierreB3D, Dimitrios Savva, Rob Tuytel, Rico Cilliers, Dario Barresi, Charlotte Baglioni.
+Character base data, clothes and hair: MakeHuman / MPFB2 (CC0 1.0) - Data Collection AB, Joel Palmius, Jonas Hauquier and contributors.
+Foley, creature voices and ambience: Kenney, OpenGameArt and Freesound contributors (CC0 1.0).
+Fonts: Cairo and Orbitron (SIL Open Font License 1.1).
+
+Made with Godot Engine. Its licence follows.

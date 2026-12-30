@@ -7,6 +7,7 @@ signal exploded(at: Vector3)
 var health := 45.0
 var fuse := -1.0
 var dead := false
+var last_by: Player            ## whoever set it off gets the credit
 
 
 func _init() -> void:
@@ -25,9 +26,11 @@ func _ready() -> void:
 	add_child(c)
 
 
-func hurt(amount: float) -> void:
+func hurt(amount: float, by: Player = null) -> void:
 	if dead:
 		return
+	if by and fuse < 0.0:
+		last_by = by
 	health -= amount
 	if health <= 0.0 and fuse < 0.0:
 		fuse = 0.12
@@ -49,6 +52,7 @@ func respawn() -> void:
 	if not dead:
 		return
 	dead = false
+	last_by = null
 	health = 45.0
 	fuse = -1.0
 	visible = true

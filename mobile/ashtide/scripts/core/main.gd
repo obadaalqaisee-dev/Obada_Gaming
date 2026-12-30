@@ -1,7 +1,10 @@
 extends Node
-## Application flow: loading, title over a live scene, match, pause, result, replay.
+## Application flow: loading, opening, title over a live scene, night or room match, pause, result, replay.
 
-var game: Match
+var game: GameWorld
+var session: MatchSession = LocalSession.new()     ## swap for a networked session later
+var opening: Opening
+var _in_room := false                               ## what restart and result refer to
 var hud: Hud
 var menus: Menus
 var _fade: ColorRect
@@ -30,43 +33,72 @@ func _ready() -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_fade.add_child(l)
 	hud.pause_requested.connect(_pause)
+	menus.session = session
+	session.started.connect(_start_arena)
+	session.ended.connect(_arena_result)
 	menus.play.connect(func() -> void: _start(false))
+	menus.rooms.connect(_open_room)
+	menus.quick.connect(_quick)
+	menus.start_room.connect(func() -> void:
+		if not _busy:
+			Settings.save_file()
+			session.start_match())
+	menus.leave_room.connect(func() -> void:
+		session.leave_room()
+		Settings.save_file()
+		_title())
+	menus.watch_opening.connect(_opening)
 	menus.resume.connect(_resume)
-	menus.restart.connect(func() -> void: _start(true))
+	menus.restart.connect(func() -> void:
+		if _busy:
+			return
+		if _in_room:
+			session.start_match()
+		else:
+			_start(true))
 	menus.to_menu.connect(_title)
 	menus.perk_chosen.connect(func(id: String) -> void:
 		menus.close()
 		get_tree().paused = false
-		game.choose_perk(id))
+		(game as Match).choose_perk(id))
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if "--autoplay" in _args:
 		await _start(true)
+	elif "--room" in _args:                    # developer shortcut: --room [--mode=domination]
+		_quick()
+	elif Settings.play_intro and "--no-intro" not in _args:
+		await _opening()
 	else:
 		await _title()
 
 
-func _new_game() -> void:
+func _new_game(next: GameWorld) -> void:
 	if game:
 		game.queue_free()
 		game = null
 		await get_tree().process_frame
-	game = Match.new()
+	game = next
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
 	move_child(game, 0)
-	game.perk_offer.connect(func(ids: Array[String]) -> void:
+	if game is Match:
+		_wire_night(game)
+	hud.bind(game)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+func _wire_night(night: Match) -> void:
+	night.perk_offer.connect(func(ids: Array[String]) -> void:
 		if "--autoplay" in _args:
-			game.choose_perk(ids[0])
+			night.choose_perk(ids[0])
 			return
 		hud.controls.reset()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().paused = true
 		menus.perk(ids))
-	game.finished.connect(_result)
-	hud.bind(game)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	night.finished.connect(_result)
 
 
 func _fade_to(a: float, time: float) -> void:
@@ -75,7 +107,8 @@ func _fade_to(a: float, time: float) -> void:
 	await t.finished
 
 
-func _title() -> void:
+## Shown at launch, or from settings. Never between matches.
+func _opening() -> void:
 	if _busy:
 		return
 	_busy = true
@@ -83,9 +116,38 @@ func _title() -> void:
 	await _fade_to(1.0, 0.25)
 	menus.close()
 	hud.visible = false
-	await _new_game()
-	game.set_meta("menu", true)
-	game.menu_mode()
+	var stage := Match.new()
+	await _new_game(stage)
+	stage.set_meta("menu", true)
+	stage.player.control = false
+	opening = Opening.create(stage)
+	stage.add_child(opening)
+	_fade.modulate.a = 0.0                     # the opening brings its own black
+	await opening.finished
+	_fade.modulate.a = 1.0
+	opening.queue_free()
+	opening = null
+	stage.menu_mode()
+	menus.title()
+	await _fade_to(0.0, 1.0)
+	_busy = false
+
+
+func _title() -> void:
+	if _busy:
+		return
+	_busy = true
+	_in_room = false
+	if session.status != MatchSession.Status.IDLE:
+		session.leave_room()
+	get_tree().paused = false
+	await _fade_to(1.0, 0.25)
+	menus.close()
+	hud.visible = false
+	var stage := Match.new()
+	await _new_game(stage)
+	stage.set_meta("menu", true)
+	stage.menu_mode()
 	menus.title()
 	await _fade_to(0.0, 0.8)
 	_busy = false
@@ -95,20 +157,22 @@ func _start(quick: bool) -> void:
 	if _busy:
 		return
 	_busy = true
+	_in_room = false
 	get_tree().paused = false
 	await _fade_to(1.0, 0.3)
 	menus.close()
-	await _new_game()
-	game.skip_intro = quick
+	var night := Match.new()
+	await _new_game(night)
+	night.skip_intro = quick
 	hud.visible = true
 	for a in _args:
 		if a.begins_with("--wave="):          # developer shortcut: --wave=4
-			game.wave = a.get_slice("=", 1).to_int() - 2
+			night.wave = a.get_slice("=", 1).to_int() - 2
 			game.player.arsenal.give("shotgun")
 	game.begin()
 	if "--autoplay" in _args:
 		var a := Autopilot.new()
-		a.match_ref = game
+		a.match_ref = night
 		a.god = "--god" in _args
 		hud.controls.set_meta("bot", true)
 		game.add_child(a)
@@ -116,8 +180,71 @@ func _start(quick: bool) -> void:
 	_busy = false
 
 
+# ------------------------------------------------------------ rooms
+func _open_room() -> void:
+	if _busy:
+		return
+	var was_match := _in_room
+	session.create_room(session.config if was_match else RoomConfig.from_dict(Settings.room))
+	if was_match:                               # coming back from a finished match: bring the menu backdrop back
+		_busy = true
+		_in_room = false
+		await _fade_to(1.0, 0.25)
+		menus.close()
+		hud.visible = false
+		var stage := Match.new()
+		await _new_game(stage)
+		stage.set_meta("menu", true)
+		stage.menu_mode()
+		menus.room()
+		await _fade_to(0.0, 0.5)
+		_busy = false
+	else:
+		menus.room()
+
+
+## Straight into a match with the last room settings.
+func _quick() -> void:
+	if _busy:
+		return
+	var c := RoomConfig.from_dict(Settings.room)
+	for a in _args:
+		if a.begins_with("--mode="):
+			c.set_mode(a.get_slice("=", 1))
+	session.create_room(c)
+	session.start_match()
+
+
+func _start_arena() -> void:
+	_busy = true
+	_in_room = true
+	get_tree().paused = false
+	await _fade_to(1.0, 0.3)
+	menus.close()
+	var a := ArenaMatch.create(session)
+	await _new_game(a)
+	hud.visible = true
+	a.begin()
+	if "--bot" in _args:                        # lets a bot play the local seat, for captures and soak runs
+		hud.controls.set_meta("bot", true)
+		a.add_brain(a.player)
+	await _fade_to(0.0, 0.6)
+	_busy = false
+
+
+func _arena_result(r: Dictionary) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.controls.reset()
+	hud.visible = false
+	menus.arena_result(r)
+
+
 func _pause() -> void:
-	if get_tree().paused or _busy or game == null or not game.player.control:
+	if get_tree().paused or _busy or game == null or not hud.visible or menus.current() != "" or game.in_intro():
+		return
+	if _in_room and (not session.can_pause() or (game as ArenaMatch).phase == ArenaMatch.Phase.OVER):
+		return
+	if not _in_room and not game.player.control:
 		return
 	hud.controls.reset()
 	get_tree().paused = true
@@ -138,7 +265,13 @@ func _result(won: bool, stats: Dictionary) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if game and game.in_intro() and hud.visible and (e is InputEventScreenTouch or e is InputEventKey or e is InputEventMouseButton) and e.is_pressed():
+	var press := (e is InputEventScreenTouch or e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton) and e.is_pressed()
+	if opening:
+		if press:
+			opening.skip()
+			get_viewport().set_input_as_handled()
+		return
+	if game and game.in_intro() and hud.visible and press:
 		game.skip()
 	if e.is_action_pressed(&"ui_cancel"):
 		_back()
@@ -150,13 +283,17 @@ func _back() -> void:
 		"settings": 
 			Settings.save_file()
 			menus._back.call()
+		"credits": menus.settings(menus.title)
+		"room": menus.leave_room.emit()
 		"": _pause()
 
 
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST: 
-			if menus and menus.current() == "title":
+			if opening:
+				opening.skip()
+			elif menus and menus.current() == "title":
 				get_tree().quit()
 			elif menus:
 				_back()

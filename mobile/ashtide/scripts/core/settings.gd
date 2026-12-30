@@ -22,6 +22,12 @@ var sensitivity := 1.0
 var auto_fire := false
 var aim_assist := true
 var vibration := true
+var camera_shake := 1.0
+var calm_scares := false     ## softer jump scares: no lunge, no shake, quieter hits
+var button_scale := 1.0      ## size of the touch buttons
+var muted := false
+var play_intro := true
+var room := {}               ## last room set up on this device
 var show_fps := false
 var brightness := 1.0
 var invert_y := false
@@ -111,6 +117,7 @@ func apply() -> void:
 	vp.mesh_lod_threshold = p.lod
 	vp.scaling_3d_scale = scale_now
 	RenderingServer.directional_shadow_atlas_set_size(maxi(256, p.shadow), true)
+	AudioServer.set_bus_mute(0, muted)
 	for b: Array in [["Music", music], ["Effects", effects]]:
 		var i := AudioServer.get_bus_index(b[0])
 		if i >= 0:
@@ -163,7 +170,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "room", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 
