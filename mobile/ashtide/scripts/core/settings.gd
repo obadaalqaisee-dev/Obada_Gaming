@@ -33,6 +33,7 @@ var play_intro := true
 var seen_story := false
 var chapter := 0             ## furthest story chapter open; 4 once the story is finished
 var coop := true             ## the night with the friend, or alone
+var device := ""             ## random, only to recognise a phone that comes back to the same room
 var nick := ""               ## name shown to friends in a shared room
 var hero := "faris"           ## see Heroes.ALL
 var primary := "rifle"       ## the long gun a fight starts with
@@ -74,6 +75,9 @@ func _ready() -> void:
 		difficulty = "easy"
 		adaptive = true
 		auto_quality = true
+	if device == "":
+		device = "%08x%08x" % [randi(), randi()]
+		save_file.call_deferred()
 	if quality not in PRESETS:
 		quality = detect_quality()
 	if language == "":
@@ -205,7 +209,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "nick", "hero", "primary", "room", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "device", "nick", "hero", "primary", "room", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 

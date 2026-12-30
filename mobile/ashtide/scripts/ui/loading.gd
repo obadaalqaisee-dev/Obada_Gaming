@@ -4,7 +4,7 @@ extends Control
 ## Each wait starts on the next picture, so short waits still show them all in time.
 
 const DIR := "res://assets/loading/"
-const SLIDES: Array[String] = ["cover", "horde", "obada", "younis", "strip", "both"]
+const SLIDES: Array[String] = ["cover", "horde", "obada", "strip", "both"]
 const TIPS := 14
 const HOLD := 2.6                  ## seconds a picture stays
 const MELT := 0.7

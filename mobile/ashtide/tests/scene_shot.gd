@@ -58,6 +58,8 @@ func _ready() -> void:
 				await get_tree().process_frame
 		"room": main.menus.rooms.emit()
 		"friends": main.menus.friends()
+		"keypad": main.menus.keypad()
+		"silent": main.menus.notice("NET_SILENT", main.menus.friends)
 		"shared", "duel":
 			var rc := RoomConfig.new()
 			rc.set_mode("duel" if a[0] == "duel" else "tdm")

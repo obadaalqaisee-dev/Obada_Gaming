@@ -360,15 +360,9 @@ func friends() -> void:
 	by.alignment = BoxContainer.ALIGNMENT_CENTER
 	by.add_theme_constant_override("separation", 10)
 	by.add_child(UIKit.label("BY_CODE", 17, UIKit.DIM, 600))
-	var digits := _edit("", "", 5, 130)
-	digits.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-	digits.text_direction = Control.TEXT_DIRECTION_LTR
-	by.add_child(digits)
-	var go := UIKit.button("JOIN", false, 20)
-	go.custom_minimum_size = Vector2(110, 50)
-	go.pressed.connect(func() -> void:
-		digits.release_focus()
-		join_shared.emit(digits.text.strip_edges()))
+	var go := UIKit.button("TYPE_CODE", false, 20)
+	go.custom_minimum_size = Vector2(230, 52)
+	go.pressed.connect(keypad)
 	by.add_child(go)
 	rv.add_child(by)
 	_back_button(v, func() -> void:
@@ -378,6 +372,65 @@ func friends() -> void:
 	if not Net.rooms_changed.is_connected(_list_rooms):
 		Net.rooms_changed.connect(_list_rooms)
 	_list_rooms()
+
+
+## Own number keys: a phone's keyboard would cover the screen, and may type other digits.
+func keypad() -> void:
+	var v := _center(_open("keypad", 0.86))
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(UIKit.label("CODE", 26, UIKit.PALE, 800))
+	v.add_child(UIKit.label("CODE_WHERE", 17, UIKit.DIM, 500))
+	var typed := UIKit.number(48, UIKit.EMBER)
+	typed.text = "_ _ _ _ _"
+	v.add_child(typed)
+	var state := {"n": ""}
+	var go := UIKit.button("JOIN", true, 26)
+	go.disabled = true
+	var show_it := func() -> void:
+		var t := ""
+		for i in 5:
+			t += (state.n[i] if i < state.n.length() else "_") + (" " if i < 4 else "")
+		typed.text = t
+		go.disabled = state.n.length() != 5
+	var g := GridContainer.new()
+	g.columns = 5
+	g.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	g.add_theme_constant_override("h_separation", 10)
+	g.add_theme_constant_override("v_separation", 10)
+	v.add_child(g)
+	for d: String in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]:
+		var b := UIKit.button(d, false, 32)
+		b.add_theme_font_override("font", UIKit.figures())
+		b.custom_minimum_size = Vector2(112, 82)
+		b.pressed.connect(func() -> void:
+			if state.n.length() < 5:
+				state.n += d
+			show_it.call())
+		g.add_child(b)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	go.custom_minimum_size = Vector2(300, 64)
+	go.pressed.connect(func() -> void: join_shared.emit(state.n))
+	row.add_child(go)
+	var wipe := UIKit.button("ERASE", false, 22)
+	wipe.custom_minimum_size = Vector2(150, 64)
+	wipe.pressed.connect(func() -> void:
+		state.n = state.n.left(-1) if state.n.length() > 0 else ""
+		show_it.call())
+	row.add_child(wipe)
+	var out := UIKit.button("BACK", false, 22)
+	out.custom_minimum_size = Vector2(150, 64)
+	out.pressed.connect(friends)
+	row.add_child(out)
+
+
+## This phone's address, so two people can see at a glance whether they are on one network.
+func _my_address() -> String:
+	var a := Net.addresses()
+	return "%s  %s" % [tr("MY_ADDRESS"), "\u2066%s\u2069" % a[0] if not a.is_empty() else tr("NO_WIFI")]
 
 
 ## Same network, same version: said wherever people meet.
@@ -391,6 +444,7 @@ func _lan_note(full: bool) -> Control:
 		if not full:
 			t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.add_child(t)
+	l.add_child(UIKit.label(_my_address(), 15, UIKit.EMBER, 600))
 	return box
 
 
@@ -432,7 +486,12 @@ func _list_rooms() -> void:
 ## A short message with one way out.
 func notice(key: String, then: Callable) -> void:
 	var v := _center(_open("notice", 0.86))
-	v.add_child(UIKit.label(key, 26, UIKit.PALE, 700))
+	var t := UIKit.label(key, 24, UIKit.PALE, 700)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.custom_minimum_size.x = 860
+	v.add_child(t)
+	if key in ["NET_SILENT", "NET_FAILED"]:
+		v.add_child(UIKit.label(_my_address(), 18, UIKit.EMBER, 600))
 	var b := UIKit.button("OK", true)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(then)
@@ -443,6 +502,7 @@ func notice(key: String, then: Callable) -> void:
 func joining() -> void:
 	var v := _center(_open("joining", 0.86))
 	v.add_child(UIKit.label("JOINING", 28, UIKit.PALE, 700))
+	v.add_child(UIKit.label("JOINING_D", 19, UIKit.DIM, 500))
 	_back_button(v, func() -> void: leave_room.emit())
 
 

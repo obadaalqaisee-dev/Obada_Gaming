@@ -300,6 +300,9 @@ func test_rules() -> void:
 
 
 func test_session() -> void:
+	check(Net.latin(" ٠١٢٣٩ ") == "01239" and Net.latin("۴5") == "45", "Arabic and Persian digits are read")
+	check(Net.address_in("{InterfaceName: wlan0 LinkAddresses: [ fe80::1c2b:3aff/64,192.168.1.37/24 ] DnsAddresses: [ /192.168.1.1 ]}") == "192.168.1.37", "the Wi-Fi address is found in Android's words")
+	check(Net.address_in("{InterfaceName: wlan0 LinkAddresses: [  ] DnsAddresses: [ /8.8.8.8 ] Routes: [ 0.0.0.0/0 ]}") == "", "and nothing else is taken for it")
 	var base := MatchSession.new()
 	check(base.create_room(RoomConfig.new()) == ERR_UNAVAILABLE and base.start_match() == ERR_UNAVAILABLE, "the bare interface does nothing")
 	var s := LocalSession.new()

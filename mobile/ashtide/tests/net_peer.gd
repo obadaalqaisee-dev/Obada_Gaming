@@ -20,13 +20,17 @@ func _ready() -> void:
 	var x := OS.get_cmdline_user_args()
 	if OS.get_environment("WRATH_DIAL") != "" and x[0] == "guest":
 		Net.dial = OS.get_environment("WRATH_DIAL").to_int()
-	role = x[0] + (x[1] if x[0] == "guest" else "")
+	role = x[0] + (x[1] if x[0].begins_with("guest") else "")
 	s = LanSession.new()
 	s.nick = "Host" if x[0] == "host" else "Friend%s" % x[1]
+	Settings.device = role
 	s.started.connect(_play)
+	s.room_changed.connect(func() -> void:
+		if x[0] == "guestcode":
+			_say("ENTERED"))
 	s.closed.connect(func(why: String) -> void:
 		_say("CLOSED %s" % why)
-		if x[0] == "guest":
+		if x[0].begins_with("guest"):
 			get_tree().quit(0))
 	if x[0] == "host":
 		var c := RoomConfig.new()
@@ -44,6 +48,13 @@ func _ready() -> void:
 		await get_tree().create_timer(0.6).timeout
 		_say("SEATS %s" % [s.members.map(func(m: RoomMember) -> String: return "%s/%d%s" % [m.name_key, m.team, "" if m.bot else "*"])])
 		s.start_match()
+	elif x[0] == "guestcode":                      # by the code, typed on an Arabic keyboard
+		var c := ""
+		for ch in Net.code():
+			c += String.chr(0x660 + ch.to_int())
+		if x.size() > 2:
+			Net.patience = 6.0
+		_say("JOIN %s %s" % [c, error_string(s.join_room(c))])
 	else:
 		s.hero = "ziad"
 		s.gun = "smg"

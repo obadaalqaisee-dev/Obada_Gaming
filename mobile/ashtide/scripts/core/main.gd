@@ -566,6 +566,7 @@ func _back() -> void:
 			menus.friends_closed.emit()
 			menus.title()
 		"joining": menus.leave_room.emit()
+		"keypad": menus.friends()
 		"room": menus.leave_room.emit()
 		"": _pause()
 

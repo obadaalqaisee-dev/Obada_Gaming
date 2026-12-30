@@ -10,7 +10,6 @@ var hero := "faris"
 var gun := "rifle"
 var _guests := {}                    ## host only: peer -> {nick, hero, gun, team}
 var _news_t := 0.0
-var _tries: Array[String] = []
 
 
 func _init() -> void:
@@ -48,23 +47,14 @@ func create_room(c: RoomConfig) -> Error:
 func join_room(where: String) -> Error:
 	if status != Status.IDLE:
 		return ERR_BUSY
-	_tries = [where] as Array[String] if "." in where else Net.decode(where)
-	return _try_next()
-
-
-func _try_next() -> Error:
-	if _tries.is_empty():
-		return ERR_CANT_CONNECT
-	return Net.join(_tries.pop_front())
+	return Net.seek([where] as Array[String] if "." in where else Net.decode(where))
 
 
 func _on_connected() -> void:
-	Net.tell(1, "hello", [Net.VERSION, nick, hero, gun])
+	Net.tell(1, "hello", [Net.VERSION, nick, hero, gun, Settings.device])
 
 
 func _on_lost(reason: String) -> void:
-	if status == Status.IDLE and not _tries.is_empty() and _try_next() == OK:
-		return
 	_end(reason)
 
 
@@ -79,10 +69,9 @@ func _end(reason: String) -> void:
 func leave_room() -> void:
 	if hosting:
 		Net.tell(0, "bye")
-	Net.close.call_deferred()
+	Net.close_later()
 	hosting = false
 	_guests.clear()
-	_tries.clear()
 	_end("left")
 
 
@@ -123,13 +112,17 @@ func _on_guest(from: int, d: Array) -> void:
 	if status == Status.LIVE or status == Status.IDLE:
 		Net.tell(from, "no", ["NET_BUSY"])
 		return
-	if d.size() != 4 or not d.all(func(x: Variant) -> bool: return x is String or x is int) or int(d[0]) != Net.VERSION:
+	if d.size() != 5 or not d.all(func(x: Variant) -> bool: return x is String or x is int) or int(d[0]) != Net.VERSION:
 		Net.tell(from, "no", ["NET_VERSION"])
 		return
+	for p: int in _guests.keys():                    # the same phone again after a cut: its old seat is free
+		if _guests[p].device == str(d[4]):
+			_guests.erase(p)
+			Net.kick(p)
 	if config.mode_data().duel and not _guests.is_empty():
 		Net.tell(from, "no", ["NET_FULL"])
 		return
-	_guests[from] = {"nick": Net.clean_name(str(d[1])), "hero": Heroes.valid(str(d[2])), "gun": str(d[3]) if str(d[3]) in Arsenal.PRIMARIES else "rifle", "team": config.team}
+	_guests[from] = {"nick": Net.clean_name(str(d[1])), "hero": Heroes.valid(str(d[2])), "gun": str(d[3]) if str(d[3]) in Arsenal.PRIMARIES else "rifle", "team": config.team, "device": str(d[4]).left(24)}
 	if _people_in(config.team) > 4:                 # friends sit together while there is room
 		_guests[from].team = 1 - config.team
 	_seat()
@@ -329,11 +322,10 @@ func _on_told(from: int, kind: String, d: Array) -> void:
 		return
 	match kind:
 		"no":
-			Net.close.call_deferred()
-			_tries.clear()
+			Net.close_later()
 			_end(str(d[0]))
 		"bye":
-			Net.close.call_deferred()
+			Net.close_later()
 			_end("NET_HOST_LEFT")
 		"room":
 			_take_room(d[0], d[1])

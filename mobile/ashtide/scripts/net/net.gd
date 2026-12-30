@@ -13,7 +13,8 @@ signal rooms_changed
 
 const PORT := 47717
 const FIND := 47718
-const VERSION := 1                 ## raise when messages change; different versions refuse each other politely
+const NEWS := 47719                 ## where searchers hear rooms announce themselves
+const VERSION := 2                 ## raise when messages change; different versions refuse each other politely
 const HELLO := "WRATH?"
 const MAX_GUESTS := 7
 const FLOOD := 240                 ## messages a second from one guest before it is dropped
@@ -29,14 +30,24 @@ var _seen := {}                    ## ip -> last answer, ms
 var _card := {}                    ## what the host tells searchers
 var _count := {}
 var _count_t := 0.0
-var _dialing := 0.0                ## seconds left for the host to answer
+var wifi := ""                     ## this phone's Wi-Fi address as Android gives it; empty on a hotspot or a PC
+var patience := 30.0               ## how long a guest keeps knocking: the host may be away for a moment, sending the code
+var _doors: Array[String] = []     ## addresses being knocked at
+var _knock := 0                    ## which one is next
+var _dial_t := 0.0                 ## left for this knock
+var _dial_all := 0.0               ## left for all of them
+var _heard := false                ## the host's phone answered a plain question, whatever the game link does
+var _ask_door_t := 0.0
+var _sweep := -1
+var _near: Array[String] = []      ## own addresses while searching
+var _shout_t := 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	(multiplayer as SceneMultiplayer).server_relay = false      # guests talk to the host, never through it to each other
 	multiplayer.connected_to_server.connect(func() -> void: connected.emit())
-	multiplayer.connection_failed.connect(func() -> void: _drop("NET_FAILED"))
+	multiplayer.connection_failed.connect(func() -> void: _dial_t = minf(_dial_t, 0.4))
 	multiplayer.server_disconnected.connect(func() -> void: _drop("NET_HOST_LEFT"))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		_count.erase(id)
@@ -45,6 +56,39 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------ addresses
+## Android: finds the Wi-Fi address, and sends everything through Wi-Fi. A phone whose Wi-Fi has no internet
+## otherwise uses mobile data, where the friend's phone does not exist. Every step may be missing on some phone.
+func use_wifi() -> void:
+	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"):
+		return
+	wifi = ""
+	var ctx: Variant = Engine.get_singleton("AndroidRuntime").call("getApplicationContext")
+	if ctx == null:
+		return
+	var cm: Variant = ctx.call("getSystemService", "connectivity")
+	if cm == null:
+		return
+	var all: Variant = cm.call("getAllNetworks")
+	if all is not Array:
+		return
+	for n: Variant in all:
+		var caps: Variant = cm.call("getNetworkCapabilities", n) if n != null else null
+		if caps == null or caps.call("hasTransport", 1) != true or caps.call("hasTransport", 4) == true:     # Wi-Fi, and not a VPN on top of it
+			continue
+		var props: Variant = cm.call("getLinkProperties", n)
+		if props != null:
+			wifi = address_in(str(props.call("toString")))
+		cm.call("bindProcessToNetwork", n)
+		return
+	cm.call("bindProcessToNetwork", null)            # no Wi-Fi: perhaps this phone is the hotspot; let it choose its own way
+
+
+## The first IPv4 address with a prefix in Android's description of a network.
+static func address_in(text: String) -> String:
+	var m := RegEx.create_from_string("LinkAddresses: \\[[^\\]]*?(\\d+\\.\\d+\\.\\d+\\.\\d+)/\\d+").search(text)
+	return m.get_string(1) if m else ""
+
+
 ## Private IPv4 addresses of this phone, the Wi-Fi or hotspot one first.
 static func addresses() -> Array[String]:
 	var good: Array[String] = []
@@ -55,14 +99,19 @@ static func addresses() -> Array[String]:
 				continue
 			var b := a.split(".")
 			var own := a.begins_with("192.168.") or a.begins_with("10.") or (b[0] == "172" and b[1].to_int() >= 16 and b[1].to_int() < 32)
-			if not own:
-				continue
 			var n := String(i.name).to_lower()
-			if n.begins_with("wl") or n.begins_with("ap") or n.begins_with("swlan") or n.begins_with("en") or n.begins_with("eth") or a.begins_with("192.168."):
+			var near := ["wl", "ap", "swlan", "softap", "en", "eth"].any(func(x: String) -> bool: return n.begins_with(x))
+			if not own and not near:                    # some schools and offices hand out other addresses on Wi-Fi
+				continue
+			if near or a.begins_with("192.168."):
 				good.append(a)
 			else:
 				rest.append(a)
-	return good + rest
+	var all := good + rest
+	if Net.wifi != "":
+		all.erase(Net.wifi)
+		all.push_front(Net.wifi)
+	return all
 
 
 ## Five digits a friend can read out: the half of the address that differs between phones on one Wi-Fi.
@@ -74,9 +123,24 @@ static func code() -> String:
 	return "%05d" % (b[2].to_int() * 256 + b[3].to_int())
 
 
+## Digits as an Arabic or Persian keyboard types them, without spaces.
+static func latin(raw: String) -> String:
+	var out := ""
+	for ch in raw:
+		var u := ch.unicode_at(0)
+		if u >= 0x660 and u <= 0x669:
+			out += str(u - 0x660)
+		elif u >= 0x6F0 and u <= 0x6F9:
+			out += str(u - 0x6F0)
+		elif u > 32 and u < 0x200B:
+			out += ch
+	return out
+
+
 ## Addresses a code may mean, seen from this phone.
-static func decode(text: String) -> Array[String]:
+static func decode(raw: String) -> Array[String]:
 	var out: Array[String] = []
+	var text := latin(raw)
 	if text.length() != 5 or not text.is_valid_int() or text.to_int() < 0 or text.to_int() > 65535:
 		return out
 	var n := text.to_int()
@@ -91,6 +155,7 @@ static func decode(text: String) -> Array[String]:
 # ------------------------------------------------------------ link
 func host() -> Error:
 	close()
+	use_wifi()
 	_peer = ENetMultiplayerPeer.new()
 	var e := _peer.create_server(PORT, MAX_GUESTS)
 	if e != OK:
@@ -101,27 +166,56 @@ func host() -> Error:
 	_answer = PacketPeerUDP.new()
 	if _answer.bind(FIND) != OK:                     # searching will not find us, but the code still works
 		_answer = null
+	else:
+		_answer.set_broadcast_enabled(true)          # on Android this also asks the phone to let such messages in
 	return OK
 
 
-func join(ip: String) -> Error:
+## Knocks at every address in turn until one opens or patience runs out.
+func seek(where: Array[String]) -> Error:
 	close()
+	if where.is_empty():
+		return ERR_CANT_CONNECT
+	use_wifi()
+	_doors = where
+	_knock = 0
+	_heard = false
+	_dial_all = patience
+	_ask = _listener()
+	return _join(where[0])
+
+
+func _join(ip: String) -> Error:
+	_hang_up()
 	_peer = ENetMultiplayerPeer.new()
 	var e := _peer.create_client(ip, dial)
 	if e != OK:
 		_peer = null
 		return e
 	multiplayer.multiplayer_peer = _peer
-	_dialing = 6.0
+	_dial_t = 5.0
 	return OK
 
 
+## Ends the link later in this frame, unless a new one has taken its place by then.
+func close_later() -> void:
+	var old := _peer
+	(func() -> void:
+		if _peer == old:
+			close()).call_deferred()
+
+
 func close() -> void:
-	_dialing = 0.0
+	_dial_all = 0.0
+	_doors = []
 	search(false)
 	_answer = null
 	_hosting = false
 	_count.clear()
+	_hang_up()
+
+
+func _hang_up() -> void:
 	if _peer:
 		_peer.close()
 		_peer = null
@@ -134,7 +228,7 @@ func kick(id: int) -> void:
 
 
 func _drop(reason: String) -> void:
-	if _peer == null or _hosting:
+	if _peer == null or _hosting or _dial_all > 0.0:
 		return
 	close()
 	lost.emit(reason)
@@ -223,22 +317,66 @@ func search(on: bool) -> void:
 	_seen.clear()
 	_ask = null
 	if on:
-		_ask = PacketPeerUDP.new()
-		_ask.bind(0)
-		_ask.set_broadcast_enabled(true)
+		use_wifi()
+		_ask = _listener()
 		_ask_t = 0.0
+		_sweep = -1
+		_near.clear()
+
+
+func _listener() -> PacketPeerUDP:
+	var u := PacketPeerUDP.new()
+	if u.bind(NEWS) != OK:
+		u.bind(0)
+	u.set_broadcast_enabled(true)
+	return u
+
+
+func _broadcasts() -> Array[String]:
+	var out: Array[String] = ["255.255.255.255"]
+	for a in addresses().slice(0, 2):
+		out.append(a.rsplit(".", true, 1)[0] + ".255")
+	return out
+
+
+func _knocking(delta: float) -> void:
+	if online():
+		_dial_all = 0.0
+		_doors = []
+		search(false)
+		return
+	_dial_all -= delta
+	_dial_t -= delta
+	_ask_door_t -= delta
+	if _ask_door_t <= 0.0 and _ask:                  # a plain question besides, to tell "no answer" from "no game link"
+		_ask_door_t = 1.0
+		for ip in _doors:
+			_ask.set_dest_address(ip, FIND)
+			_ask.put_packet(HELLO.to_ascii_buffer())
+	if _dial_all <= 0.0:
+		var why := "NET_FAILED" if _heard else "NET_SILENT"
+		close()
+		lost.emit(why)
+	elif _dial_t <= 0.0:
+		_knock += 1
+		if _join(_doors[_knock % _doors.size()]) != OK:
+			_dial_t = 1.0
 
 
 func _process(delta: float) -> void:
-	if _dialing > 0.0:
-		_dialing = 0.0 if online() else _dialing - delta
-		if _dialing < 0.0:
-			_drop("NET_FAILED")
+	if _dial_all > 0.0:
+		_knocking(delta)
 	_count_t += delta
 	if _count_t >= 1.0:
 		_count_t = 0.0
 		_count.clear()
 	if _answer:
+		_shout_t -= delta
+		if _shout_t <= 0.0:                          # the room also calls out by itself; some phones only hear one of the two ways
+			_shout_t = 1.5
+			for b in _broadcasts():
+				_answer.set_dest_address(b, NEWS)
+				_answer.put_packet(JSON.stringify(_card).to_utf8_buffer())
 		var n := 0
 		while _answer.get_available_packet_count() > 0 and n < 20:
 			n += 1
@@ -248,8 +386,8 @@ func _process(delta: float) -> void:
 				_answer.put_packet(JSON.stringify(_card).to_utf8_buffer())
 	if _ask:
 		_ask_t -= delta
-		if _ask_t <= 0.0:
-			_ask_t = 1.5
+		if _ask_t <= 0.0 and _doors.is_empty():
+			_ask_t = 0.1
 			_call_out()
 		while _ask and _ask.get_available_packet_count() > 0:
 			_note(_ask.get_packet(), _ask.get_packet_ip())
@@ -260,14 +398,20 @@ func _process(delta: float) -> void:
 			rooms_changed.emit()
 
 
-## Broadcast first, then every neighbour by name: many phones ignore broadcasts to save power.
+## Broadcast, then every neighbour by name, a few at a time: a burst of hundreds is thrown away by many routers.
 func _call_out() -> void:
 	var q := HELLO.to_ascii_buffer()
-	_ask.set_dest_address("255.255.255.255", FIND)
-	_ask.put_packet(q)
-	for a in addresses().slice(0, 2):
+	_sweep += 1
+	if _sweep % 15 == 0:
+		for b in _broadcasts():
+			_ask.set_dest_address(b, FIND)
+			_ask.put_packet(q)
+	var part := _sweep % 15
+	for a in addresses().slice(0, 2) if part == 0 or _near.is_empty() else _near:
 		var b: PackedStringArray = a.rsplit(".", true, 1)
-		for i in range(1, 255):
+		if part == 0 and a not in _near:
+			_near.append(a)
+		for i in range(1 + part * 17, mini(255, 18 + part * 17)):
 			_ask.set_dest_address("%s.%d" % [b[0], i], FIND)
 			_ask.put_packet(q)
 
@@ -281,6 +425,8 @@ func _note(raw: PackedByteArray, ip: String) -> void:
 	var card := {"ip": ip, "host": clean_name(str(d.get("host", ""))), "mode": str(d.get("mode", "")), "map": str(d.get("map", "")), "people": clampi(int(d.get("people", 1)), 1, 8), "open": bool(d.get("open", false))}
 	if card.mode not in RoomConfig.MODES or card.map not in RoomConfig.MAPS:
 		return
+	if ip in _doors:
+		_heard = true
 	_seen[ip] = Time.get_ticks_msec()
 	for i in rooms.size():
 		if rooms[i].ip == ip:
