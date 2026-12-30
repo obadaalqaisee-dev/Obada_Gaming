@@ -56,6 +56,15 @@ static func clock(t: float) -> String:
 	return "%d:%02d" % [n / 60, n % 60]
 
 
+## The same text, drawn on another control.
+func _ink(on: Control, at: Vector2, t: String, px: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	var f := UIKit.font(700)
+	var x := at.x - (f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * 0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else 0.0)
+	var y := at.y + (f.get_ascent(px) - f.get_descent(px)) * 0.5
+	on.draw_string_outline(f, Vector2(x, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 6, Color(0, 0, 0, 0.6 * col.a))
+	on.draw_string(f, Vector2(x, y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+
+
 ## Centred text with a dark halo; shapes Arabic correctly.
 func _text(at: Vector2, t: String, px: int, col: Color, weight := 700, align := HORIZONTAL_ALIGNMENT_CENTER, figures := false) -> float:
 	var f := UIKit.figures(weight) if figures else UIKit.font(weight)

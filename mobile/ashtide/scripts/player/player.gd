@@ -403,14 +403,14 @@ func hurt(amount: float, from: Vector3, by: Player = null, head := false) -> voi
 
 
 ## Back on their feet somewhere else with a fresh kit.
-func revive(at: Vector3, facing: float, protect: float) -> void:
+func revive(at: Vector3, facing: float, protect: float, fresh := true, share := 1.0) -> void:
 	global_position = at
 	velocity = Vector3.ZERO
 	yaw = facing
 	pitch = -0.04
 	_body_yaw = yaw + PI
 	kick = Vector2.ZERO
-	health = max_health
+	health = max_health * share
 	alive = true
 	control = true
 	collision_layer = 2
@@ -420,7 +420,8 @@ func revive(at: Vector3, facing: float, protect: float) -> void:
 	_dodge_cd = 0.0
 	_combat = 0.0
 	_regen = 9.0
-	arsenal.restock()
+	if fresh:
+		arsenal.restock()
 	animator.revive()
 	reset_physics_interpolation()
 	health_changed.emit(health, max_health)

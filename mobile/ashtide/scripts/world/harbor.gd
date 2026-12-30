@@ -644,6 +644,22 @@ func ambience_level(db: float) -> void:
 		a.volume_db = float(a.get_meta("base")) + db
 
 
+## Story weather: "night" burns after the explosion, "finale" is the red dark around the second gate.
+func mood(name: String) -> void:
+	match name:
+		"night":
+			environment.fog_light_color = Color(0.20, 0.10, 0.06)
+			environment.fog_density = 0.017
+			environment.ambient_light_color = Color(0.52, 0.44, 0.44)
+		"finale":
+			environment.fog_light_color = Color(0.17, 0.045, 0.04)
+			environment.fog_density = 0.023
+			environment.ambient_light_color = Color(0.46, 0.34, 0.38)
+			environment.background_energy_multiplier = 0.55
+			for f: Array in hall:
+				f[1] = 6.5
+
+
 func follow(pos: Vector3) -> void:
 	_ash.global_position = pos + Vector3(0, 2.5, 0)
 

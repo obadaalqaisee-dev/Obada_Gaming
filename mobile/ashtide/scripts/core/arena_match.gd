@@ -22,10 +22,8 @@ var mode: ModeData
 var map: MapData
 var rules: ModeRules
 var phase := Phase.READY
-var people: Array[Player] = []
 var brains: Array[BotBrain] = []
 var boards: Array[TeamBoard] = []
-var time := 0.0
 var respawn_in := {}                 ## Player -> seconds
 var _warm := WARMUP
 var _count := 9
@@ -375,12 +373,6 @@ func _blast(at: Vector3, radius: float, by: Player) -> void:
 			# your own barrel still hurts you; your crew is spared
 			if by == null or by == p or by.team != p.team:
 				p.hurt(120.0 * (1.0 - 0.7 * d / radius), at, by)
-
-
-func on_floor(p: Vector3) -> Vector3:
-	p.x = clampf(p.x, -20.5, 20.5)
-	p.z = clampf(p.z, -23.0, 15.5)
-	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, p)
 
 
 func supplies_ready(kind: String) -> Array[Vector3]:

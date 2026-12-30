@@ -27,6 +27,9 @@ PEOPLE = {   # name: avatar folder, clip set, clothes tint, body texture size
     'ziad': dict(src='Adults/Male_Adult_04', head_src='Professions/Construction_Male_08', drop=('helmet',), clips='player', tint=(.86, .80, .74), fade=.85, size=2048, head=2048, detail=1, gear=(100, 86, 60), stocky=1.045,
                  gloves=(.20, .20, .21), boots=(.42, .36, .31), skin=(1.07, .98, .85), olive=.32, eyes=(.40, .25, .15), brows=.88, hair=(.017, .004), beard_len=.0050, scalp=.95,
                  beard=dict(must=.95, chin=1.0, side=.98, cheek=.40), shape=dict(width=1.0, jaw=1.0, slim=.93, nose=.0, length=1.0), grime=.45),
+    # Kanan, the caller: Obada's younger brother, so the same head as his, taken by the ash
+    'ashen_caller': dict(src='Adults/Male_Adult_06', head_src='Professions/Medical_Male_02', clips='zombie', tint=(.42, .12, .10), size=1024, hair=(.016, .004), scalp=.95, brows=0, eyes=(.3, .2, .1),
+                         beard=dict(must=0, chin=0, side=0, cheek=0), shape=dict(width=.94, jaw=.92, nose=.003, length=1.02, slim=.88)),
     'ashen_drifter': dict(src='Adults/Male_Adult_08', clips='zombie', tint=(.62, .60, .58), size=1024),
     'ashen_docker': dict(src='Professions/Construction_Male_06', clips='zombie', tint=(.60, .56, .50), size=1024, drop=('helmet',)),
     'ashen_clerk': dict(src='Professions/Business_Male_02', clips='zombie', tint=(.80, .78, .76), size=1024, drop=('glasses',)),

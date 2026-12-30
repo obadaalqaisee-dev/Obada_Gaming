@@ -20,7 +20,7 @@ func _ready() -> void:
 	Settings.seen_story = true
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "senses", "tdm", "domination", "opening", "story", "rooms", "win", "lose", "ui", "balance", "arena_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "senses", "tdm", "domination", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -28,8 +28,10 @@ func _ready() -> void:
 	get_tree().quit(1 if failed > 0 else 0)
 
 
-func _match() -> Match:
+func _match(coop := false, story := "") -> Match:
 	var m := Match.new()
+	m.coop = coop
+	m.story = story
 	add_child(m)
 	for i in 60:
 		await get_tree().physics_frame
@@ -128,8 +130,8 @@ func test_combat() -> void:
 	await get_tree().process_frame
 
 
-func _play(god: bool, limit: float) -> Dictionary:
-	var m := await _match()
+func _play(god: bool, limit: float, coop := false, story := "") -> Dictionary:
+	var m := await _match(coop, story)
 	var bot := Autopilot.new()
 	bot.match_ref = m
 	bot.god = god
@@ -148,6 +150,7 @@ func _play(god: bool, limit: float) -> Dictionary:
 		out.peak = maxi(out.peak, m.alive.size())
 	out.phase = m.phase
 	out.left = m.alive.size()
+	out.friend = m.partner_kills
 	if not out.done:
 		for a in m.alive:
 			print("stuck ", a.data.id, " at ", a.global_position, " state ", a.state)
@@ -158,7 +161,8 @@ func _play(god: bool, limit: float) -> Dictionary:
 
 ## Not part of the default run: how far an unassisted bot gets. -- balance <seed>
 func test_balance() -> void:
-	var o := await _play(false, 900.0)
+	var a := OS.get_cmdline_user_args()          # optional third word: night or finale, fought with the friend
+	var o := await _play(false, 900.0, a.size() > 2, a[2] if a.size() > 2 else "")
 	print("BALANCE ", o)
 
 
@@ -613,4 +617,141 @@ func test_senses() -> void:
 		seen[h.state] = true
 	check(seen.has(Ashen.ROAR) and seen.has(Ashen.CHARGE), "the hulk warns, then rushes")
 	m.queue_free()
+	await get_tree().process_frame
+
+
+## The friend fights, falls, gets up and gets the player up.
+func test_coop() -> void:
+	var m := await _match(true)
+	m.set_physics_process(false)
+	var p := m.player
+	var f := m.partner
+	check(m.people.size() == 2 and f.look == Heroes.rival(p.look), "the friend is there")
+	p.control = true
+	f.control = true
+	m.phase = Match.Phase.WAVE
+	m.queue = [&"drifter"]
+	p.global_position = Vector3(-3, 0.05, 11)
+	f.global_position = Vector3(-1, 0.05, 11)
+	m._spawn(&"drifter", 0.0)
+	var a := m.alive[0]
+	a.global_position = Vector3(-2, 0.05, 1.0)
+	await _wait(6.0)
+	check(m.partner_kills == 1 and m.kills == 0, "he shoots what comes, and it is counted as his")
+	m.set_physics_process(true)
+	m.phase = Match.Phase.WAVE
+	p.hurt(999.0, Vector3.ZERO)
+	check(not p.alive and m.phase == Match.Phase.WAVE and m.bleed.has(p), "falling is not the end with a friend standing")
+	await _wait(7.0)
+	check(p.alive and p.health > p.max_health * 0.4 and p.health < p.max_health * 0.8, "he comes and gets the player up, hurt")
+	p.shield = 0.0
+	f.shield = 0.0
+	f.hurt(999.0, Vector3.ZERO)
+	p.global_position = f.global_position + Vector3(1.0, 0, 0)
+	await _wait(3.2)
+	check(f.alive, "standing by him gets him up")
+	f.shield = 0.0
+	p.shield = 0.0
+	f.hurt(999.0, Vector3.ZERO)
+	p.hurt(999.0, Vector3.ZERO)
+	check(m.phase == Match.Phase.OVER, "with both down it is over")
+	Engine.time_scale = 1.0
+	m.queue_free()
+	await get_tree().process_frame
+	var o := await _play(true, 900.0, true, "night")
+	print(o)
+	check(o.done and o.won and o.stats.wave == 5, "the story night can be won together")
+	check(o.friend > 15 and o.friend < o.stats.kills * 1.5, "he helps without taking over (%d of %d)" % [o.friend, o.friend + (o.stats.kills if o.done else 0)])
+
+
+func test_finale() -> void:
+	var o := await _play(true, 900.0, true, "finale")
+	print(o)
+	check(o.done and o.won and o.stats.wave == 3, "the caller can be beaten")
+	check(o.left == 0, "the rest fall silent with him")
+
+
+func test_scenes() -> void:
+	for make: Callable in [Quarrel.create, Eruption.create, Secret.create, LastGate.create, LastGate.create.bind("close"), LastGate.create.bind("enter")]:
+		var m := await _match(true)
+		var env := m.harbor.environment
+		var fog := env.fog_density
+		var s: StoryScene = make.call(m)
+		var ended := [false]
+		s.finished.connect(func() -> void: ended[0] = true)
+		m.add_child(s)
+		var t := 0.0
+		var spoken := {}
+		while not ended[0] and t < 120.0:
+			await get_tree().process_frame
+			t += 1.0 / 60.0
+			if s._box.modulate.a > 0.9:
+				spoken[s._line.text] = true
+		check(s._lines >= 2, "it has lines")
+		var name: String = s.get_script().get_global_name()
+		print("%s %s %.0fs, %d lines" % [name, s.get("ending") if s is LastGate else "", t, spoken.size()])
+		check(ended[0] and t < 75.0 and spoken.size() == s._lines, "%s plays to its end" % name)
+		check(is_equal_approx(env.fog_density, fog) and m.player.visible and m.partner.visible, "%s puts the harbour back" % name)
+		m.queue_free()
+		await get_tree().process_frame
+	for k: String in Loc.T:
+		if k.length() == 3 and k[1] == "_" and k[0] in "QESGABZNFC" and k[2].is_valid_int():
+			check(Sfx.voice(k) != null, "voiced: " + k)
+
+
+## Walks the whole story through the menus, with the fights cut short.
+func test_campaign() -> void:
+	Settings.chapter = 0
+	Settings.hero = "layth"
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _wait(2.0)
+	main.menus.story.emit()
+	check(main.menus.current() == "chapters", "the chapter list opens")
+	main.menus.chapter.emit(2)
+	await _wait(0.5)
+	check(main.menus.current() == "chapters", "later chapters are locked")
+	main.menus.chapter.emit(0)
+	for n in 2:
+		await _wait(1.2)
+		if main.opening:
+			main._unhandled_input(_tap())
+		await _wait(6.5)
+		check(main.game is ArenaMatch and main.game.config.mode == ["tdm", "domination"][n] and main.game.player.look == "faris", "chapter %d is the crews' war" % (n + 1))
+		main.game.rules._finish(false)
+		await _wait(4.5)
+		check(main.menus.current() == "arena_result" and Settings.chapter == n + 1, "it opens the next chapter whoever wins")
+		main.menus.next.emit()
+	for n in [2, 3]:
+		await _wait(1.6)
+		check(main.opening != null, "chapter %d starts with a scene" % (n + 1))
+		main._unhandled_input(_tap())
+		await _wait(1.5)
+		var m: Match = main.game
+		check(m.story == ["night", "finale"][n - 2] and m.partner != null and m.player.control, "then the two of them fight")
+		if n == 2:
+			m._lose()
+			await _wait(3.5)
+			main.menus.restart.emit()
+			await _wait(2.0)
+			check(main.game != m and main.opening == null and main._chapter == 2, "a retry skips the scene")
+			m = main.game
+		m._story_end()
+		await _wait(4.0)
+		if n == 2:
+			check(main.menus.current() == "result" and Settings.chapter == 3, "the night opens the last chapter")
+			main.menus.next.emit()
+	main._unhandled_input(_tap())
+	await _wait(2.5)
+	check(main.menus.current() == "choice", "the question at the gate")
+	main._back()
+	check(main.menus.current() == "choice", "only an answer leaves it")
+	main.menus.chosen.emit("enter")
+	await _wait(1.5)
+	check(main.opening is LastGate and main.opening.ending == "enter", "the answer decides the ending")
+	main._unhandled_input(_tap())
+	await _wait(3.0)
+	check(main.menus.current() == "credits" and Settings.chapter == 4 and main._chapter == -1, "credits, and the story stays open")
+	Settings.hero = "faris"
+	main.queue_free()
 	await get_tree().process_frame

@@ -3,6 +3,10 @@ extends Control
 ## Title, settings, pause, perk choice and results. One screen is shown at a time.
 
 signal play
+signal story                     ## open the chapter list
+signal chapter(n: int)
+signal chosen(how: String)       ## "close" or "enter"
+signal next
 signal rooms
 signal quick
 signal watch_opening
@@ -130,19 +134,23 @@ func title() -> void:
 	var sp := Control.new()
 	sp.custom_minimum_size.y = 26
 	v.add_child(sp)
-	var b := UIKit.button("PLAY", true, 30)
-	b.custom_minimum_size = Vector2(360, 76)
+	var b := UIKit.button("STORY", true, 30)
+	b.custom_minimum_size = Vector2(360, 72)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.pressed.connect(func() -> void: play.emit())
+	b.pressed.connect(func() -> void: story.emit())
 	v.add_child(b)
 	var rooms_row := HBoxContainer.new()
 	rooms_row.add_theme_constant_override("separation", 12)
 	v.add_child(rooms_row)
-	for a: Array in [["QUICK", quick], ["ROOMS", rooms]]:
-		var rb := UIKit.button(a[0], false, 24)
-		rb.custom_minimum_size = Vector2(174, 62)
+	for a: Array in [["NIGHT", null], ["ROOMS", rooms], ["QUICK", quick]]:
+		var rb := UIKit.button(a[0], false, 19)
+		rb.custom_minimum_size = Vector2(114 if a[0] != "QUICK" else 118, 60)
 		rb.add_theme_color_override("font_color", UIKit.EMBER)
-		rb.pressed.connect(func() -> void: (a[1] as Signal).emit())
+		rb.pressed.connect(func() -> void:
+			if a[1] == null:
+				night()
+			else:
+				(a[1] as Signal).emit())
 		rooms_row.add_child(rb)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -185,6 +193,76 @@ func title() -> void:
 		v.add_child(UIKit.label("%s   %s" % [tr("BEST"), Hud._group(Settings.best_score)], 20, UIKit.PALE, 600, start))
 	v.add_child(UIKit.label("HOWTO", 16, UIKit.DIM, 500, start))
 	_focus(b)
+
+
+## Two or more large cards with a name and a line under it.
+func _cards(v: Control, items: Array, act: Callable, wide := 330) -> void:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 18)
+	v.add_child(h)
+	for i in items.size():
+		var it: Array = items[i]                    # [id, title, text, enabled, small line]
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(wide, 220)
+		b.disabled = not it[3]
+		b.pressed.connect(func() -> void:
+			Sfx.play(&"click", -6.0)
+			act.call(it[0]))
+		var box := VBoxContainer.new()
+		box.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		box.offset_left = 16
+		box.offset_right = -16
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override("separation", 10)
+		box.mouse_filter = MOUSE_FILTER_IGNORE
+		if it[4] != "":
+			box.add_child(UIKit.label(it[4], 16, UIKit.DIM, 600))
+		box.add_child(UIKit.label(it[1], 27, UIKit.EMBER if it[3] else UIKit.DIM, 800))
+		var d := UIKit.label(it[2], 18, UIKit.PALE if it[3] else UIKit.DIM, 500)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(d)
+		b.add_child(box)
+		h.add_child(b)
+		if i == 0:
+			_focus(b)
+
+
+func _back_button(v: Control, to: Callable) -> void:
+	var b := UIKit.button("BACK")
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(to)
+	v.add_child(b)
+
+
+# ------------------------------------------------------------ story and night
+func chapters() -> void:
+	var v := _center(_open("chapters", 0.84))
+	v.add_child(UIKit.label("STORY", 40, UIKit.PALE, 900))
+	var items: Array = []
+	for i in Campaign.CHAPTERS.size():
+		var c := Campaign.CHAPTERS[i]
+		var free := i <= Settings.chapter
+		items.append([i, c.name, c.brief if free else "LOCKED", free, "%s %d" % [tr("CHAPTER"), i + 1]])
+	_cards(v, items, func(n: int) -> void: chapter.emit(n), 270)
+	_back_button(v, title)
+
+
+func night() -> void:
+	var v := _center(_open("night", 0.80))
+	v.add_child(UIKit.label("NIGHT", 40, UIKit.PALE, 900))
+	_cards(v, [[true, "WITH_FRIEND", "WITH_FRIEND_D", true, ""], [false, "ALONE", "ALONE_D", true, ""]], func(with: bool) -> void:
+		Settings.coop = with
+		Settings.save_file()
+		play.emit())
+	_back_button(v, title)
+
+
+## The last question of the story. There is no way back from this screen except an answer.
+func choice() -> void:
+	var v := _center(_open("choice", 0.90))
+	v.add_child(UIKit.label("CHOICE", 38, UIKit.PALE, 900))
+	_cards(v, [["close", "CLOSE", "CLOSE_D", true, ""], ["enter", "ENTER", "ENTER_D", true, ""]], func(how: String) -> void: chosen.emit(how), 360)
 
 
 # ------------------------------------------------------------ settings
@@ -403,7 +481,7 @@ func _room_choice(list: Control, key: String, values: Array, names: Array, prop:
 		h.add_child(b)
 
 
-func arena_result(r: Dictionary) -> void:
+func arena_result(r: Dictionary, in_story := false) -> void:
 	var v := _center(_open("arena_result", 0.70))
 	v.add_theme_constant_override("separation", 8)
 	var draw: bool = r.winner < 0
@@ -449,7 +527,7 @@ func arena_result(r: Dictionary) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	for a: Array in [["RESTART", restart, true], ["ROOM_BACK", rooms, false], ["MENU", to_menu, false]]:
+	for a: Array in ([["CONTINUE", next, true], ["RESTART", restart, false], ["MENU", to_menu, false]] if in_story else [["RESTART", restart, true], ["ROOM_BACK", rooms, false], ["MENU", to_menu, false]]):
 		var b := UIKit.button(a[0], a[2], 23)
 		b.custom_minimum_size = Vector2(230, 60)
 		b.pressed.connect(func() -> void: (a[1] as Signal).emit())
@@ -537,11 +615,11 @@ func _perk_icon(c: Control, id: String) -> void:
 				c.draw_line(o + d * 8, o + d * (24 if i % 2 == 0 else 17), w, 4.0, true)
 
 
-func result(won: bool, st: Dictionary) -> void:
+func result(won: bool, st: Dictionary, in_story := false) -> void:
 	var v := _center(_open("result", 0.62))
 	v.add_theme_constant_override("separation", 10)
 	v.add_child(UIKit.label("WIN" if won else "LOSE", 64, UIKit.GOOD if won else UIKit.BAD, 900))
-	v.add_child(UIKit.label("WIN_D" if won else "LOSE_D", 21, UIKit.DIM, 500))
+	v.add_child(UIKit.label(("N_5" if in_story else "WIN_D") if won else "LOSE_D", 21, UIKit.DIM, 500))
 	var sc := UIKit.number(54)
 	sc.text = "0"
 	v.add_child(sc)
@@ -553,8 +631,8 @@ func result(won: bool, st: Dictionary) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 46)
 	pc.add_child(h)
-	for a: Array in [["WAVE", "%d / %d" % [st.wave, Waves.LIST.size()]], ["KILLS", str(st.kills)], ["HEADSHOTS", str(st.headshots)],
-			["ACCURACY", "%d%%" % int(st.accuracy * 100)], ["TIME", "%d:%02d" % [int(st.time) / 60, int(st.time) % 60]]]:
+	for a: Array in [["WAVE", "%d / %d" % [st.wave, st.get("waves", Waves.LIST.size())]], ["KILLS", str(st.kills)], ["HEADSHOTS", str(st.headshots)],
+			["ACCURACY", "%d%%" % int(st.accuracy * 100)], ["TIME", "%d:%02d" % [int(st.time) / 60, int(st.time) % 60]]] + ([["KILLS_FRIEND", str(st.partner_kills)]] if st.get("partner_kills", -1) >= 0 else []):
 		var c := VBoxContainer.new()
 		c.add_child(UIKit.label(a[0], 17, UIKit.DIM))
 		var n := UIKit.number(28)
@@ -565,8 +643,9 @@ func result(won: bool, st: Dictionary) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	var b := UIKit.button("RESTART", true)
-	b.pressed.connect(func() -> void: restart.emit())
+	var on := won and in_story
+	var b := UIKit.button("CONTINUE" if on else "RESTART", true)
+	b.pressed.connect(func() -> void: (next if on else restart).emit())
 	row.add_child(b)
 	var mb := UIKit.button("MENU")
 	mb.pressed.connect(func() -> void: to_menu.emit())

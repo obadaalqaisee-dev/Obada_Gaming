@@ -4,11 +4,11 @@ extends Node
 ## seen, heard or been told: sight needs a clear line inside its view, and noticing takes time.
 
 var me: Player
-var world: ArenaMatch
+var world: GameWorld
 var skill: BotSkill
 var board: TeamBoard
 var lean := 1.0                 ## which side this bot prefers to flank and strafe
-var target: Player
+var target: Node3D              ## a Player, or an Ashen for AllyBrain
 var retreating := false
 
 var _aware := {}                ## enemy -> 0..1, acts at 1
@@ -296,17 +296,24 @@ func _fight(delta: float, order: Dictionary) -> void:
 	elif dist < near:
 		go -= fwd * 0.6
 	if order.point >= 0 and not retreating:           # fight from inside the zone when that is the job
-		var home := world.map.points[order.point] - me.global_position
+		var home: Vector3 = world.map.points[order.point] - me.global_position
 		home.y = 0.0
 		if home.length() < 12.0 and home.length() > world.map.point_radius * 0.7:
 			go = go * 0.5 + _step_to(world.map.points[order.point], delta)
 	_move(go.limit_length(1.0), 0.85)
 	me.input.aim = dist > 9.0 and not retreating
 
-	# aim: a drifting hand that settles the longer it follows someone, and trails sudden movement
-	var spot := target.head_position() if _at_head else target.chest_position()
-	spot -= target.velocity * Vector3(1, 0, 1) * 0.05
-	var err := deg_to_rad(skill.aim_error) * (1.0 + 2.2 * exp(-_track / skill.settle_time)) * (1.0 + 0.35 * clampf(target.velocity.length() / 6.0, 0.0, 1.0))
+	_aim_and_fire(delta, dist)
+
+
+## Shared by everyone who shoots: where to look, how steadily, and when to pull the trigger.
+func _aim_and_fire(delta: float, dist: float) -> void:
+	var gun := me.arsenal.current()
+	# a drifting hand that settles the longer it follows someone, and trails sudden movement
+	var spot: Vector3 = target.head_position() if _at_head else target.chest_position()
+	var moving: Vector3 = target.velocity
+	spot -= moving * Vector3(1, 0, 1) * 0.05
+	var err := deg_to_rad(skill.aim_error) * (1.0 + 2.2 * exp(-_track / skill.settle_time)) * (1.0 + 0.35 * clampf(moving.length() / 6.0, 0.0, 1.0))
 	var wob := Vector2(sin(_phase * 1.7) + 0.6 * sin(_phase * 3.1 + 2.0), sin(_phase * 1.3 + 4.0) + 0.6 * sin(_phase * 2.7)) * 0.6 * err
 	var aim := (spot - me.aim_origin()).normalized()
 	var wy := atan2(-aim.x, -aim.z) + wob.x

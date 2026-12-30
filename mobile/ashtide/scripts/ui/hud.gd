@@ -18,6 +18,7 @@ var _boss: Ashen
 var _vig: ColorRect
 var _l := {}
 var _sub: PanelContainer
+var _voice: AudioStreamPlayer      ## radio and shouted lines
 var _pause: Button
 var _said := 0
 var _rest := false
@@ -71,6 +72,9 @@ func _ready() -> void:
 	_sub.add_child(hb)
 	_sub.modulate.a = 0.0
 	add_child(_sub)
+	_voice = AudioStreamPlayer.new()
+	_voice.bus = &"Effects"
+	add_child(_voice)
 	_pause = Button.new()
 	_pause.custom_minimum_size = Vector2(58, 58)
 	_pause.focus_mode = Control.FOCUS_NONE
@@ -107,7 +111,7 @@ func bind(mm: GameWorld) -> void:
 	if night:
 		night.wave_started.connect(func(i: int, final: bool) -> void:
 			_rest = false
-			_l.wave.text = "%s %d / %d" % [tr("WAVE"), i + 1, Waves.LIST.size()]
+			_l.wave.text = "%s %d / %d" % [tr("WAVE"), i + 1, night.plan.size()]
 			banner(tr("FINAL_WAVE") if final else "%s %d" % [tr("WAVE"), i + 1], "", 2.6))
 		night.wave_cleared.connect(func(_r: float) -> void:
 			_rest = true
@@ -117,6 +121,7 @@ func bind(mm: GameWorld) -> void:
 			if not _rest:
 				_l.left.text = "%s  %d" % [tr("REMAINING"), n] if n > 0 else "")
 		night.boss_spawned.connect(func(a: Ashen) -> void: _boss = a)
+		night.bark.connect(func(key: String, hero: String) -> void: subtitle(key, 2.0, Heroes.name_key(hero)))
 	m.say.connect(subtitle)
 	m.objective.connect(func(k: String) -> void: _l.obj.text = tr(k))
 	m.toast.connect(toast)
@@ -154,10 +159,16 @@ func banner(big: String, small: String, hold: float) -> void:
 	_center_tw.parallel().tween_property(_l.small, "modulate:a", 0.0, 0.6)
 
 
-func subtitle(key: String, seconds: float) -> void:
+func subtitle(key: String, seconds: float, who := "NORA") -> void:
 	_said += 1
 	var id := _said
-	_l.who.text = tr("NORA") + ":"
+	_l.who.text = tr(who) + ":"
+	var voiced := key + ("_" + m.player.look if who == Heroes.name_key(m.player.look) else ("_" + night.partner.look if night and night.partner and key.begins_with("BK") else ""))
+	var v := Sfx.voice(voiced)
+	if v:
+		_voice.stream = v
+		_voice.play()
+		seconds = maxf(seconds, v.get_length())
 	_l.line.text = tr(key).replace("{hero}", tr(Heroes.name_key(m.player.look)))
 	(_sub.get_child(0) as HBoxContainer).layout_direction = Control.LAYOUT_DIRECTION_RTL if Loc.rtl() else Control.LAYOUT_DIRECTION_LTR
 	_sub.reset_size()
@@ -229,7 +240,7 @@ func _process(delta: float) -> void:
 		_l.left.text = "%s  %d" % [tr("NEXT_IN"), ceili(night.rest_left)]
 	var boss_on := _boss != null and is_instance_valid(_boss) and _boss.state != Ashen.DEAD
 	_l.boss.modulate.a = 1.0 if boss_on and playing else 0.0
-	_l.boss.text = tr("HULK")
+	_l.boss.text = tr(_boss.data.name_key) if boss_on else ""
 	_place(_l.boss, Vector2(c.x, 124 + s.y))
 	queue_redraw()
 
@@ -245,9 +256,13 @@ static func _group(n: int) -> String:
 
 
 func _draw() -> void:
-	if m == null or not is_instance_valid(m) or not m.player.control or not m.player.alive:
+	if m == null or not is_instance_valid(m) or not m.player.control:
 		return
 	var s := UIKit.safe_insets(self)
+	if night and night.partner:
+		_draw_friend(s)
+	if not m.player.alive:
+		return
 	var c := size * 0.5
 	# health bar with a slanted end
 	var o := Vector2(s.x + 34, 34 + s.y)
@@ -292,7 +307,7 @@ func _draw() -> void:
 			var al := clampf(1.2 - dist / 11.0, 0.15, 0.9)
 			draw_colored_polygon(PackedVector2Array([tip + n * 15.0, tip + n.orthogonal() * 10.0, tip - n.orthogonal() * 10.0]), Color(UIKit.EMBER, al))
 	if _boss != null and is_instance_valid(_boss) and _boss.state != Ashen.DEAD:
-		var k := clampf(_boss.health / (_boss.data.health * float(Waves.LIST[maxi(0, night.wave)].health)), 0.0, 1.0)
+		var k := clampf(_boss.health / _boss.full_health, 0.0, 1.0)
 		var r := Rect2(c.x - 190, 142 + s.y, 380, 9)
 		draw_rect(r, Color(0, 0, 0, 0.6))
 		draw_rect(Rect2(r.position, Vector2(380 * k, 9)), UIKit.EMBER)
@@ -310,3 +325,42 @@ func _marker(w: Vector3, c: Vector2) -> void:
 	draw_colored_polygon(PackedVector2Array([q + Vector2(0, -13), q + Vector2(13, 0), q + Vector2(0, 13), q + Vector2(-13, 0)]), UIKit.GOOD)
 	var d := "%d m" % int(m.player.global_position.distance_to(w))
 	draw_string(UIKit.figures(), q + Vector2(-40, 36), d, HORIZONTAL_ALIGNMENT_CENTER, 80, 17, UIKit.GOOD)
+
+
+## The friend: his health under yours, a name over him, and what to do when either of you is down.
+func _draw_friend(s: Vector4) -> void:
+	var f := night.partner
+	var o := Vector2(s.x + 34, 104 + s.y)
+	var col := ArenaMatch.COLORS[0 if f.look == "faris" else 1]
+	draw_rect(Rect2(o + Vector2(0, 20), Vector2(150, 7)), Color(0, 0, 0, 0.6))
+	if f.alive:
+		draw_rect(Rect2(o + Vector2(0, 20), Vector2(150 * clampf(f.health / f.max_health, 0, 1), 7)), col)
+	arena._ink(self, o + Vector2(0, 7), tr(Heroes.name_key(f.look)), 17, UIKit.PALE if f.alive else UIKit.BAD, HORIZONTAL_ALIGNMENT_LEFT)
+	var c := size * 0.5
+	if not m.player.alive and night.bleed.has(m.player):
+		draw_rect(Rect2(0, c.y + 40, size.x, 112), Color(0.01, 0.015, 0.025, 0.55))
+		arena._ink(self, Vector2(c.x, c.y + 66), tr("LIFTING") if night.lift[m.player] > 0.02 else tr("DOWN_YOU"), 25, UIKit.PALE)
+		_bar(Vector2(c.x, c.y + 104), night.lift[m.player], night.bleed[m.player] / Match.BLEED)
+		return
+	var cam := m.player.camera
+	var top := f.global_position + Vector3.UP * (2.1 if f.alive else 0.7)
+	var q := cam.unproject_position(top)
+	if cam.is_position_behind(top):
+		q = Vector2(size.x - q.x, size.y)
+	var down: bool = night.bleed.has(f)
+	if down:
+		q = q.clamp(Vector2(110, 170), Vector2(size.x - 110, size.y * 0.46))
+		draw_circle(q, 24, Color(0.02, 0.03, 0.045, 0.8), true, -1, true)
+		draw_arc(q, 22, -PI * 0.5, -PI * 0.5 + TAU * float(night.bleed[f]) / Match.BLEED, 36, UIKit.BAD, 4.0, true)
+		draw_rect(Rect2(q - Vector2(3, 11), Vector2(6, 22)), UIKit.PALE)
+		draw_rect(Rect2(q - Vector2(11, 3), Vector2(22, 6)), UIKit.PALE)
+		arena._ink(self, Vector2(c.x, 176 + s.y), tr("DOWN_HIM"), 22, UIKit.BAD)
+		if night.lift[f] > 0.02:
+			_bar(Vector2(c.x, 206 + s.y), night.lift[f], 0.0)
+	elif f.alive and not cam.is_position_behind(top) and Rect2(Vector2.ZERO, size).has_point(q) and cam.global_position.distance_to(top) > 0.6:
+		draw_colored_polygon(PackedVector2Array([q + Vector2(-6, -6), q + Vector2(6, -6), q + Vector2(0, 2)]), Color(col, 0.9))
+
+
+func _bar(at: Vector2, k: float, left: float) -> void:
+	draw_rect(Rect2(at.x - 130, at.y, 260, 10), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(at.x - 130, at.y, 260 * clampf(k if k > 0.02 else left, 0, 1), 10), UIKit.GOOD if k > 0.02 else UIKit.BAD)

@@ -12,6 +12,8 @@ var player: Player                 ## the person on this device
 var fx: FX
 var is_on_target := false
 var blast_mult := 1.0
+var people: Array[Player] = []     ## everyone who can be shot at or helped
+var time := 0.0
 var _cine: Camera3D
 var _cine_t := 0.0
 
@@ -51,6 +53,13 @@ func targets(_shooter: Player) -> Array:
 ## A sound others can react to. radius in metres.
 func noise(_at: Vector3, _radius: float, _by: Player) -> void:
 	pass
+
+
+## The nearest walkable point inside the quay.
+func on_floor(p: Vector3) -> Vector3:
+	p.x = clampf(p.x, -20.5, 20.5)
+	p.z = clampf(p.z, -23.0 if harbor.arena else -15.5, 15.5)
+	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, p)
 
 
 # ------------------------------------------------------------ hits

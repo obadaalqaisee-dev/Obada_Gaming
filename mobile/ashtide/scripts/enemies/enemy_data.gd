@@ -21,6 +21,7 @@ extends Resource
 @export var stagger_at := 45.0
 @export var heat := 0.0
 @export var boss := false
+@export var name_key := "HULK"          ## shown over the health bar of a boss
 
 @export_group("Senses")
 @export var view_range := 24.0
@@ -34,6 +35,10 @@ extends Resource
 @export var throw_damage := 14.0
 @export var throw_speed := 12.0
 @export var burn_time := 3.0
+
+@export_group("Call")
+@export var calls := false              ## stops to call the dead up; hurts double while it does
+@export var call_every := 12.0
 
 @export_group("Charge")
 @export var charges := false            ## roars, then rushes in a straight line

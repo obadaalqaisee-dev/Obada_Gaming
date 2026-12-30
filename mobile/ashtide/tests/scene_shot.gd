@@ -29,8 +29,24 @@ func _ready() -> void:
 	(main.hud.get_parent() as CanvasLayer).visible = false
 	match what:
 		"title": pass
-		"story":
-			main._opening(Quarrel.create)
+		"chapters":
+			Settings.chapter = 2
+			main.menus.chapters()
+		"choice": main.menus.choice()
+		"ch3", "ch4":
+			Settings.chapter = 3
+			main._play_chapter(2 if what == "ch3" else 3, true)
+			await get_tree().create_timer(1.5).timeout
+			main.hud.controls.set_meta("bot", true)
+			var pal := Autopilot.new()
+			pal.match_ref = main.game
+			pal.god = true
+			main.game.wave = 1 if what == "ch4" else 0
+			main.game.rest_left = 0.1
+			main.game.add_child(pal)
+		"story", "eruption", "secret", "gate", "close", "enter":
+			main._opening({"story": Quarrel.create, "eruption": Eruption.create, "secret": Secret.create, "gate": LastGate.create,
+				"close": LastGate.create.bind("close"), "enter": LastGate.create.bind("enter")}[what])
 			while main.opening == null:
 				await get_tree().process_frame
 		"room": main.menus.rooms.emit()

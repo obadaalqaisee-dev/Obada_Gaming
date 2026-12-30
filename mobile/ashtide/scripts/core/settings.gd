@@ -28,6 +28,8 @@ var button_scale := 1.0      ## size of the touch buttons
 var muted := false
 var play_intro := true
 var seen_story := false
+var chapter := 0             ## furthest story chapter open; 4 once the story is finished
+var coop := true             ## the night with the friend, or alone
 var hero := "faris"           ## see Heroes.ALL
 var room := {}               ## last room set up on this device
 var show_fps := false
@@ -172,7 +174,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "hero", "room", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "hero", "room", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 

@@ -4,6 +4,8 @@ extends Node
 var game: GameWorld
 var session: MatchSession = LocalSession.new()     ## swap for a networked session later
 var opening: Node                 ## Opening or Quarrel while one plays
+var _just_seen := false                             ## the launch already played the first scene
+var _chapter := -1                                  ## story chapter being played, -1 outside the story
 var _in_room := false                               ## what restart and result refer to
 var hud: Hud
 var menus: Menus
@@ -37,6 +39,10 @@ func _ready() -> void:
 	session.started.connect(_start_arena)
 	session.ended.connect(_arena_result)
 	menus.play.connect(func() -> void: _start(false))
+	menus.story.connect(menus.chapters)
+	menus.chapter.connect(func(n: int) -> void: _play_chapter(n, false))
+	menus.next.connect(_next_chapter)
+	menus.chosen.connect(_ending)
 	menus.rooms.connect(_open_room)
 	menus.quick.connect(_quick)
 	menus.start_room.connect(func() -> void:
@@ -53,7 +59,9 @@ func _ready() -> void:
 	menus.restart.connect(func() -> void:
 		if _busy:
 			return
-		if _in_room:
+		if _chapter >= 0:
+			_play_chapter(_chapter, true)
+		elif _in_room:
 			session.start_match()
 		else:
 			_start(true))
@@ -124,6 +132,7 @@ func _opening(scene: Callable) -> void:
 	await _play_scene(scene.call(stage), stage)
 	if not Settings.seen_story:                # the story follows the first opening, then waits in settings
 		await _play_scene(_story().call(stage), stage)
+		_just_seen = true
 	stage.menu_mode()
 	menus.title()
 	await _fade_to(0.0, 1.0)
@@ -151,6 +160,7 @@ func _title() -> void:
 		return
 	_busy = true
 	_in_room = false
+	_chapter = -1
 	if session.status != MatchSession.Status.IDLE:
 		session.leave_room()
 	get_tree().paused = false
@@ -171,10 +181,12 @@ func _start(quick: bool) -> void:
 		return
 	_busy = true
 	_in_room = false
+	_chapter = -1
 	get_tree().paused = false
 	await _fade_to(1.0, 0.3)
 	menus.close()
 	var night := Match.new()
+	night.coop = Settings.coop
 	await _new_game(night)
 	night.skip_intro = quick
 	hud.visible = true
@@ -193,10 +205,101 @@ func _start(quick: bool) -> void:
 	_busy = false
 
 
+# ------------------------------------------------------------ story
+## A chapter is a scene, then its fight. A retry goes straight to the fight.
+func _play_chapter(n: int, retry: bool) -> void:
+	if _busy or n > Settings.chapter:
+		return
+	var hero := Campaign.lead(Settings.hero)
+	var scene := Callable() if retry or (n == 0 and _just_seen) else (_story() if n == 0 else Campaign.scene(n))
+	_just_seen = false
+	if Campaign.is_room(n):
+		if scene.is_valid():
+			_busy = true
+			get_tree().paused = false
+			await _fade_to(1.0, 0.3)
+			menus.close()
+			hud.visible = false
+			var stage := Match.new()
+			await _new_game(stage)
+			await _play_scene(scene.call(stage), stage)
+			_busy = false
+		_chapter = n
+		session.create_room(Campaign.room(n, hero))
+		session.start_match()
+		return
+	_busy = true
+	_chapter = n
+	_in_room = false
+	get_tree().paused = false
+	await _fade_to(1.0, 0.3)
+	menus.close()
+	hud.visible = false
+	var night := Match.new()
+	night.coop = true
+	night.story = Campaign.CHAPTERS[n].fight
+	var picked := Settings.hero
+	Settings.hero = hero
+	await _new_game(night)
+	Settings.hero = picked
+	if scene.is_valid():
+		await _play_scene(scene.call(night), night)
+	night.skip_intro = true
+	hud.visible = true
+	night.begin()
+	if Campaign.CHAPTERS[n].say != "":
+		night.say.emit(Campaign.CHAPTERS[n].say, 6.0)
+	if "--autoplay" in _args:
+		var a := Autopilot.new()
+		a.match_ref = night
+		a.god = "--god" in _args
+		hud.controls.set_meta("bot", true)
+		night.add_child(a)
+	await _fade_to(0.0, 0.6)
+	_busy = false
+
+
+func _unlock(n: int) -> void:
+	Settings.chapter = maxi(Settings.chapter, n)
+	Settings.save_file()
+
+
+func _next_chapter() -> void:
+	if _chapter >= 0 and _chapter + 1 < Campaign.CHAPTERS.size():
+		_play_chapter(_chapter + 1, false)
+
+
+## The caller has fallen: the question at the gate, on the ground where it happened.
+func _last_gate() -> void:
+	_busy = true
+	await _fade_to(1.0, 0.6)
+	menus.close()
+	hud.visible = false
+	game.process_mode = Node.PROCESS_MODE_PAUSABLE
+	await _play_scene(LastGate.create(game), game)
+	menus.choice()
+	await _fade_to(0.0, 0.6)
+	_busy = false
+
+
+func _ending(how: String) -> void:
+	if _busy:
+		return
+	_busy = true
+	await _fade_to(1.0, 0.6)
+	menus.close()
+	await _play_scene(LastGate.create(game, how), game)
+	_unlock(Campaign.CHAPTERS.size())
+	_busy = false
+	await _title()
+	menus.credits()
+
+
 # ------------------------------------------------------------ rooms
 func _open_room() -> void:
 	if _busy:
 		return
+	_chapter = -1
 	var was_match := _in_room
 	var c := session.config if was_match else RoomConfig.from_dict(Settings.room)
 	c.hero = Heroes.valid(Settings.hero)
@@ -222,6 +325,7 @@ func _open_room() -> void:
 func _quick() -> void:
 	if _busy:
 		return
+	_chapter = -1
 	var c := RoomConfig.from_dict(Settings.room)
 	for a in _args:
 		if a.begins_with("--mode="):
@@ -241,6 +345,8 @@ func _start_arena() -> void:
 	await _new_game(a)
 	hud.visible = true
 	a.begin()
+	if _chapter >= 0:
+		a.say.emit(Campaign.CHAPTERS[_chapter].say, 6.0)
 	if "--bot" in _args:                        # lets a bot play the local seat, for captures and soak runs
 		hud.controls.set_meta("bot", true)
 		a.add_brain(a.player)
@@ -252,7 +358,9 @@ func _arena_result(r: Dictionary) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.controls.reset()
 	hud.visible = false
-	menus.arena_result(r)
+	if _chapter >= 0:                          # the crews' war has no winner; the story goes on either way
+		_unlock(_chapter + 1)
+	menus.arena_result(r, _chapter >= 0)
 
 
 func _pause() -> void:
@@ -277,7 +385,12 @@ func _resume() -> void:
 func _result(won: bool, stats: Dictionary) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.visible = false
-	menus.result(won, stats)
+	if _chapter >= 0 and won:
+		if (game as Match).story == "finale":
+			_last_gate()
+			return
+		_unlock(_chapter + 1)
+	menus.result(won, stats, _chapter >= 0)
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -300,6 +413,7 @@ func _back() -> void:
 			Settings.save_file()
 			menus._back.call()
 		"credits": menus.settings(menus.title)
+		"chapters", "night": menus.title()
 		"room": menus.leave_room.emit()
 		"": _pause()
 

@@ -4,8 +4,9 @@ extends CharacterBody3D
 ## barks once when it spots its target, so the player can always tell what it knows.
 
 signal killed(who: Ashen, head: bool)
+signal called(who: Ashen)
 
-enum { SPAWN, CHASE, ATTACK, STAGGER, ROAR, DEAD, SEARCH, CHARGE }
+enum { SPAWN, CHASE, ATTACK, STAGGER, ROAR, DEAD, SEARCH, CHARGE, CALL }
 
 const FORGET := 2.5             ## seconds it keeps heading for the target after losing sight
 const SEARCH_TIME := 7.0
@@ -18,6 +19,9 @@ var data: EnemyData
 var health := 100.0
 var state := SPAWN
 var target: Player
+var prey: Array[Player] = []    ## everyone it may go for; target is the current choice
+var last_by: Player             ## who hurt it last
+var full_health := 100.0
 var fx: FX
 var others: Array[Ashen] = []
 var seed_v := randf()
@@ -52,6 +56,8 @@ var _flank := 0.0               ## -1, 0 or 1: side it circles on
 var _charge_cd := 4.0
 var _charge_dir := Vector3.ZERO
 var _rammed := false
+var _call_cd := 5.0
+var _called := false
 
 
 static func create(d: EnemyData) -> Ashen:
@@ -160,6 +166,7 @@ func _sense(delta: float, dist: float) -> void:
 	if _look > 0.0:
 		return
 	_look = 0.2
+	_pick_target()
 	if not target.alive or state == SPAWN:
 		return
 	var eye := head_position()
@@ -172,6 +179,22 @@ func _sense(delta: float, dist: float) -> void:
 	elif alert and _unseen > FORGET:
 		alert = false                          # lost: go and look where it last was
 		_play_walk()
+
+
+## Goes for whoever is nearest and still standing, but does not flip between two people at equal range.
+func _pick_target() -> void:
+	if prey.size() < 2 or state in [ATTACK, ROAR, CHARGE, CALL]:
+		return
+	var best := target
+	var score := INF
+	for p in prey:
+		if not p.alive:
+			continue
+		var v := p.global_position.distance_to(global_position) - (2.5 if p == target else 0.0)
+		if v < score:
+			score = v
+			best = p
+	target = best
 
 
 ## Sees the target, or is told about it by a neighbour that does.
@@ -264,6 +287,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_cool -= delta
 	_charge_cd -= delta
+	_call_cd -= delta
 	_poise = maxf(0.0, _poise - delta * 18.0)
 	_push = _push.lerp(Vector3.ZERO, 1.0 - exp(-delta * 7.0))
 	_voice -= delta
@@ -293,6 +317,16 @@ func _physics_process(delta: float) -> void:
 				_begin_charge()
 		CHARGE:
 			want = _charge_step(delta)
+		CALL:
+			_t -= delta
+			_glow(data.heat + 1.4 * sin(clampf(_t / 2.4, 0.0, 1.0) * PI))
+			if not _called and _t < 1.2:
+				_called = true
+				called.emit(self)
+			if _t <= 0.0:
+				_call_cd = data.call_every
+				state = CHASE
+				_play_walk()
 		SEARCH:
 			want = _search_step(delta)
 		CHASE:
@@ -335,6 +369,13 @@ func _hunt(delta: float, dist: float, to: Vector3) -> Vector3:
 		return _steer(delta, known) * speed * _pace()
 	if data.ranged:
 		return _keep_distance(delta, dist, to)
+	if data.calls and _call_cd <= 0.0 and dist > 3.0:
+		state = CALL
+		_called = false
+		_t = 2.4
+		_anim.play(&"roar", 0.2, 0.72)
+		Sfx.at(&"wail_1", head_position(), 8.0, 0.62)
+		return Vector3.ZERO
 	if data.charges and _charge_cd <= 0.0 and dist > 5.0 and dist < 13.0 and _unseen < 0.3:
 		state = ROAR
 		_t = 0.95
@@ -375,7 +416,7 @@ func _throw() -> void:
 	var from := head_position() + Basis(Vector3.UP, _model.rotation.y) * Vector3(0, -0.05, 0.25)
 	var e := EmberShot.new()
 	e.fx = fx
-	e.victims = [target] as Array[Player]
+	e.victims = prey if not prey.is_empty() else [target] as Array[Player]
 	e.damage = data.throw_damage * damage_scale
 	e.burn = data.burn_time
 	get_parent().add_child(e)
@@ -449,8 +490,9 @@ func _strike(dist: float, to: Vector3) -> void:
 		fx.scorch(p, 2.6)
 		fx.add_shake(clampf(1.0 - dist / 14.0, 0.0, 0.8))
 		Sfx.at(&"explosion_b", p, 2.0, 0.7)
-		if target.global_position.distance_to(p) < 2.3:
-			target.hurt(data.damage * damage_scale, global_position)
+		for q: Player in (prey if not prey.is_empty() else [target] as Array[Player]):
+			if q.global_position.distance_to(p) < 2.3:
+				q.hurt(data.damage * damage_scale, global_position)
 	elif dist < data.reach + 0.25 and facing.dot(to.normalized()) > 0.4:
 		target.hurt(data.damage * damage_scale, global_position)
 
@@ -496,9 +538,12 @@ func _steer(delta: float, to: Vector3) -> Vector3:
 
 
 ## Applies damage; returns true when this hit kills.
-func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float, _by: Player) -> bool:
+func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float, by: Player) -> bool:
 	if state == DEAD:
 		return false
+	last_by = by
+	if state == CALL:
+		amount *= 2.0
 	health -= amount
 	if not alert:
 		_notice(true)
@@ -511,7 +556,7 @@ func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float
 	if health <= 0.0:
 		_die(dir, head)
 		return true
-	if _poise >= data.stagger_at and state != SPAWN and state != CHARGE:
+	if _poise >= data.stagger_at and state != SPAWN and state != CHARGE and state != CALL:
 		_poise = 0.0
 		var clip: StringName = &"stagger" if amount > 40.0 or data.boss else [&"hit_l", &"hit_r"].pick_random()
 		state = STAGGER
