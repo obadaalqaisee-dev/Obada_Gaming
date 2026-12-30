@@ -489,6 +489,7 @@ export default {
 
     function weaponPanelRect() {
       const w = 170, h = 70;
+      if (api.landscape) return { x: api.w - w - 128, y: api.h - h - 14, w, h }; // beside the fire button, clear of the radar
       return api.touch ? { x: api.w - w - 16, y: api.h - 250, w, h } : { x: api.w - w - 22, y: api.h - h - 22, w, h };
     }
 
@@ -754,7 +755,7 @@ export default {
         ctx.fillText(String(P.mag[P.weapon]), r.x + 14, r.y + 54);
         ctx.fillStyle = '#aaa'; ctx.font = '600 14px Orbitron, sans-serif'; ctx.fillText(`/ ${W().mag}`, r.x + 62, r.y + 54);
         ctx.textAlign = 'right'; ctx.fillStyle = '#888'; ctx.font = '600 10px Orbitron, sans-serif';
-        ctx.fillText(api.touch ? api.t('strike.tapSwitch') : 'R · Q', r.x + r.w - 12, r.y + 20);
+        ctx.fillText(api.touch ? '⟳ ⇄' : 'R · Q', r.x + r.w - 12, r.y + 20);
         if (P.reloadT > 0) {
           const k = 1 - P.reloadT / W().reload;
           ctx.strokeStyle = GOLD_HI; ctx.lineWidth = 4;
@@ -788,10 +789,11 @@ export default {
         });
         ctx.globalAlpha = 1;
         if (banner) {
+          const by = Math.max(H2 * 0.3, 140); // below the score plate on short screens
           ctx.globalAlpha = Math.min(1, banner.t * 2);
-          ctx.font = `800 ${Math.min(46, W2 / 11)}px Cinzel, Cairo, serif`; ctx.fillStyle = '#000'; ctx.fillText(banner.text, cx + 2, H2 * 0.3 + 2);
-          ctx.fillStyle = GOLD_HI; ctx.fillText(banner.text, cx, H2 * 0.3);
-          if (banner.sub) { ctx.font = '600 16px Orbitron, Cairo, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(banner.sub, cx, H2 * 0.3 + 32); }
+          ctx.font = `800 ${Math.min(46, W2 / 11)}px Cinzel, Cairo, serif`; ctx.fillStyle = '#000'; ctx.fillText(banner.text, cx + 2, by + 2);
+          ctx.fillStyle = GOLD_HI; ctx.fillText(banner.text, cx, by);
+          if (banner.sub) { ctx.font = '600 16px Orbitron, Cairo, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(banner.sub, cx, by + 32); }
           ctx.globalAlpha = 1;
         }
         if (!api.touch && !locked && api.playing && !dead) {

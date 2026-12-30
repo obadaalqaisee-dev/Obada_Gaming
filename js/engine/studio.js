@@ -4,6 +4,7 @@
 // A game module exports default async (ctx) => ({
 //   mainMenu(), restart(), quit(), update(dt), idle(dt)?, frame(dt)?, onPause(paused)?, qualityChanged()?, dispose()?, controls })
 import { store } from '../storage.js';
+import { firstLaunch } from '../dom.js';
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { Renderer } from './renderer.js';
@@ -15,7 +16,7 @@ import { Effects } from './fx.js';
 import { playIntro } from './intro.js';
 import { sanitizeSettings, PRESET_IDS } from './quality.js';
 import { configureTextures, clearTextures, loadSurfaces } from './textures.js';
-import { clearHumans } from './human.js';
+import { clearHumans, updateHumanDetail } from './human.js';
 import { setFaceDetail } from './face.js';
 import { clearVehicles } from './vehicles.js';
 
@@ -30,17 +31,18 @@ export class Studio {
     this.settings = sanitizeSettings(store.studioSettings); this.audio = new AudioSystem(this.settings, () => store.muted); this.audio.unlock();
     this.touchEl = h('div', { class: 'st-touch', hidden: true }); this.ui = new UI(root, this.audio);
     const title = t(entry.titleKey), exit = h('button', { type: 'button', class: 'st-exit', 'aria-label': T('Exit to website', 'خروج إلى الموقع'), text: '✕', onclick: () => this.hooks.onExit?.() }), menuBtn = h('button', { type: 'button', class: 'st-pausebtn', 'aria-label': T('Pause', 'إيقاف مؤقت'), text: '❚❚', onclick: () => this.pause() }); root.append(this.touchEl, exit, menuBtn); this.pauseBtn = menuBtn; menuBtn.hidden = true;
-    const intro = playIntro(root, { title, tagline: entry.tagline ? t(entry.tagline) : '', accent: entry.accent, theme: entry.theme, audio: this.audio });
+    const intro = playIntro(root, { title, tagline: entry.tagline ? t(entry.tagline) : '', accent: entry.accent, theme: entry.theme, audio: this.audio, brief: !firstLaunch() });
     const load = h('div', { class: 'st-load' }, h('b', { text: title }), h('div', { class: 'st-loadbar' }, h('i')), h('span', { text: T('Loading…', 'جارٍ التحميل…') })); root.append(load); const bar = load.querySelector('i');
     try {
       this.renderer = new Renderer(root, this.settings); this.renderer.onLost = () => { this.pause(); this.ui.toast(T('Graphics context lost – recovering…', 'فُقد سياق الرسوميات – جارٍ الاستعادة…')); };
+      this.renderer.onStepDown = () => { store.studioSettings = { ...this.settings }; this.game?.qualityChanged?.(); this.ui.toast(T('Graphics lowered for smoother play', 'خُفضت الرسوميات للعب أكثر سلاسة')); };
       configureTextures(this.renderer.q.texture, this.renderer.q.aniso); this.assets = new Assets(this.renderer); this.assets.onProgress = (p) => { bar.style.width = `${Math.round(p * 100)}%`; };
       setFaceDetail(this.renderer.q.id === 'low' ? 1 : 0);
       this.input = new Input(root, this.settings); this.input.onUnlock = () => { if (this.state === 'playing') this.pause(); }; this.fx = new Effects(this.renderer);
       const self = this, ctx = this.ctx = { entry, renderer: this.renderer, scene: this.renderer.scene, assets: this.assets, audio: this.audio, input: this.input, ui: this.ui, fx: this.fx, settings: this.settings, T, shell: this, sky: null, get touch() { return self.input.device === 'touch'; }, save: { get: (def) => ({ ...def, ...store.studioSave(entry.id) }), set: (v) => store.setStudioSave(entry.id, v) } };
       const [mod] = await Promise.all([import(`../games3d/${entry.id}/index.js`), this.audio.load(['select', 'confirm', 'back']), this.renderer.q.id === 'low' ? null : this.assets.track(loadSurfaces(entry.surfaces || []))]); if (tok !== this.token) return;
       await intro.name; if (tok !== this.token) return; const game = await mod.default(ctx); if (tok !== this.token) { game.dispose?.(); return; } this.game = game;
-      this.audio.apply(); this.last = performance.now(); this._loop(tok); await intro.done; if (tok !== this.token) return;
+      this.audio.apply(); await this.renderer.warm(); if (tok !== this.token) return; this.last = performance.now(); this._loop(tok); await intro.done; if (tok !== this.token) return;
       load.classList.add('out'); setTimeout(() => load.remove(), 500); this.toMenu();
     } catch (err) {
       if (tok !== this.token) return; console.error(err); this.state = 'error'; await intro.done; load.remove();
@@ -56,11 +58,11 @@ export class Studio {
   }
   /** One frame. Tests call it directly with a fixed dt for deterministic runs. */
   step(dt, real = dt, render = true) {
-    const g = this.game; if (!g || this.state === 'error') return; this.input.poll(); this.ui.pollPad(this.input.pad);
+    const g = this.game; if (!g || this.state === 'error') return; if (this.warming) { this.input.poll(); this.input.flush(); return; } this.input.poll(); this.ui.pollPad(this.input.pad);
     if (this.state === 'playing') { if (this.input.pad && this.input.hit.has('pad9')) { this.input.flush(); this.pause(); return; } g.update(dt); } else if (this.state === 'menu') g.idle?.(dt);
     if (this.state !== 'paused') this.fx.update(dt);
     if (this.state === 'playing' && !this.manual) this.renderer.tick(real);
-    if (render) { this.ctx.sky?.update(this.state === 'paused' ? 0 : dt, this.renderer.camera); this.audio.setListener(this.renderer.camera); this.renderer.render(dt); }
+    if (render) { this.ctx.sky?.update(this.state === 'paused' ? 0 : dt, this.renderer.camera); this.audio.setListener(this.renderer.camera); updateHumanDetail(this.renderer.camera); this.renderer.render(dt); }
     if (this.settings.fps) { this.ui.fpsEl.hidden = false; if ((this._f = (this._f || 0) + 1) % 15 === 0) this.ui.fpsEl.textContent = `${Math.round(this.renderer.fps)} FPS · ${Math.round(this.renderer.adaptive.scale * 100)}% · ${this.renderer.q.id} · ${this.renderer.gl.info.render.calls}`; } else this.ui.fpsEl.hidden = true;
     this.input.flush();
   }
@@ -71,7 +73,13 @@ export class Studio {
   play({ lock = false, music = null, difficulty = 'normal', touch = null } = {}) {
     this.ui.clear(); this.state = 'playing'; this.difficulty = difficulty; this.root.classList.add('is-playing'); this.input.clear(); this.input.enabled = true; this.input.wantLock = lock; if (lock && !this.manual && this.input.device !== 'touch') this.input.lock();
     this.ui.showHud(true); this.pauseBtn.hidden = false; if (touch) this.input.buildTouch(this.touchEl, touch); this.touchEl.hidden = !matchMedia('(pointer: coarse)').matches; this.audio.unlock(); this.audio.apply(); if (music) this.audio.playMusic(music); this.renderer.adaptive.reset(); this.finished = false; this.lastPlay = { lock, music, difficulty, touch };
-    store.notePlay(this.entry.id); api.notePlay(this.entry.id); this.hooks.onStart?.(this.entry.id);
+    store.notePlay(this.entry.id); api.notePlay(this.entry.id); this.hooks.onStart?.(this.entry.id); if (!this.manual) this._prepare();
+  }
+  /** Holds the first frame behind a short veil while shaders compile, instead of freezing in the middle of the action. */
+  async _prepare() {
+    const tok = this.token, me = this.warming = {}, veil = h('div', { class: 'st-load' }, h('b', { text: t(this.entry.titleKey) }), h('span', { text: T('Preparing…', 'جارٍ التجهيز…') })); this.root.append(veil);
+    try { await new Promise((r) => setTimeout(r, 30)); if (tok !== this.token) return; if (this.state === 'playing') { this.game.update(1 / 60); this.ctx.sky?.update(1 / 60, this.renderer.camera); updateHumanDetail(this.renderer.camera); } /* the first step creates cars, people … so they are compiled too */ await this.renderer?.warm(); } catch (e) { console.error(e); }
+    veil.classList.add('out'); setTimeout(() => veil.remove(), 450); if (tok !== this.token || this.warming !== me) return; this.warming = null; this.last = performance.now(); this.renderer.adaptive.reset();
   }
   /** Back into play from an in-game menu (shop, half-time …) without counting a new run. */
   resumePlay() { this.ui.clear(); this.state = 'playing'; this.input.clear(); this.input.enabled = true; if (this.input.wantLock && this.input.device !== 'touch' && !this.manual) this.input.lock(); this.audio.resume(); }
@@ -90,7 +98,7 @@ export class Studio {
     const names = { low: T('Low', 'منخفضة'), medium: T('Medium', 'متوسطة'), high: T('High', 'عالية'), ultra: T('Ultra', 'فائقة') };
     U.panel({ title: T('Settings', 'الإعدادات'), wide: true, back, body: [
       h('h3', { text: T('Graphics', 'الرسوميات') }),
-      U.choice(T('Quality', 'الجودة'), [['auto', `${T('Auto', 'تلقائي')} (${names[this.renderer.detected]})`], ...PRESET_IDS.map((p) => [p, names[p]])], s.quality, (v) => { s.quality = v; gfx(); }),
+      U.choice(T('Quality', 'الجودة'), [['auto', `${T('Auto', 'تلقائي')} (${names[this.renderer.detected]})`], ...PRESET_IDS.map((p) => [p, names[p]])], s.quality, (v) => { s.quality = v; s.autoCap = null; gfx(); }),
       U.slider(T('Resolution scale', 'دقة العرض'), s.resolution, (v) => { s.resolution = v; gfx(); }, { min: 0.5, max: 1 }),
       U.toggle(T('Adaptive resolution', 'دقة متكيفة'), s.adaptive, (v) => { s.adaptive = v; gfx(); }),
       U.choice(T('Shadows', 'الظلال'), [['auto', T('Auto', 'تلقائي')], ['off', T('Off', 'إيقاف')], ['low', names.low], ['high', names.high]], s.shadows, (v) => { s.shadows = v; gfx(); }),
@@ -114,7 +122,7 @@ export class Studio {
   }
 
   close() {
-    if (this.state === 'closed') return; this.token++; this.state = 'closed'; cancelAnimationFrame(this._raf); try { this.game?.dispose?.(); } catch (e) { console.error(e); } this.game = null;
+    if (this.state === 'closed') return; this.token++; this.state = 'closed'; this.warming = null; cancelAnimationFrame(this._raf); try { this.game?.dispose?.(); } catch (e) { console.error(e); } this.game = null;
     this.input?.dispose(); this.ui?.dispose(); this.audio?.dispose(); if (this.renderer) { this.renderer.dead = true; this.assets?.dispose(); this.renderer.dispose(); } clearTextures(); clearHumans(); clearVehicles();
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); this.root?.remove(); this.renderer = this.input = this.ui = this.audio = this.assets = this.ctx = this.fx = null;
   }

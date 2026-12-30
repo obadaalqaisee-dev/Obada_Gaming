@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, wrapAngle } from './math.js';
-import { buildFace, faceHead, faceUniforms, identity, loadHead, headReady } from './face.js';
+import { buildFace, faceDetail, faceHead, faceUniforms, identity, loadHead, headReady } from './face.js';
 
 export const SKINS = [[0.53, 0.35, 0.24], [0.5, 0.31, 0.19], [0.36, 0.21, 0.12], [0.2, 0.11, 0.065], [0.6, 0.41, 0.3], [0.11, 0.06, 0.04]];
 export const HAIRS = [[0.02, 0.014, 0.01], [0.06, 0.032, 0.015], [0.2, 0.11, 0.04], [0.42, 0.28, 0.11], [0.3, 0.3, 0.3], [0.16, 0.05, 0.02]];
@@ -12,7 +12,14 @@ const FINGER = /^(Index|Middle|Ring|Pinky|Thumb)\d/;
 const UPPER = /^(Abdomen|Torso|Chest|Neck|Head|Shoulder|UpperArm|LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)/;
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _r1 = new THREE.Vector3(), _r2 = new THREE.Vector3(), _r3 = new THREE.Vector3(), _r4 = new THREE.Vector3();
 const templates = new Map(), clipCache = new Map();
-export const clearHumans = () => { templates.clear(); clipCache.clear(); };
+const live = new Set(); // humans in the world, for distance-based detail
+export const clearHumans = () => { templates.clear(); clipCache.clear(); live.clear(); };
+/** Swaps every human beyond NEAR metres (scaled by zoom) to the light geometry. Called once per frame by the studio loop. */
+const NEAR = 7;
+export function updateHumanDetail(camera) {
+  const zoom = Math.tan(camera.fov * Math.PI / 360) / 0.577, near = NEAR / Math.max(0.05, zoom), e = camera.matrixWorld.elements;
+  for (const h of live) { if (!h.geoLow) continue; const p = h.root.position, d = Math.hypot(p.x - e[12], p.y + 1 - e[13], p.z - e[14]), low = d > near * (h.low ? 0.9 : 1.1); if (low !== h.low) { h.low = low; h.mesh.geometry = low ? h.geoLow : h.geoHigh; } }
+}
 
 /** Clips by short name, plus :upper / :lower halves. */
 function clipsOf(gltf, name) {
@@ -32,6 +39,19 @@ function clipsOf(gltf, name) {
 function smoothNormals(P, N, R) {
   const m = new Map(); for (let i = 0; i < P.length; i += 3) { const k = `${Math.round(R[i] * 700)},${Math.round(R[i + 1] * 700)},${Math.round(R[i + 2] * 700)}`; let a = m.get(k); if (!a) m.set(k, a = []); a.push(i); }
   const O = N.slice(); for (const l of m.values()) for (const i of l) { let x = 0, y = 0, z = 0; for (const j of l) if (O[i] * O[j] + O[i + 1] * O[j + 1] + O[i + 2] * O[j + 2] > 0.35) { x += O[j]; y += O[j + 1]; z += O[j + 2]; } const q = Math.hypot(x, y, z) || 1; N[i] = x / q; N[i + 1] = y / q; N[i + 2] = z / q; }
+}
+
+/** Merges identical vertices (the painter works on loose triangles), so each one is skinned once instead of about six times. */
+function indexed(a) {
+  const n = a.zone.length, index = new Uint32Array(n), first = [], seen = new Map();
+  for (let i = 0; i < n; i++) {
+    const j = i * 3, k = i * 4, q = (v, s) => Math.round(v * s);
+    const key = `${q(a.p[j], 3e4)},${q(a.p[j + 1], 3e4)},${q(a.p[j + 2], 3e4)},${q(a.n[j], 60)},${q(a.n[j + 1], 60)},${q(a.n[j + 2], 60)},${q(a.c[j], 250)},${q(a.c[j + 1], 250)},${q(a.c[j + 2], 250)},${a.zone[i]},${a.si[k]},${q(a.rest[j], 3e3)},${q(a.rest[j + 1], 3e3)}`;
+    let v = seen.get(key); if (v === undefined) { v = first.length; seen.set(key, v); first.push(i); } index[i] = v;
+  }
+  const take = (src, size, Type) => { const out = new Type(first.length * size); first.forEach((i, v) => { for (let c = 0; c < size; c++) out[v * size + c] = src[i * size + c]; }); return new THREE.BufferAttribute(out, size); };
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', take(a.p, 3, Float32Array)); g.setAttribute('normal', take(a.n, 3, Float32Array)); g.setAttribute('color', take(a.c, 3, Float32Array)); g.setAttribute('aRest', take(a.rest, 3, Float32Array)); g.setAttribute('aZone', take(a.zone, 1, Float32Array)); g.setAttribute('skinIndex', take(a.si, 4, Uint16Array)); g.setAttribute('skinWeight', take(a.sw, 4, Float32Array));
+  g.setIndex(new THREE.BufferAttribute(first.length < 65536 ? new Uint16Array(index) : index, 1)); return g;
 }
 
 /** Standard material whose clothing zones (aZone > 0) are painted per pixel from the rest pose: kits, numbers, camouflage. */
@@ -82,10 +102,14 @@ function buildTemplate(gltf, look) {
     }
   }
   smoothNormals(P, N, RS);
-  const face = look.face && buildFace(look.face, look.fit); if (face) { // graft the realistic head: rigid on the Head bone, blending into the neck
-    const hb = bones.findIndex((b) => b.name === 'Head'), nb = bones.findIndex((b) => b.name === 'Neck'), inv = BM[hb].clone().invert(), nm = new THREE.Matrix3().getNormalMatrix(inv); for (let i = 0; i < face.zone.length; i++) { const k = i * 3; v.set(face.p[k], face.p[k + 1], face.p[k + 2]); const h = clamp((v.y - 1.52) / 0.05, 0, 1); v.applyMatrix4(inv); n.set(face.n[k], face.n[k + 1], face.n[k + 2]).applyMatrix3(nm).normalize(); P.push(v.x, v.y, v.z); N.push(n.x, n.y, n.z); C.push(face.c[k], face.c[k + 1], face.c[k + 2]); SI.push(hb, nb, 0, 0); SW.push(h, 1 - h, 0, 0); RS.push(face.rest[k], face.rest[k + 1], face.rest[k + 2]); ZN.push(face.zone[i]); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('aRest', new THREE.Float32BufferAttribute(RS, 3)); g.setAttribute('aZone', new THREE.Float32BufferAttribute(ZN, 1)); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+  const hb = bones.findIndex((b) => b.name === 'Head'), nb = bones.findIndex((b) => b.name === 'Neck');
+  /** Body plus the realistic head at one detail level: rigid on the Head bone, blending into the neck. */
+  const assemble = (lod) => {
+    const out = { p: P.slice(), n: N.slice(), c: C.slice(), si: SI.slice(), sw: SW.slice(), rest: RS.slice(), zone: ZN.slice() }, face = look.face && buildFace(look.face, look.fit, lod);
+    if (face) { const inv = BM[hb].clone().invert(), nm = new THREE.Matrix3().getNormalMatrix(inv); for (let i = 0; i < face.zone.length; i++) { const k = i * 3; v.set(face.p[k], face.p[k + 1], face.p[k + 2]); const h = clamp((v.y - 1.52) / 0.05, 0, 1); v.applyMatrix4(inv); n.set(face.n[k], face.n[k + 1], face.n[k + 2]).applyMatrix3(nm).normalize(); out.p.push(v.x, v.y, v.z); out.n.push(n.x, n.y, n.z); out.c.push(face.c[k], face.c[k + 1], face.c[k + 2]); out.si.push(hb, nb, 0, 0); out.sw.push(h, 1 - h, 0, 0); out.rest.push(face.rest[k], face.rest[k + 1], face.rest[k + 2]); out.zone.push(face.zone[i]); } }
+    return indexed(out);
+  };
+  const face = look.face && headReady(), g = assemble(faceDetail()); if (face && faceDetail() === 0) g.low = assemble(1);
   const mesh = new THREE.SkinnedMesh(g, clothMaterial(look.cloth, face ? look.face : null)); mesh.name = 'body'; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
   const loose = []; src.traverse((o) => { if (o.isMesh) loose.push(o); }); loose.forEach((m) => m.removeFromParent()); // rigid props (e.g. a sword) too
   src.add(mesh); mesh.bind(new THREE.Skeleton(bones, refInv), new THREE.Matrix4());
@@ -105,6 +129,7 @@ export class Human {
   constructor(tpl, { scale = 1, light = false, uniforms = null } = {}) {
     this.root = new THREE.Group(); this.model = SkeletonUtils.clone(tpl.scene); this.root.add(this.model); this.model.scale.multiplyScalar(scale);
     this.bones = {}; this.model.traverse((o) => { if (o.isBone) this.bones[o.name] = o; if (o.isSkinnedMesh) this.mesh = o; });
+    this.geoHigh = this.mesh.geometry; this.geoLow = this.geoHigh.low || null; this.low = false; live.add(this);
     if (uniforms) { const src = this.mesh.material, m = this.mesh.material = src.clone(); m.userData.env = 0.6; m.onBeforeCompile = src.onBeforeCompile; m.customProgramCacheKey = src.customProgramCacheKey; const u = {}; for (const [k, v] of Object.entries(src.userData.u || {})) u[k] = { value: v.value }; for (const [k, v] of Object.entries(uniforms)) u[k] = { value: v }; const inject = src.onBeforeCompile; m.onBeforeCompile = (sh, r) => { inject.call(src, sh, r); Object.assign(sh.uniforms, u); }; }
     this.mixer = new THREE.AnimationMixer(this.model); this.clips = tpl.clips; this.upperKey = light ? 'light' : 'upper'; this.act = {}; this.loco = { Idle_Neutral: 1 }; this.w = {}; this.pose = null; this.poseW = 0; this.one = null; this.oneW = 0; this.speed = 0; this.dir = 0; this.aimPitch = 0; this.phase = Math.random();
   }
@@ -153,7 +178,7 @@ export class Human {
   _off(k) { const a = this.act[k]; if (a) { a.stop(); delete this.act[k]; } }
   /** Attach an object to a bone, compensating the rig's internal scale. */
   attach(bone, obj, pos = [0, 0, 0], rot = [0, 0, 0]) { const b = this.bones[bone]; this.root.updateMatrixWorld(true); const s = b.getWorldScale(new THREE.Vector3()), r = this.root.getWorldScale(new THREE.Vector3()); const g = new THREE.Group(); g.scale.setScalar(r.x / s.x); g.position.set(...pos).multiplyScalar(r.x / s.x); g.rotation.set(...rot); g.add(obj); b.add(g); return g; }
-  dispose() { this.mixer.stopAllAction(); this.root.removeFromParent(); this.mesh.skeleton.dispose(); }
+  dispose() { live.delete(this); this.mixer.stopAllAction(); this.root.removeFromParent(); this.mesh.skeleton.dispose(); }
 }
 
 // ------------------------------------------------------------------ looks

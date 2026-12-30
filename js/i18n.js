@@ -1,24 +1,14 @@
 // English / Arabic UI strings. Elements use data-i18n="key" (text) or data-i18n-attr="attr:key;attr2:key2".
-
 export const STRINGS = {
   en: {
-    'meta.title': 'Obada Gaming — Royal Game Portal',
     'nav.home': 'Home', 'nav.games': 'Games', 'nav.about': 'About',
     'nav.lang': 'العربية', 'nav.langLabel': 'Switch language to Arabic',
     'nav.sound': 'Toggle sound', 'nav.menu': 'Open menu',
-    'hero.kicker': 'Browser games · No download',
-    'hero.title': 'Welcome to the Royal Portal',
-    'hero.subtitle': 'Hand-crafted games you can play instantly on any device. Developed by Obada.',
-    'hero.play': 'Play Tornado Maze', 'hero.continue': 'Continue — Stage {n}',
-    'stats.cleared': 'Stages cleared', 'stats.stars': 'Stars earned', 'stats.time': 'Total best time',
-    'games.title': 'Games', 'games.subtitle': 'Pick a game and jump right in.',
+    'hero.play': 'Play Tornado Maze',
     'tm.title': 'Tornado Maze', 'tm.desc': 'Escape 50 handcrafted 3D mazes. Beat par time for 3 stars and dodge the roaming tornadoes on harder stages.',
-    'tm.tag1': '3D', 'tm.tag2': '50 stages', 'tm.tag3': 'Mobile ready',
-    'tm.progress': '{done}/{total} stages · {stars} ★',
-    'tm.play': 'Play now', 'tm.stages': 'Choose stage',
-    'sf.title': 'Shadow Fighter', 'sf.desc': 'A fast arcade brawler. Coming soon to the portal.', 'sf.soon': 'Coming soon',
-    'about.title': 'About', 'about.text': 'Obada Gaming is a small independent game portal. Every game runs right in your browser — on desktop with the keyboard or a gamepad, and on phones and tablets with touch controls. Your progress is saved on this device.',
-    'about.controls': 'Controls', 'about.move': 'Move', 'about.pause': 'Pause', 'about.restart': 'Restart', 'about.map': 'Toggle map',
+ 'tm.stages': 'Choose stage',
+    'about.title': 'About',
+    'about.controls': 'Controls', 'about.move': 'Move', 'about.pause': 'Pause', 'about.restart': 'Restart',
     'about.moveKeys': 'Arrows / WASD / Gamepad', 'about.touch': 'On touch screens use the on-screen pad.',
     'footer.rights': '© {year} Obada Gaming. All rights reserved.', 'footer.reset': 'Reset progress',
     'footer.resetConfirm': 'Erase all saved progress, best times and stars?',
@@ -41,7 +31,7 @@ export const STRINGS = {
     'hero.title': 'Your Royal Arcade',
     'hero.subtitle': 'Eighteen original games — four studio-scale 3D worlds with racing, football, an FPS campaign and an open city, plus 3D flights, neon tunnels, space hops, light puzzles, arcade classics and more. Play instantly on phone, tablet or PC and climb the global leaderboards.',
     'hero.featured': 'Featured', 'hero.playNow': 'Play now', 'hero.browse': 'Browse all games',
-    'stats.games': 'Games', 'stats.plays': 'Games played', 'stats.stars': 'Maze stars', 'stats.records': 'High scores',
+    'stats.games': 'Games', 'stats.plays': 'Games played', 'stats.records': 'High scores',
     'player.label': 'Player', 'player.anon': 'Guest', 'player.edit': 'Change name', 'player.prompt': 'Your player name (max 16 characters):',
     'continue.title': 'Continue playing',
     'games.title': 'All games', 'games.subtitle': 'Pick a game and jump right in.', 'games.search': 'Search games…', 'games.empty': 'No games match your search.',
@@ -52,7 +42,7 @@ export const STRINGS = {
     'hof.rank': '#', 'hof.player': 'Player', 'hof.score': 'Score', 'hof.date': 'Date', 'hof.stage': 'Stage', 'hof.time': 'Best time', 'hof.stars': 'Stars',
     'arc.best': 'Best: {n}', 'arc.rank': 'Rank #{n} on this device', 'arc.score': 'Score', 'arc.gameover': 'Game over', 'arc.record': 'New high score!',
     'arc.play': 'Play', 'arc.retry': 'Play again', 'arc.menu': 'Back to games', 'arc.resume': 'Resume', 'arc.pause': 'Paused', 'arc.exit': 'Exit',
-    'about.text': 'Obada Gaming is an independent games portal. Every game is built for the browser — keyboard, mouse, gamepad and touch all work — and new games join the library regularly. No accounts, no ads: your progress and high scores stay on your device.',
+    'about.text': 'Obada Gaming is an independent games portal. Every game is built for the browser — keyboard, mouse, gamepad and touch all work — and new games join the library regularly. No accounts, no ads. Progress is saved on this device; while the site is online, high scores also join the global leaderboards under the name you choose.',
     'fighter.title': 'Shadow Fighter', 'fighter.desc': 'Survive endless waves of shadow creatures with your royal sword. Chain kills for combos and topple the bosses.',
     'fighter.how': 'Swing your sword to defeat the shadows. Every 5th wave brings a boss. Grab hearts to heal.',
     'fighter.keys': 'Move: Arrows / WASD · Attack: Space or click · Pause: P', 'fighter.touch': 'Left stick to move · ⚔ button to attack',
@@ -110,7 +100,7 @@ export const STRINGS = {
     'strike.touch': 'Left stick: move · Drag the screen: aim · ⚔: fire · Tap the weapon panel: reload / switch',
     'strike.f1': '🔫 Rifle + shotgun with recoil', 'strike.f2': '🤖 3 robot classes with tactics', 'strike.f3': '💥 Explosive barrels & headshots',
     'strike.wave': 'Wave {n}', 'strike.heavyWave': 'Heavy units incoming!', 'strike.cleared': 'Wave cleared', 'strike.med': '+40 health', 'strike.headshot': 'HEADSHOT',
-    'strike.rifle': 'ASSAULT RIFLE', 'strike.shotgun': 'SHOTGUN', 'strike.tapSwitch': 'tap: reload · switch', 'strike.reloading': 'Reloading…', 'strike.clickLock': 'Click to aim',
+    'strike.rifle': 'ASSAULT RIFLE', 'strike.shotgun': 'SHOTGUN', 'strike.reloading': 'Reloading…', 'strike.clickLock': 'Click to aim',
     'racer.title': 'Royal Racer', 'racer.tagline': 'Three laps. Five rivals. One crown.',
     'racer.desc': 'A 3D circuit race at sunset. Real-feel handling with gears, grip and drifting, nitro boosts and five AI drivers who fight for every corner.',
     'racer.how': 'Finish 3 laps ahead of the pack. Brake before corners, drift to fill your nitro and use it on the straights. Stay off the grass and away from the barriers.',
@@ -128,13 +118,13 @@ export const STRINGS = {
     'football.how': 'Pass to open space, time your sprint, hold shoot to add power and switch players to defend.', 'football.keys': 'WASD move · Shift sprint · J/Space pass · K shoot · L through ball · I lob · Q switch', 'football.touch': 'Stick to move, buttons to pass, shoot, through ball and sprint.',
     'football.f1': '⚽ 11 v 11 with real ball physics', 'football.f2': '🏆 Cup, league career, penalties', 'football.f3': '🏟️ Stadiums, weather and replays',
     'falcon.title': 'Iron Falcon', 'falcon.tagline': 'Four missions. One squad left standing: you.', 'falcon.desc': 'A first-person campaign: infiltrate a harbour, hold a desert town, sabotage an arctic vault and bring down an armoured warlord against soldiers who take cover, flank and throw grenades.',
-    'falcon.how': 'Complete each objective, use cover, manage ammunition and reach the checkpoints.', 'falcon.keys': 'WASD move · mouse aim · right click sights · R reload · 1-4 weapons · G grenade · C crouch · E use', 'falcon.touch': 'Left stick to move, drag to aim, buttons to fire, aim, reload and throw.',
+    'falcon.how': 'Complete each objective, use cover, manage ammunition and reach the checkpoints.', 'falcon.keys': 'WASD move · mouse aim · right click sights · R reload · 1-5 weapons · G grenade · C crouch · E use', 'falcon.touch': 'Left stick to move, drag to aim, buttons to fire, aim, reload and throw.',
     'falcon.f1': '🎯 4-mission campaign', 'falcon.f2': '🧠 Soldiers use cover and flank', 'falcon.f3': '💥 5 weapons, grenades, explosions',
     'city.title': 'Crown City', 'city.tagline': 'Every street has a story. Write yours.', 'city.desc': 'An open-world 3D city with districts, living traffic and pedestrians, a day-night cycle, story missions, side jobs, police, shops and hidden crowns.',
     'city.how': 'Walk or drive anywhere, follow the map markers to start missions, earn money and explore every district.', 'city.keys': 'WASD move · mouse look · F enter/exit car · E interact · Space jump/handbrake · M map', 'city.touch': 'Left stick to move or steer, drag to look, buttons to act.',
     'city.f1': '🌆 5 explorable districts', 'city.f2': '🚦 Traffic, pedestrians and police', 'city.f3': '🎬 Story missions and side jobs',
     'ach.apex_king': 'Apex King', 'ach.apex_king.d': 'Score 6,000 in Apex Dominion', 'ach.golden_boot': 'Golden Boot', 'ach.golden_boot.d': 'Score 3,000 in Crown Football', 'ach.falcon_hero': 'Iron Wings', 'ach.falcon_hero.d': 'Score 5,000 in Iron Falcon', 'ach.city_legend': 'City Legend', 'ach.city_legend.d': 'Score 5,000 in Crown City',
-    'splash.presents': 'PRESENTS', 'splash.mission': 'HOW TO PLAY', 'splash.controls': 'CONTROLS', 'splash.skip': 'Tap or press any key', 'splash.ready': 'GET READY',
+ 'splash.mission': 'HOW TO PLAY', 'splash.controls': 'CONTROLS', 'splash.skip': 'Tap or press any key', 'splash.ready': 'GET READY',
     'level.n': 'Level {n}', 'level.xp': '{a} / {b} XP',
     'rank.1': 'Squire', 'rank.2': 'Knight', 'rank.3': 'Baron', 'rank.4': 'Count', 'rank.5': 'Duke', 'rank.6': 'Prince', 'rank.7': 'King', 'rank.8': 'Emperor',
     'xp.gain': '+{n} XP', 'level.up': 'LEVEL UP! Level {n}',
@@ -158,23 +148,14 @@ export const STRINGS = {
     'error.load': 'Could not load the game engine. Check your connection and try again.',
   },
   ar: {
-    'meta.title': 'عبادة جيمنج — البوابة الملكية للألعاب',
     'nav.home': 'الرئيسية', 'nav.games': 'الألعاب', 'nav.about': 'حول',
     'nav.lang': 'English', 'nav.langLabel': 'تغيير اللغة إلى الإنجليزية',
     'nav.sound': 'تشغيل/كتم الصوت', 'nav.menu': 'فتح القائمة',
-    'hero.kicker': 'ألعاب متصفح · بدون تحميل',
-    'hero.title': 'مرحباً بك في البوابة الملكية',
-    'hero.subtitle': 'ألعاب مصنوعة بعناية تلعبها فوراً على أي جهاز. تطوير عبادة.',
-    'hero.play': 'العب متاهة الإعصار', 'hero.continue': 'تابع — المرحلة {n}',
-    'stats.cleared': 'مراحل مكتملة', 'stats.stars': 'نجوم مكتسبة', 'stats.time': 'مجموع أفضل الأوقات',
-    'games.title': 'الألعاب', 'games.subtitle': 'اختر لعبة وابدأ فوراً.',
+    'hero.play': 'العب متاهة الإعصار',
     'tm.title': 'متاهة الإعصار', 'tm.desc': 'اهرب من 50 متاهة ثلاثية الأبعاد. تغلّب على الوقت المثالي لتحصل على 3 نجوم وتفادَ الأعاصير المتجولة في المراحل الأصعب.',
-    'tm.tag1': 'ثلاثي الأبعاد', 'tm.tag2': '50 مرحلة', 'tm.tag3': 'يدعم الجوال',
-    'tm.progress': '{done}/{total} مرحلة · {stars} ★',
-    'tm.play': 'العب الآن', 'tm.stages': 'اختر المرحلة',
-    'sf.title': 'مقاتل الظل', 'sf.desc': 'لعبة قتال سريعة. قريباً على البوابة.', 'sf.soon': 'قريباً',
-    'about.title': 'حول الموقع', 'about.text': 'عبادة جيمنج بوابة ألعاب مستقلة صغيرة. كل الألعاب تعمل مباشرة في المتصفح — على الكمبيوتر بلوحة المفاتيح أو يد التحكم، وعلى الجوال والتابلت بأزرار اللمس. يُحفظ تقدّمك على هذا الجهاز.',
-    'about.controls': 'التحكم', 'about.move': 'الحركة', 'about.pause': 'إيقاف مؤقت', 'about.restart': 'إعادة', 'about.map': 'إظهار الخريطة',
+ 'tm.stages': 'اختر المرحلة',
+    'about.title': 'حول الموقع',
+    'about.controls': 'التحكم', 'about.move': 'الحركة', 'about.pause': 'إيقاف مؤقت', 'about.restart': 'إعادة',
     'about.moveKeys': 'الأسهم / WASD / يد التحكم', 'about.touch': 'على شاشات اللمس استخدم الأزرار الظاهرة على الشاشة.',
     'footer.rights': '© {year} عبادة جيمنج. جميع الحقوق محفوظة.', 'footer.reset': 'مسح التقدّم',
     'footer.resetConfirm': 'هل تريد مسح كل التقدّم وأفضل الأوقات والنجوم؟',
@@ -197,7 +178,7 @@ export const STRINGS = {
     'hero.title': 'صالة ألعابك الملكية',
     'hero.subtitle': 'ثماني عشرة لعبة أصلية — أربعة عوالم ثلاثية الأبعاد ضخمة: سباقات وكرة قدم وحملة تصويب ومدينة مفتوحة، مع ألغاز وألعاب كلاسيكية والمزيد. العب فوراً على الجوال أو التابلت أو الكمبيوتر وتصدّر لوحات الصدارة العالمية.',
     'hero.featured': 'مميّزة', 'hero.playNow': 'العب الآن', 'hero.browse': 'تصفّح كل الألعاب',
-    'stats.games': 'لعبة', 'stats.plays': 'مرات اللعب', 'stats.stars': 'نجوم المتاهة', 'stats.records': 'أرقام قياسية',
+    'stats.games': 'لعبة', 'stats.plays': 'مرات اللعب', 'stats.records': 'أرقام قياسية',
     'player.label': 'اللاعب', 'player.anon': 'ضيف', 'player.edit': 'تغيير الاسم', 'player.prompt': 'اسم اللاعب (16 حرفاً كحد أقصى):',
     'continue.title': 'تابع اللعب',
     'games.title': 'كل الألعاب', 'games.subtitle': 'اختر لعبة وابدأ فوراً.', 'games.search': 'ابحث عن لعبة…', 'games.empty': 'لا توجد ألعاب مطابقة لبحثك.',
@@ -208,7 +189,7 @@ export const STRINGS = {
     'hof.rank': '#', 'hof.player': 'اللاعب', 'hof.score': 'النتيجة', 'hof.date': 'التاريخ', 'hof.stage': 'المرحلة', 'hof.time': 'أفضل وقت', 'hof.stars': 'النجوم',
     'arc.best': 'الأفضل: {n}', 'arc.rank': 'المركز #{n} على هذا الجهاز', 'arc.score': 'النتيجة', 'arc.gameover': 'انتهت اللعبة', 'arc.record': 'رقم قياسي جديد!',
     'arc.play': 'ابدأ', 'arc.retry': 'العب مجدداً', 'arc.menu': 'العودة للألعاب', 'arc.resume': 'متابعة', 'arc.pause': 'متوقفة مؤقتاً', 'arc.exit': 'خروج',
-    'about.text': 'عبادة جيمنج بوابة ألعاب مستقلة. كل لعبة مصمّمة للمتصفح — تعمل بلوحة المفاتيح والماوس ويد التحكم واللمس — وتنضم ألعاب جديدة للمكتبة باستمرار. بلا حسابات وبلا إعلانات: تقدّمك وأرقامك القياسية تبقى على جهازك.',
+    'about.text': 'عبادة جيمنج بوابة ألعاب مستقلة. كل لعبة مصمّمة للمتصفح — تعمل بلوحة المفاتيح والماوس ويد التحكم واللمس — وتنضم ألعاب جديدة للمكتبة باستمرار. بلا حسابات وبلا إعلانات. يُحفظ تقدّمك على هذا الجهاز، وعند اتصال الموقع بالخادم تنضم أرقامك القياسية إلى لوحات الصدارة العالمية بالاسم الذي تختاره.',
     'fighter.title': 'مقاتل الظل', 'fighter.desc': 'اصمد أمام موجات لا تنتهي من مخلوقات الظل بسيفك الملكي. اجمع الضربات المتتالية واهزم الزعماء.',
     'fighter.how': 'لوّح بسيفك لهزيمة الظلال. كل موجة خامسة فيها زعيم. التقط القلوب لتستعيد صحتك.',
     'fighter.keys': 'الحركة: الأسهم / WASD · الهجوم: مسافة أو نقرة · إيقاف: P', 'fighter.touch': 'العصا اليسرى للحركة · زر ⚔ للهجوم',
@@ -266,7 +247,7 @@ export const STRINGS = {
     'strike.touch': 'العصا اليسرى: الحركة · اسحب الشاشة: التصويب · ⚔: إطلاق · المس لوحة السلاح: تذخير / تبديل',
     'strike.f1': '🔫 رشاش وشوزن مع ارتداد', 'strike.f2': '🤖 3 أنواع روبوتات بتكتيكات', 'strike.f3': '💥 براميل متفجرة وطلقات رأس',
     'strike.wave': 'الموجة {n}', 'strike.heavyWave': 'وحدات ثقيلة قادمة!', 'strike.cleared': 'تم تطهير الموجة', 'strike.med': '+40 صحة', 'strike.headshot': 'طلقة رأس',
-    'strike.rifle': 'رشاش هجومي', 'strike.shotgun': 'شوزن', 'strike.tapSwitch': 'المس: تذخير · تبديل', 'strike.reloading': 'إعادة التذخير…', 'strike.clickLock': 'انقر للتصويب',
+    'strike.rifle': 'رشاش هجومي', 'strike.shotgun': 'شوزن', 'strike.reloading': 'إعادة التذخير…', 'strike.clickLock': 'انقر للتصويب',
     'racer.title': 'المتسابق الملكي', 'racer.tagline': 'ثلاث لفات. خمسة منافسين. تاج واحد.',
     'racer.desc': 'سباق سيارات ثلاثي الأبعاد على حلبة وقت الغروب. قيادة واقعية بالغيارات والتماسك والدرفت، ونيترو، وخمسة سائقين أذكياء يقاتلون على كل منعطف.',
     'racer.how': 'أنهِ 3 لفات قبل الجميع. اضغط الفرامل قبل المنعطفات، ودرفت لتملأ النيترو واستخدمه في الخطوط المستقيمة. ابقَ بعيداً عن العشب والحواجز.',
@@ -284,13 +265,13 @@ export const STRINGS = {
     'football.how': 'مرر إلى المساحات، اختر وقت الانطلاق، اضغط مطولاً على التسديد لزيادة القوة وبدّل اللاعبين للدفاع.', 'football.keys': 'WASD حركة · Shift ركض · J/مسافة تمرير · K تسديد · L بينية · I رفع · Q تبديل', 'football.touch': 'العصا للحركة والأزرار للتمرير والتسديد والبينية والركض.',
     'football.f1': '⚽ 11 ضد 11 بفيزياء كرة حقيقية', 'football.f2': '🏆 كأس ودوري وركلات ترجيح', 'football.f3': '🏟️ ملاعب وطقس وإعادات',
     'falcon.title': 'الصقر الحديدي', 'falcon.tagline': 'أربع مهمات. وجندي واحد باقٍ: أنت.', 'falcon.desc': 'حملة من منظور الشخص الأول: تسلل إلى ميناء، ودافع عن بلدة صحراوية، وخرّب منشأة ثلجية، وأسقط أمير حرب مدرعاً أمام جنود يحتمون ويلتفون ويرمون القنابل.',
-    'falcon.how': 'أنجز كل هدف، واستخدم السواتر، ووفّر الذخيرة، وابلغ نقاط الحفظ.', 'falcon.keys': 'WASD حركة · الفأرة تصويب · زر أيمن للمنظار · R تلقيم · 1-4 أسلحة · G قنبلة · C انحناء · E استخدام', 'falcon.touch': 'العصا للحركة، اسحب للتصويب، والأزرار للإطلاق والتلقيم والرمي.',
+    'falcon.how': 'أنجز كل هدف، واستخدم السواتر، ووفّر الذخيرة، وابلغ نقاط الحفظ.', 'falcon.keys': 'WASD حركة · الفأرة تصويب · زر أيمن للمنظار · R تلقيم · 1-5 أسلحة · G قنبلة · C انحناء · E استخدام', 'falcon.touch': 'العصا للحركة، اسحب للتصويب، والأزرار للإطلاق والتلقيم والرمي.',
     'falcon.f1': '🎯 حملة من 4 مهمات', 'falcon.f2': '🧠 جنود يحتمون ويلتفون', 'falcon.f3': '💥 5 أسلحة وقنابل وانفجارات',
     'city.title': 'مدينة التاج', 'city.tagline': 'لكل شارع حكاية. اكتب حكايتك.', 'city.desc': 'مدينة مفتوحة ثلاثية الأبعاد بأحيائها ومرورها ومشاتها، مع تعاقب الليل والنهار ومهمات قصة وأعمال جانبية وشرطة ومتاجر وتيجان مخفية.',
     'city.how': 'امشِ أو قُد إلى أي مكان، اتبع علامات الخريطة لبدء المهمات واكسب المال واستكشف كل حي.', 'city.keys': 'WASD حركة · الفأرة للنظر · F دخول/خروج السيارة · E تفاعل · مسافة قفز/فرامل يد · M خريطة', 'city.touch': 'العصا للحركة أو القيادة، اسحب للنظر، والأزرار للأفعال.',
     'city.f1': '🌆 5 أحياء للاستكشاف', 'city.f2': '🚦 مرور ومشاة وشرطة', 'city.f3': '🎬 مهمات قصة وأعمال جانبية',
     'ach.apex_king': 'ملك المنعطفات', 'ach.apex_king.d': 'سجّل 6000 في سادة المنعطفات', 'ach.golden_boot': 'الحذاء الذهبي', 'ach.golden_boot.d': 'سجّل 3000 في كرة التاج', 'ach.falcon_hero': 'أجنحة الحديد', 'ach.falcon_hero.d': 'سجّل 5000 في الصقر الحديدي', 'ach.city_legend': 'أسطورة المدينة', 'ach.city_legend.d': 'سجّل 5000 في مدينة التاج',
-    'splash.presents': 'تقدّم', 'splash.mission': 'طريقة اللعب', 'splash.controls': 'التحكم', 'splash.skip': 'المس أو اضغط أي زر', 'splash.ready': 'استعد',
+ 'splash.mission': 'طريقة اللعب', 'splash.controls': 'التحكم', 'splash.skip': 'المس أو اضغط أي زر', 'splash.ready': 'استعد',
     'level.n': 'المستوى {n}', 'level.xp': '{a} / {b} نقطة خبرة',
     'rank.1': 'تابع', 'rank.2': 'فارس', 'rank.3': 'بارون', 'rank.4': 'كونت', 'rank.5': 'دوق', 'rank.6': 'أمير', 'rank.7': 'ملك', 'rank.8': 'إمبراطور',
     'xp.gain': '+{n} خبرة', 'level.up': 'ارتقيت! المستوى {n}',
@@ -314,16 +295,12 @@ export const STRINGS = {
     'error.load': 'تعذّر تحميل محرك اللعبة. تحقق من الاتصال وحاول مرة أخرى.',
   },
 };
-
 let lang = 'en';
-
 export function getLang() { return lang; }
-
 export function t(key, vars = {}) {
   const str = String(STRINGS[lang][key] ?? STRINGS.en[key] ?? key ?? '');
   return str.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? `{${k}}`));
 }
-
 export function setLang(next, root = document) {
   lang = STRINGS[next] ? next : 'en';
   const html = root.documentElement;
@@ -338,7 +315,6 @@ export function setLang(next, root = document) {
     });
   });
 }
-
 export function detectLang(saved) {
   if (saved && STRINGS[saved]) return saved;
   return (navigator.language || 'en').toLowerCase().startsWith('ar') ? 'ar' : 'en';

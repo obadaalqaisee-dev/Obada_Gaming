@@ -16,7 +16,7 @@ function cover(id) {
     im.decoding = 'async';
     im.onload = () => { c.waiting.forEach((redraw) => redraw()); c.waiting.clear(); };
     im.onerror = () => { c.waiting.clear(); };
-    im.src = `assets/covers/${id}.jpg`;
+    im.src = `assets/covers/${id}.webp`;
   }
   return c;
 }
@@ -293,7 +293,7 @@ export function mountThumb(canvas, id, { animate = false } = {}) {
   const it = { canvas, draw, near: false, dirty: true, hover: false, animate: finePointer() && !reducedMotion() ? animate : false, t: 0.6 };
   items.set(canvas, it);
   if (it.animate === 'hover') {
-    const card = canvas.closest('.game-card') || canvas;
+    const card = canvas.closest('.game-card, .slide') || canvas;
     card.addEventListener('pointerenter', () => { it.hover = true; kick(); });
     card.addEventListener('pointerleave', () => { it.hover = false; });
   }

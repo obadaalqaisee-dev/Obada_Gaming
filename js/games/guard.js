@@ -218,12 +218,12 @@ export default {
         if (banner) {
           ctx.globalAlpha = Math.min(1, banner.t * 2);
           ctx.font = `800 ${Math.min(42, api.w / 11)}px Cinzel, Cairo, serif`; ctx.textAlign = 'center';
-          ctx.fillStyle = GOLD_HI; ctx.fillText(banner.text, api.w / 2, api.h * 0.24);
+          ctx.fillStyle = GOLD_HI; ctx.fillText(banner.text, api.w / 2, Math.max(api.h * 0.24, 140));
           ctx.globalAlpha = 1;
         }
         if (time < 4 && wave === 1) {
           ctx.globalAlpha = Math.min(1, 4 - time); ctx.font = '600 15px Orbitron, Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-          ctx.fillText(api.t(api.touch ? 'guard.tap' : 'guard.click'), api.w / 2, api.h * 0.32);
+          ctx.fillText(api.t(api.touch ? 'guard.tap' : 'guard.click'), api.w / 2, Math.max(api.h * 0.32, 176));
           ctx.globalAlpha = 1;
         }
       },

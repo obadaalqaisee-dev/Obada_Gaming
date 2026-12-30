@@ -25,9 +25,10 @@ function ensure() {
 }
 
 /**
- * Resolves when the intro is over. `signal` ends it at once (the player left the game); Escape calls `onExit`.
+ * Resolves when the intro is over. `brief` shows only the title card.
+ * `signal` ends it at once (the player left the game); Escape calls `onExit`.
  */
-export function playSplash(game, { long = false, signal, onExit } = {}) {
+export function playSplash(game, { long = false, brief = false, signal, onExit } = {}) {
   const root = ensure();
   const touch = matchMedia('(pointer: coarse)').matches;
   const letters = (word, cls) => [...word].map((ch, i) => `<span class="${cls}" style="--i:${i}">${ch === ' ' ? '&nbsp;' : ch}</span>`).join('');
@@ -88,10 +89,10 @@ export function playSplash(game, { long = false, signal, onExit } = {}) {
     };
     const skip = (e) => {
       e.preventDefault(); e.stopPropagation();
-      if (performance.now() - t0 < 450) return;
+      if (performance.now() - t0 < 250) return;
       // First skip jumps to the game card, second one starts the game.
       if (still || root.classList.contains('sp-phase2')) finish();
-      else { root.classList.add('sp-phase2'); later(finish, long ? 2600 : 1600); }
+      else { root.classList.add('sp-phase2'); later(finish, long ? 1800 : 700); }
     };
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /^(F\d+|Tab|Shift.*|Audio.*|Volume.*)$/.test(e.code)) return; // browser shortcuts keep working
@@ -103,10 +104,11 @@ export function playSplash(game, { long = false, signal, onExit } = {}) {
     root.addEventListener('pointerdown', skip);
     if (signal?.aborted) { close(); return; }
     signal?.addEventListener('abort', close);
-    if (still) { root.className = 'splash sp-still'; later(finish, 1500); return; }
+    if (still) { root.className = 'splash sp-still'; later(finish, brief ? 600 : 1500); return; }
+    if (brief) { root.className = 'splash sp-run sp-phase2'; sfx.start(); later(finish, long ? 1600 : 700); return; }
     root.className = 'splash sp-run';
     later(() => { sfx.explosion(); root.classList.add('sp-slam'); }, 620);
     later(() => { root.classList.add('sp-phase2'); sfx.start(); }, 1900);
-    later(finish, long ? 6200 : 4400);
+    later(finish, long ? 4400 : 3200);
   });
 }

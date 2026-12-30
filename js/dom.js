@@ -12,3 +12,7 @@ export const finePointer = () => !!fineMq?.matches;
 export function capturePointer(el, id) {
   try { el.setPointerCapture?.(id); } catch { /* pointer already released */ }
 }
+
+let opened = false;
+/** True for the first game of a visit: only that one gets the full studio opening, later ones start almost at once. */
+export function firstLaunch() { const first = !opened; opened = true; return first; }

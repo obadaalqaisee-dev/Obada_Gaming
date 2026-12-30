@@ -12,7 +12,7 @@ import { initProfile, renderProfile, renderStats, renderLevel, renderAchievement
 import { initFeatured, renderFeatured } from './portal/featured.js';
 import { initLibrary, renderLibrary, renderRecent, updateCards, toggleFav, focusCard } from './portal/library.js';
 import { initHall, renderHall, refreshHall } from './portal/hall.js';
-import { initLauncher, launch, isOpen, gameInHash, debug } from './portal/launcher.js';
+import { initLauncher, launch, prefetch, isOpen, gameInHash, debug } from './portal/launcher.js';
 
 const el = { nav: $('#siteNav'), menuBtn: $('#menuBtn'), langBtn: $('#langBtn'), soundBtn: $('#soundBtn'), netPill: $('#netPill'), rights: $('#footerRights'), resetBtn: $('#resetBtn') };
 
@@ -60,6 +60,8 @@ document.addEventListener('click', (e) => {
   const play = e.target.closest('[data-play]');
   if (play) { e.preventDefault(); launch(play.dataset.play); }
 });
+
+for (const type of ['pointerover', 'focusin', 'touchstart']) document.addEventListener(type, (e) => { const play = e.target.closest?.('[data-play]'); if (play && !isOpen()) prefetch(play.dataset.play); }, { passive: true });
 
 el.resetBtn.addEventListener('click', () => {
   if (confirm(t('footer.resetConfirm'))) { store.resetProgress(); renderAll(); }

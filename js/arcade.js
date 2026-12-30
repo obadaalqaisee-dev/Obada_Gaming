@@ -178,13 +178,16 @@ export class Arcade {
       get w() { return self.w; },
       get h() { return self.h; },
       get touch() { return isTouch(); },
+      /** Phone held sideways: little height, controls in both bottom corners. */
+      get landscape() { return isTouch() && self.h < 500 && self.w > self.h; },
       /** Screen insets the game should keep clear (HUD on top, touch controls at the bottom). */
       get safe() { return self._safe(); },
       get lang() { return document.documentElement.lang; },
       get dpr() { return self.dpr; },
       /** Container for games that add their own (e.g. WebGL) canvas underneath the 2D overlay canvas. */
       root: self.root,
-      t,
+      // A trailing mark (! ? …) belongs to the Arabic sentence although the canvas itself is left-to-right.
+      t: (key, vars) => { const s = t(key, vars); return document.documentElement.lang === 'ar' && /[!?؟.…]$/.test(s) ? `${s}\u200f` : s; },
       sfx,
       held: (a) => self.held.has(a) || self._gpHeld(a),
       axis: () => self._axis(),

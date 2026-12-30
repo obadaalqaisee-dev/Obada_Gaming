@@ -140,11 +140,10 @@ listed in `more-sounds.json` at https://github.com/ChrisWu132/game-sfx.
 | three.js r160 (core and the addons in use) | MIT, © 2010–2023 three.js authors | `js/vendor/three/` with `LICENSE` |
 | fflate (inside three.js addons, used by the EXR loader) | MIT, © Arjun Barrett | `js/vendor/three/addons/libs/` |
 | meshoptimizer decoder (inside three.js addons) | MIT, © Arseny Kapoulkine | `js/vendor/three/addons/libs/` |
-| Cinzel, Orbitron, Cairo fonts | SIL OFL 1.1 | loaded from Google Fonts, not stored here |
 
 ## Original work in this repository
 
 Cars and their paint shaders, weapons, helmets, stadiums, tracks, terrain, the city, the mission levels, road, grass,
 brick, container and other procedural PBR textures (also the fallback for the scanned ones), building facades, foliage, crowds, sky and clouds, weather, particles, engine
-sound synthesis, the generated music, kits, crests, icons, and all story text. `assets/covers/*.jpg` and
+sound synthesis, the generated music, kits, crests, icons, and all story text. `assets/covers/*.webp` and
 `docs/screenshots/*.jpg` are captures of the running games.
