@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_drifter.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_docker.glb" id="3"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_clerk.glb" id="4"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_stray.glb" id="5"]
+
+[resource]
+script = ExtResource("1")
+id = &"drifter"
+models = Array[PackedScene]([ ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("5")])
+health = 90.0
+speed = 1.35
+walk_anims = Array[StringName]([&"walk_a", &"walk_b"])
+anim_speed = 0.98
+damage = 12.0

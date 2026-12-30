@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/service_pistol.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+id = &"pistol"
+name_key = "WPN_PISTOL"
+stance = "pistol"
+fire_anim = &"fire_pistol"
+reload_anim = &"reload_pistol"
+fire_sound = &"gun_pistol"
+damage = 30.0
+head_multiplier = 2.8
+rounds_per_minute = 330.0
+automatic = false
+magazine = 12
+reserve = 0
+infinite_reserve = true
+reload_time = 1.25
+spread_hip = 1.1
+spread_aim = 0.3
+recoil = 0.8
+range_m = 45.0
+muzzle = Vector3(0, 0.055, 0.2)
+flash_scale = 0.7

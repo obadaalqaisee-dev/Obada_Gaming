@@ -1,0 +1,15 @@
+/.godot/
+/android/
+/build/
+*.apk
+*.aab
+*.keystore
+*.idsig
+/tools/__pycache__/
+# extracted from the GLB files on import
+/assets/models/*.jpg*
+/assets/models/*.png*
+/assets/characters/*.jpg*
+/assets/characters/*.png*
+# the site root ignores every data/ folder; ours holds game tuning
+!/data/

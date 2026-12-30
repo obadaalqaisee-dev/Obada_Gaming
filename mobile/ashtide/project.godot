@@ -1,0 +1,71 @@
+config_version=5
+
+[application]
+
+config/name="ASHTIDE"
+config/name_localized={"ar": "مدّ الرماد"}
+config/description="Third-person survival shooter set in the harbour of Marsa Nour."
+config/version="0.1.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+boot_splash/bg_color=Color(0.02, 0.028, 0.04, 1)
+boot_splash/show_image=false
+config/icon="res://assets/textures/icon.png"
+config/quit_on_go_back=false
+
+[autoload]
+
+Settings="*res://scripts/core/settings.gd"
+Loc="*res://scripts/core/loc.gd"
+Sfx="*res://scripts/core/sfx.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+window/energy_saving/keep_screen_on=true
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+pointing/emulate_mouse_from_touch=true
+
+[internationalization]
+
+rendering/text_driver="TextServerAdvanced"
+
+[layer_names]
+
+3d_physics/layer_1="world"
+3d_physics/layer_2="player"
+3d_physics/layer_3="enemies"
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_interpolation=true
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+textures/default_filters/anisotropic_filtering_level=2
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile=1
+lights_and_shadows/positional_shadow/atlas_size.mobile=2048
+reflections/sky_reflections/roughness_layers=6
+reflections/sky_reflections/texture_array_reflections.mobile=true
+anti_aliasing/quality/msaa_3d=1
+mesh_lod/lod_change/threshold_pixels=1.5
+shader_compiler/shader_cache/enabled=true
+
+[importer_defaults]
+
+texture={
+"compress/mode": 2,
+"mipmaps/generate": true
+}

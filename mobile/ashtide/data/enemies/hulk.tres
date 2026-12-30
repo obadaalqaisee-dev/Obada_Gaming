@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_hulk.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"hulk"
+models = Array[PackedScene]([ ExtResource("2")])
+health = 1500.0
+speed = 1.9
+walk_anims = Array[StringName]([&"walk_a"])
+anim_speed = 1.16
+damage = 34.0
+reach = 2.5
+attack_anims = Array[StringName]([&"slam"])
+attack_time = 1.6
+attack_hit_at = 0.56
+attack_cooldown = 0.8
+radius = 0.62
+height = 2.25
+score = 1500
+stagger_at = 420.0
+heat = 0.8
+boss = true

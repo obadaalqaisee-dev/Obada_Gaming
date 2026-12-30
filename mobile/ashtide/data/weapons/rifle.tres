@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/rifle.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+id = &"rifle"
+name_key = "WPN_RIFLE"
+fire_anim = &"fire_rifle"
+reload_anim = &"reload_rifle"
+fire_sound = &"gun_rifle"
+damage = 24.0
+rounds_per_minute = 620.0
+magazine = 30
+reserve = 150
+reload_time = 1.9
+recoil = 0.42

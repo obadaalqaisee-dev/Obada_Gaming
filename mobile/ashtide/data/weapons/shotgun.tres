@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/shotgun.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+id = &"shotgun"
+name_key = "WPN_SHOTGUN"
+fire_anim = &"fire_shotgun"
+reload_anim = &"reload_shotgun"
+fire_sound = &"gun_shotgun"
+damage = 17.0
+head_multiplier = 1.6
+pellets = 9
+rounds_per_minute = 78.0
+automatic = false
+magazine = 6
+reserve = 30
+reload_time = 2.1
+spread_hip = 4.2
+spread_aim = 3.0
+recoil = 2.6
+range_m = 26.0
+falloff_start = 7.0
+knockback = 3.4
+muzzle = Vector3(0, 0.08, 0.69)
+flash_scale = 1.5
