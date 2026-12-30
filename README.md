@@ -127,3 +127,7 @@ Animated intro, ember particle background that reacts to the mouse, a shimmering
 npm test      # maze/puzzles, headless races, matches, missions and city days, engine, database + HTTP API
 npm start     # server + open browser
 ```
+
+## Mobile game: ASHTIDE · مدّ الرماد
+
+A separate, original Android game made with Godot 4 lives in [`mobile/ashtide`](mobile/ashtide/README.md): a third-person survival shooter prototype. It does not change the website or its games.

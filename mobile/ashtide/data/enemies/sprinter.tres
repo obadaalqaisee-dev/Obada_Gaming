@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_drifter.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_stray.glb" id="3"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_clerk.glb" id="4"]
+
+[resource]
+script = ExtResource("1")
+id = &"sprinter"
+models = Array[PackedScene]([ ExtResource("2"), ExtResource("3"), ExtResource("4")])
+health = 62.0
+speed = 4.3
+walk_anims = Array[StringName]([&"run"])
+anim_speed = 4.9
+damage = 9.0
+attack_time = 0.85
+score = 160
+stagger_at = 30.0
+heat = 0.45

@@ -1,0 +1,381 @@
+class_name Player
+extends CharacterBody3D
+## Layth: movement, camera, shooting and health.
+
+signal health_changed(value: float, maximum: float)
+signal hurt_from(direction: Vector3)
+signal died
+signal hit_confirmed(head: bool, killed: bool)
+
+const JOG := 4.1
+const SPRINT := 6.1
+const DODGE_SPEED := 9.0
+const DODGE_TIME := 0.42
+const EYE := Vector3(0, 1.55, 0)
+
+var input := PlayerInput.new()
+var arsenal: Arsenal
+var animator: PlayerAnimator
+var fx: FX
+var camera: Camera3D
+var match_ref: Node               ## Match, set by the owner
+var max_health := 100.0
+var health := 100.0
+var speed_mult := 1.0
+var dodge_cooldown_mult := 1.0
+var alive := true
+var control := true
+var yaw := 0.0                    ## camera yaw; 0 looks toward -Z
+var pitch := -0.08
+var shots := 0
+var hits := 0
+var kick := Vector2.ZERO
+
+var _model: Node3D
+var _mod: AimModifier
+var _guns := {}
+var _socket: BoneAttachment3D
+var _combat := 0.0
+var _dodge := 0.0
+var _dodge_dir := Vector3.ZERO
+var _dodge_cd := 0.0
+var _regen := 0.0
+var _held := false
+var _step := 0.0
+var _dist := 3.0
+var _shoulder := 0.55
+var _body_yaw := 0.0
+var _zoom := 0.0
+var _auto := false
+var _heart := 0.0
+var _torch: SpotLight3D
+
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1 | 4 | (1 << 4)
+	var c := CollisionShape3D.new()
+	var s := CapsuleShape3D.new()
+	s.radius = 0.34
+	s.height = 1.78
+	c.shape = s
+	c.position.y = 0.89
+	add_child(c)
+	_model = load("res://assets/characters/layth.glb").instantiate()
+	_model.name = "Model"
+	add_child(_model)
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		_finish_material(mi)
+	animator = PlayerAnimator.new()
+	add_child(animator)
+	animator.setup(_model)
+	var sk: Skeleton3D = _model.find_child("Skeleton3D", true, false)
+	_mod = AimModifier.new()
+	sk.add_child(_mod)
+	_socket = BoneAttachment3D.new()
+	_socket.bone_name = "weapon_r"
+	sk.add_child(_socket)
+	arsenal = Arsenal.new()
+	add_child(arsenal)
+	arsenal.give("pistol")
+	arsenal.give("rifle")
+	arsenal.index = 1
+	arsenal.weapon_changed.connect(_show_weapon.bind(true))
+	arsenal.fired.connect(_on_fired)
+	arsenal.reload_started.connect(_on_reload)
+	arsenal.dry.connect(func() -> void: Sfx.play(&"dry", -6.0))
+	_show_weapon(false)
+	_torch = SpotLight3D.new()        # chest lamp: keeps targets readable in the dark corners
+	_torch.light_color = Color(1.0, 0.94, 0.84)
+	_torch.light_energy = 9.0
+	_torch.spot_range = 24.0
+	_torch.spot_angle = 27.0
+	_torch.spot_attenuation = 0.8
+	_torch.spot_angle_attenuation = 1.4
+	_torch.top_level = true
+	_torch.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_torch)
+	camera = Camera3D.new()
+	camera.top_level = true
+	camera.fov = 66.0
+	camera.near = 0.08
+	camera.far = 260.0
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(camera)
+
+
+func _finish_material(mi: MeshInstance3D) -> void:
+	for i in mi.mesh.get_surface_count():
+		var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
+		if m == null:
+			continue
+		m.vertex_color_use_as_albedo = false      # vertex colours are masks, not tint
+		if "_body" in m.resource_name:
+			m.rim_enabled = true
+			m.rim = 0.35
+			m.rim_tint = 0.3
+		else:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.42
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _show_weapon(animate: bool) -> void:
+	var d := arsenal.current().data
+	if not _guns.has(d.id):
+		var g := Node3D.new()
+		# bone axes: +X left, -Y barrel, +Z up. Model axes: +Z barrel, +Y up.
+		g.transform = Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0)), Vector3.ZERO)
+		var m: Node3D = d.model.instantiate()
+		m.position = d.hold_offset
+		g.add_child(m)
+		_socket.add_child(g)
+		_guns[d.id] = g
+	for k: StringName in _guns:
+		(_guns[k] as Node3D).visible = k == d.id
+	if animate:
+		animator.cancel_reload()
+		animator.reload(&"swap", 0.4)
+		Sfx.play(&"latch", -4.0)
+
+
+func muzzle_position() -> Vector3:
+	var d := arsenal.current().data
+	return (_guns[d.id] as Node3D).global_transform * (d.muzzle + d.hold_offset)
+
+
+func aim_basis() -> Basis:
+	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+
+
+func forward() -> Vector3:
+	return -aim_basis().z
+
+
+func in_combat() -> bool:
+	return _combat > 0.0
+
+
+func _physics_process(delta: float) -> void:
+	_dodge_cd = maxf(0.0, _dodge_cd - delta)
+	_combat = maxf(0.0, _combat - delta)
+	if not alive:
+		velocity = Vector3(0, velocity.y - 20.0 * delta, 0)
+		move_and_slide()
+		return
+	var mv := input.move if control else Vector2.ZERO
+	var flat := Basis(Vector3.UP, yaw)
+	var want := flat * Vector3(mv.x, 0, -mv.y)
+	var firing := control and (input.fire or _auto)
+	if firing or input.aim:
+		_combat = 1.1
+	if arsenal.reloading > 0.0:
+		_combat = maxf(_combat, 0.25)
+	var sprinting := mv.length() > 0.93 and _combat <= 0.0 and mv.y > -0.2
+	var top := (SPRINT if sprinting else JOG * (0.72 if input.aim else 1.0)) * speed_mult
+	if mv.y < -0.3 and _combat > 0.0:
+		top *= 0.78
+	if control and input.dodge and _dodge_cd <= 0.0:
+		_dodge = DODGE_TIME
+		_dodge_cd = 1.15 * dodge_cooldown_mult
+		_dodge_dir = want.normalized() if want.length() > 0.2 else -(flat * Vector3(0, 0, -1))
+		_body_yaw = atan2(_dodge_dir.x, _dodge_dir.z)
+		animator.full_body(&"dodge")
+		arsenal.reloading = 0.0
+		animator.cancel_reload()
+		Sfx.play(&"whoosh", -9.0, randf_range(1.1, 1.3))
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	if _dodge > 0.0:
+		_dodge -= delta
+		hv = _dodge_dir * DODGE_SPEED * (0.45 + 0.55 * clampf(_dodge / DODGE_TIME, 0.0, 1.0))
+	else:
+		hv = hv.lerp(want * top, 1.0 - exp(-delta * (13.0 if want.length() > 0.05 else 16.0)))
+	velocity = Vector3(hv.x, velocity.y - 20.0 * delta if not is_on_floor() else -0.5, hv.z)
+	move_and_slide()
+	global_position.y = maxf(global_position.y, -0.5)
+
+	# body facing: camera direction in combat, travel direction otherwise
+	if _dodge <= 0.0:
+		var goal := _body_yaw
+		if _combat > 0.0:
+			goal = yaw + PI
+		elif hv.length() > 0.5:
+			goal = atan2(hv.x, hv.z)
+		_body_yaw = lerp_angle(_body_yaw, goal, 1.0 - exp(-delta * 15.0))
+	_model.rotation.y = _body_yaw
+	var local := Basis(Vector3.UP, _body_yaw).inverse() * Vector3(velocity.x, 0, velocity.z)
+	animator.locomotion(Vector2(-local.x, local.z), sprinting, delta)
+	animator.aim(1.0 if _combat > 0.0 and _dodge <= 0.0 else 0.0, arsenal.current().data.stance, delta)
+
+	# weapons
+	if control:
+		if input.select >= 0:
+			arsenal.select(input.select)
+		if input.swap:
+			arsenal.next()
+		if input.reload:
+			arsenal.reload()
+		var ready_to_fire := animator.aim_weight() > 0.6 and _dodge <= 0.0
+		if ready_to_fire:
+			var semi_auto := _auto and arsenal.cooldown <= 0.0
+			arsenal.trigger(firing, not _held or semi_auto)
+			_held = firing
+		elif not firing:
+			_held = false
+	input.clear_edges()
+	_footsteps(hv.length(), delta)
+	_health_tick(delta)
+
+
+func _footsteps(speed: float, delta: float) -> void:
+	if speed < 1.0 or _dodge > 0.0:
+		return
+	_step += speed * delta
+	if _step > (2.05 if speed > 5.0 else 1.45):
+		_step = 0.0
+		Sfx.at(Sfx.variant("step", 4, 0), global_position, -13.0, randf_range(0.85, 1.1))
+
+
+func _health_tick(delta: float) -> void:
+	_regen += delta
+	if _regen > 5.0 and health < max_health * 0.35:
+		health = minf(max_health * 0.35, health + 6.0 * delta)
+		health_changed.emit(health, max_health)
+	if health < max_health * 0.3:
+		_heart -= delta
+		if _heart <= 0.0:
+			_heart = 1.0
+			Sfx.play(&"heartbeat", -5.0)
+
+
+# ------------------------------------------------------------ shooting
+func _on_fired(d: WeaponData) -> void:
+	shots += 1
+	animator.fire(d.fire_anim)
+	var moving := clampf(Vector2(velocity.x, velocity.z).length() / JOG, 0.0, 1.0)
+	var spread := arsenal.spread(input.aim, moving)
+	var from := camera.global_position
+	var base := forward()
+	if Settings.aim_assist:
+		base = match_ref.assist(from, base, 0.055 if not input.aim else 0.04, d.range_m)
+	var muzzle := muzzle_position()
+	fx.muzzle(muzzle, d.flash_scale)
+	Sfx.at(d.fire_sound, muzzle, 1.0, randf_range(0.95, 1.05))
+	var landed := false
+	var best_head := false
+	var killed := false
+	for i in d.pellets:
+		var a := randf() * TAU
+		var r := sqrt(randf()) * spread
+		var side := base.cross(Vector3.UP).normalized()
+		var dir := (base + side * cos(a) * r + side.cross(base) * sin(a) * r).normalized()
+		var res: Dictionary = match_ref.shoot(from, dir, d, arsenal.damage_mult, i == 0, i < 3)
+		if i < 3 and (d.pellets > 1 or shots % 2 == 0):
+			fx.tracer(muzzle, res.point)
+		landed = landed or res.enemy
+		best_head = best_head or res.head
+		killed = killed or res.killed
+	if landed:
+		hits += 1
+		hit_confirmed.emit(best_head, killed)
+	kick += Vector2(randf_range(-0.35, 0.35), 1.0) * deg_to_rad(d.recoil)
+	fx.add_shake(0.05 * d.recoil)
+	Settings.buzz(int(10 + d.recoil * 9))
+	if randf() < 0.35:
+		Sfx.at(&"casing", global_position, -20.0, randf_range(1.0, 1.3), 0.6)
+
+
+func _on_reload(d: WeaponData, time: float) -> void:
+	animator.reload(d.reload_anim, time)
+	Sfx.play(&"reload_out", -5.0)
+	for s: Array in [[0.55, &"reload_in"], [0.82, &"reload_rack"]]:
+		get_tree().create_timer(time * float(s[0]), false).timeout.connect(func() -> void:
+			if arsenal.reloading > 0.0:
+				Sfx.play(s[1], -5.0))
+
+
+# ------------------------------------------------------------ health
+func heal(v: float) -> void:
+	health = minf(max_health, health + v)
+	health_changed.emit(health, max_health)
+
+
+func hurt(amount: float, from: Vector3) -> void:
+	if not alive or not control or _dodge > 0.08:
+		return
+	_regen = 0.0
+	health -= amount
+	health_changed.emit(maxf(0.0, health), max_health)
+	hurt_from.emit((from - global_position).normalized())
+	fx.add_shake(0.35)
+	fx.burst("ash", global_position + Vector3.UP * 1.2)
+	Sfx.play(Sfx.variant("punch", 3, 0), -2.0)
+	Settings.buzz(70)
+	if health <= 0.0:
+		alive = false
+		_mod.weight = 0.0
+		animator.direct(&"death")
+		Sfx.play(&"breath", -2.0, 0.8)
+		died.emit()
+	elif arsenal.reloading <= 0.0 and _dodge <= 0.0 and amount > 20.0:
+		animator.full_body(&"hit")
+
+
+func celebrate() -> void:
+	control = false
+	_mod.weight = 0.0
+	velocity = Vector3.ZERO
+	animator.direct(&"cheer", 0.3)
+
+
+# ------------------------------------------------------------ camera
+func _process(delta: float) -> void:
+	if control and alive:
+		var slow := 1.0
+		if Settings.aim_assist and match_ref and match_ref.is_on_target:
+			slow = 0.62
+		yaw -= input.look.x * slow
+		pitch = clampf(pitch - input.look.y * slow, -0.85, 0.75)
+		input.look = Vector2.ZERO
+		_auto = Settings.auto_fire and match_ref != null and match_ref.is_on_target
+	var k := kick * (1.0 - exp(-delta * 18.0))
+	kick -= k
+	pitch = clampf(pitch + k.y, -0.85, 0.8)
+	yaw += k.x * 0.5
+	_mod.weight = animator.aim_weight() if alive and control else 0.0
+	_mod.pitch = pitch
+	_zoom = lerpf(_zoom, 1.0 if input.aim and control else (0.35 if _combat > 0.0 else 0.0), 1.0 - exp(-delta * 9.0))
+	if camera.current:
+		_place_camera(delta)
+	var tb := aim_basis() if _combat > 0.0 and control else Basis(Vector3.UP, _body_yaw + PI)
+	var o := get_global_transform_interpolated().origin + Vector3.UP * 1.38 - tb.z * 0.35
+	_torch.global_transform = Transform3D(_torch.global_basis.slerp(tb, 1.0 - exp(-delta * 12.0)).orthonormalized(), o)
+
+
+func _place_camera(delta: float) -> void:
+	var b := aim_basis()
+	var pivot := get_global_transform_interpolated().origin + EYE
+	if not alive:
+		pivot.y -= 0.7
+	var side := _shoulder * (1.0 - 0.12 * _zoom)
+	var want := lerpf(3.0, 1.55, _zoom)
+	var space := get_world_3d().direct_space_state
+	var sq := PhysicsRayQueryParameters3D.create(pivot, pivot + b.x * (side + 0.2), 1)
+	var sh := space.intersect_ray(sq)
+	if sh:
+		side = maxf(0.0, pivot.distance_to(sh.position) - 0.2)
+	var origin := pivot + b.x * side
+	var end := origin + b.z * want + Vector3.UP * 0.12
+	var q := PhysicsRayQueryParameters3D.create(origin, end + b.z * 0.2, 1)
+	var h := space.intersect_ray(q)
+	var d := want
+	if h:
+		d = maxf(0.35, origin.distance_to(h.position) - 0.22)
+	_dist = d if d < _dist else lerpf(_dist, d, 1.0 - exp(-delta * 6.0))
+	_model.visible = _dist > 0.6
+	var s := fx.shake * fx.shake
+	var t := Time.get_ticks_msec() * 0.001
+	var jitter := Basis.from_euler(Vector3(sin(t * 47.0) * 0.022, sin(t * 39.0 + 2.0) * 0.022, sin(t * 43.0 + 4.0) * 0.03) * s)
+	camera.global_transform = Transform3D(b * jitter, origin + b.z * _dist + Vector3.UP * 0.12)
+	camera.fov = lerpf(66.0, 50.0, _zoom) + (4.0 if Vector2(velocity.x, velocity.z).length() > 5.3 else 0.0) * (1.0 - _zoom)
