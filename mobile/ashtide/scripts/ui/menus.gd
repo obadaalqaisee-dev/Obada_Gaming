@@ -245,6 +245,7 @@ func chapters() -> void:
 		var free := i <= Settings.chapter
 		items.append([i, c.name, c.brief if free else "LOCKED", free, "%s %d" % [tr("CHAPTER"), i + 1]])
 	_cards(v, items, func(n: int) -> void: chapter.emit(n), 270)
+	v.add_child(gun_row())
 	_back_button(v, title)
 
 
@@ -255,7 +256,30 @@ func night() -> void:
 		Settings.coop = with
 		Settings.save_file()
 		play.emit())
+	v.add_child(gun_row())
 	_back_button(v, title)
+
+
+func gun_row() -> Control:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	h.add_child(UIKit.label("R_GUN", 19, UIKit.DIM, 600))
+	var group := ButtonGroup.new()
+	for g: String in Arsenal.PRIMARIES:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.text = "G_" + g
+		b.custom_minimum_size = Vector2(120, 46)
+		b.add_theme_font_size_override("font_size", 18)
+		b.set_pressed_no_signal(Settings.primary == g)
+		b.pressed.connect(func() -> void:
+			Sfx.play(&"click", -8.0)
+			Settings.primary = g
+			Settings.save_file())
+		h.add_child(b)
+	return h
 
 
 ## The last question of the story. There is no way back from this screen except an answer.
@@ -415,15 +439,16 @@ func room() -> void:
 	_room_choice(list, "R_MODE", modes, modes.map(func(m: String) -> String: return (load("res://data/modes/%s.tres" % m) as ModeData).name_key), "mode", 200)
 	var brief := UIKit.label(c.mode_data().brief_key, 15, UIKit.EMBER, 500)
 	list.add_child(brief)
-	_room_choice(list, "R_MAP", RoomConfig.MAPS, [c.map_data().name_key], "map", 200)
+	_room_choice(list, "R_MAP", RoomConfig.MAPS, RoomConfig.MAPS.map(func(m: String) -> String: return (load("res://data/maps/%s.tres" % m) as MapData).name_key), "map", 150)
 	_room_choice(list, "R_HERO", Heroes.ALL.keys(), Heroes.ALL.values(), "hero", 120)
+	_room_choice(list, "R_GUN", Arsenal.PRIMARIES, Arsenal.PRIMARIES.map(func(g: String) -> String: return "G_" + g), "gun", 98)
 	_room_choice(list, "R_TEAM", [0, 1], ["TEAM_0", "TEAM_1"], "team", 200)
-	_room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 78)
-	_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 78)
+	var crowd := _room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 62)
+	_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 52, crowd)
 	_room_choice(list, "R_SKILL", RoomConfig.SKILLS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "skill", 120)
 	var d := c.mode_data()
-	_room_choice(list, "R_TIME", d.minute_choices, d.minute_choices.map(func(n: int) -> String: return str(n)), "minutes", 78)
-	_room_choice(list, "R_LIMIT", d.limit_choices, d.limit_choices.map(func(n: int) -> String: return str(n)), "limit", 78)
+	var goal := _room_choice(list, "R_TIME", d.minute_choices, d.minute_choices.map(func(n: int) -> String: return str(n)), "minutes", 62)
+	_room_choice(list, "R_LIMIT", d.limit_choices, d.limit_choices.map(func(n: int) -> String: return str(n)), "limit", 62, goal)
 	var right := PanelContainer.new()
 	h.add_child(right)
 	var seats := VBoxContainer.new()
@@ -458,13 +483,18 @@ func room() -> void:
 	_focus(go)
 
 
-func _room_choice(list: Control, key: String, values: Array, names: Array, prop: String, width: int) -> void:
-	var h := _row(list, key)
+## beside: an existing row to share, for two short choices that belong together.
+func _room_choice(list: Control, key: String, values: Array, names: Array, prop: String, width: int, beside: HBoxContainer = null) -> HBoxContainer:
+	var h := beside if beside else _row(list, key)
+	if beside:
+		var l := UIKit.label(key, 19, UIKit.PALE, 600)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(l)
 	for i in values.size():
 		var b := Button.new()
 		b.toggle_mode = true
 		b.text = names[i]
-		b.custom_minimum_size = Vector2(width, 41)
+		b.custom_minimum_size = Vector2(width, 42)
 		b.add_theme_font_size_override("font_size", 18)
 		b.set_pressed_no_signal(session.config.get(prop) == values[i])
 		b.pressed.connect(func() -> void:
@@ -476,11 +506,14 @@ func _room_choice(list: Control, key: String, values: Array, names: Array, prop:
 				c.set(prop, values[i])
 			if prop == "hero":
 				Settings.hero = c.hero
+			if prop == "gun":
+				Settings.primary = c.gun
 			session.update_config(c)
 			Settings.room = session.config.to_dict()
 			room()
 			_screen.modulate.a = 1.0)
 		h.add_child(b)
+	return h
 
 
 func arena_result(r: Dictionary, in_story := false) -> void:

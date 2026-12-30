@@ -24,7 +24,7 @@ var player: Player
 var visible_touch := true
 var _btns: Array[Btn] = [
 	Btn.new("fire", Vector2(-168, -178), 74, true), Btn.new("aim", Vector2(-318, -112), 50, true), Btn.new("dodge", Vector2(-92, -330), 48),
-	Btn.new("reload", Vector2(-272, -262), 44), Btn.new("swap", Vector2(-196, -372), 42),
+	Btn.new("reload", Vector2(-272, -262), 44), Btn.new("swap", Vector2(-196, -372), 42), Btn.new("grab", Vector2(-408, -270), 50),
 ]
 var _stick := -1
 var _origin := Vector2.ZERO
@@ -61,6 +61,10 @@ func _at(b: Btn) -> Vector2:
 	return size - Vector2(s.z, s.w * 0.5) + b.pos * lerpf(1.0, Settings.button_scale, 0.6)
 
 
+func _can_grab() -> bool:
+	return player != null and is_instance_valid(player.near_drop)
+
+
 func _radius(b: Btn) -> float:
 	return b.r * Settings.button_scale
 
@@ -95,6 +99,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.physical_keycode:
 			KEY_R: input.reload = true
 			KEY_Q: input.swap = true
+			KEY_E: input.grab = true
 			KEY_SPACE: input.dodge = true
 			KEY_1, KEY_2, KEY_3: input.select = e.physical_keycode - KEY_1
 	elif e is InputEventJoypadButton and e.pressed:
@@ -102,11 +107,14 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_X: input.reload = true
 			JOY_BUTTON_Y: input.swap = true
 			JOY_BUTTON_A, JOY_BUTTON_B: input.dodge = true
+			JOY_BUTTON_DPAD_UP: input.grab = true
 
 
 func _touch(e: InputEventScreenTouch) -> void:
 	if e.pressed:
 		for b in _btns:
+			if b.id == "grab" and not _can_grab():
+				continue
 			if e.position.distance_to(_at(b)) < _radius(b) * 1.18:
 				b.finger = e.index
 				_press(b)
@@ -149,6 +157,7 @@ func _press(b: Btn) -> void:
 		"dodge": input.dodge = true
 		"reload": input.reload = true
 		"swap": input.swap = true
+		"grab": input.grab = true
 
 
 ## Finer steps for small movements, faster turns for flicks.
@@ -202,6 +211,8 @@ func _draw() -> void:
 	draw_circle(o + kn, 40, Color(0.92, 0.93, 0.95, 0.42 * a + 0.1), true, -1, true)
 	draw_arc(o + kn, 40, 0, TAU, 32, Color(1, 1, 1, 0.55 * a), 2.0, true)
 	for b in _btns:
+		if b.id == "grab" and not _can_grab():
+			continue
 		var c := _at(b)
 		var on := b.finger >= 0 or (b.id == "aim" and _aim_toggle)
 		var fill := Color(UIKit.EMBER, 0.62) if on else (Color(0.55, 0.13, 0.03, 0.55) if b.id == "fire" else Color(0.03, 0.04, 0.06, 0.48))
@@ -237,6 +248,10 @@ func _icon(b: Btn, c: Vector2) -> void:
 			if player.arsenal.reloading > 0.0:
 				var d := player.arsenal.current().data
 				draw_arc(c, r * 0.92, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - player.arsenal.reloading / (d.reload_time * player.arsenal.reload_mult)), 40, UIKit.EMBER, 5.0, true)
+		"grab":                                       # a hand closing: arrow into a tray
+			draw_line(c + Vector2(0, -r * 0.45), c + Vector2(0, r * 0.12), w, 5.0, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.24, r * 0.02), c + Vector2(r * 0.24, r * 0.02), c + Vector2(0, r * 0.28)]), w)
+			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.42, r * 0.18), c + Vector2(-r * 0.42, r * 0.44), c + Vector2(r * 0.42, r * 0.44), c + Vector2(r * 0.42, r * 0.18)]), w, 4.0, true)
 		"swap":
 			for s: float in [-1.0, 1.0]:
 				var y := c.y + s * r * 0.17

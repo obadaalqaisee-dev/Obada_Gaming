@@ -34,6 +34,7 @@ var seen_story := false
 var chapter := 0             ## furthest story chapter open; 4 once the story is finished
 var coop := true             ## the night with the friend, or alone
 var hero := "faris"           ## see Heroes.ALL
+var primary := "rifle"       ## the long gun a fight starts with
 var room := {}               ## last room set up on this device
 var show_fps := false
 var brightness := 1.0
@@ -197,7 +198,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "hero", "room", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "hero", "primary", "room", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 
@@ -210,6 +211,8 @@ func load_file() -> void:
 		if typeof(v) == typeof(get(k)):
 			set(k, v)
 	hero = Heroes.valid(hero)
+	if primary not in Arsenal.PRIMARIES:
+		primary = "rifle"
 	if height not in HEIGHTS:
 		height = 0
 

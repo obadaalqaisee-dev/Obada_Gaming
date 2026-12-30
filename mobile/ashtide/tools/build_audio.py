@@ -171,12 +171,13 @@ def dread():
 
 
 if __name__ == '__main__':
+    if SRC == 'guns': gun('gun_smg', 10500, 128, .045, .45, .22, .9); gun('gun_marksman', 8200, 58, .16, .25, .55, 2.6); gun('gun_lmg', 7400, 74, .10, .55, .34, 1.5); sys.exit()
     if SRC == 'dread': dread(); sys.exit()
     opening(); arena(); spitter(); dread()
     if SRC == 'synth': sys.exit()
     for k, v in COPY.items():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{SRC}/{v}.mp3', '-c:a', 'libvorbis', '-q:a', '3', f'{OUT}/{k}.ogg'], check=True)
-    gun('gun_pistol', 7500, 120, .06, .5, .30, 1.1); gun('gun_rifle', 9000, 92, .075, .35, .28, 1.3); gun('gun_shotgun', 5200, 62, .13, .1, .45, 1.9)
+    gun('gun_pistol', 7500, 120, .06, .5, .30, 1.1); gun('gun_rifle', 9000, 92, .075, .35, .28, 1.3); gun('gun_shotgun', 5200, 62, .13, .1, .45, 1.9); gun('gun_smg', 10500, 128, .045, .45, .22, .9); gun('gun_marksman', 8200, 58, .16, .25, .55, 2.6); gun('gun_lmg', 7400, 74, .10, .55, .34, 1.5)
     x = t(3.4); h = sum(np.tanh(np.sin(2 * np.pi * f * x) * 2) * g for f, g in ((98, 1), (123.5, .7), (196, .35))) * np.minimum(1, x / .12) * np.minimum(1, (3.4 - x) / .4); save('ship_horn', verb(band(h, 60, 1400), 3.5, .5, 3))
     x = t(5); h = np.sin(2 * np.pi * (58 * x + 2 * np.sin(x * .8))) + .5 * np.sin(2 * np.pi * 87 * x) + .3 * np.sin(2 * np.pi * 116.6 * x); save('wave_start', verb(h * np.minimum(1, x / 1.4) * np.exp(-np.maximum(0, x - 1.6) * 1.3) + band(noise(len(x)), 80, 500) * np.exp(-x * 2) * .6, 4, .6, 3))
     x = t(.9); h = sum(np.sin(2 * np.pi * f * x) * np.exp(-np.maximum(0, x - i * .11) * 6) * (x > i * .11) for i, f in enumerate((293.7, 440, 587.3))); save('wave_clear', verb(h, 2.5, .5, 2), .6)

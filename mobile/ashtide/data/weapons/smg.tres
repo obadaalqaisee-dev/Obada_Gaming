@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/smg.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+id = &"smg"
+name_key = "WPN_SMG"
+fire_sound = &"gun_smg"
+fire_anim = &"fire_rifle"
+reload_anim = &"reload_rifle"
+damage = 17.0
+head_multiplier = 2.0
+rounds_per_minute = 880.0
+magazine = 34
+reserve = 170
+reload_time = 1.45
+spread_hip = 1.5
+spread_aim = 0.8
+spread_kick = 0.2
+recoil = 0.3
+range_m = 38.0
+falloff_start = 11.0
+knockback = 0.7
+muzzle = Vector3(0, 0.07, 0.36)
+flash_scale = 0.8
+ideal = Vector2(5, 12)
+move = 1.08

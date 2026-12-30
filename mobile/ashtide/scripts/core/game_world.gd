@@ -56,8 +56,8 @@ func warm_up(cam_at: Transform3D) -> void:
 	shelf.queue_free()
 
 
-func _build(arena: bool) -> void:
-	harbor = Harbor.new()
+func _build(arena: bool, world: GDScript = Harbor) -> void:
+	harbor = world.new()
 	harbor.arena = arena
 	add_child(harbor)
 	fx = FX.new()
@@ -95,8 +95,8 @@ func noise(_at: Vector3, _radius: float, _by: Player) -> void:
 
 ## The nearest walkable point inside the quay.
 func on_floor(p: Vector3) -> Vector3:
-	p.x = clampf(p.x, -20.5, 20.5)
-	p.z = clampf(p.z, -23.0 if harbor.arena else -15.5, 15.5)
+	p.x = clampf(p.x, harbor.bounds.position.x, harbor.bounds.end.x)
+	p.z = clampf(p.z, harbor.bounds.position.y, harbor.bounds.end.y)
 	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, p)
 
 

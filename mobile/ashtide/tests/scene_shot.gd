@@ -63,6 +63,11 @@ func _ready() -> void:
 			n.add_child(pilot)
 		"tdm", "domination", "result", "top", "crew":
 			var c := RoomConfig.new()
+			for x in a:
+				if x.begins_with("--map="):
+					c.map = x.get_slice("=", 1)
+				if x.begins_with("--gun="):
+					c.gun = x.get_slice("=", 1)
 			c.set_mode("domination" if what == "top" else ("tdm" if what in ["result", "crew"] else what))
 			main.session.create_room(c)
 			main.session.start_match()

@@ -21,7 +21,7 @@ func _ready() -> void:
 	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "domination", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -327,14 +327,13 @@ func test_session() -> void:
 
 
 ## Plays a whole room match with a bot in the player's seat as well.
-func _arena(mode: String, skill: String, minutes: int, limit: int, team := 0, mates := 3, foes := 4) -> Dictionary:
+func _arena(mode: String, skill: String, minutes: int, limit: int, team := 0, map := "quay7") -> Dictionary:
 	var s := LocalSession.new()
 	var c := RoomConfig.new()
 	c.set_mode(mode)
 	c.skill = skill
-	c.mates = mates
-	c.foes = foes
 	c.team = team
+	c.map = map
 	s.create_room(c)
 	s.config.minutes = minutes
 	s.config.limit = limit
@@ -354,7 +353,7 @@ func _arena(mode: String, skill: String, minutes: int, limit: int, team := 0, ma
 		await _wait(1.0)
 		t += 1.0
 		for p in a.people:
-			if absf(p.global_position.x) > 23.0 or p.global_position.z > 17.0 or p.global_position.z < -24.5 or p.global_position.y < -0.6:
+			if not a.harbor.bounds.grow(1.6).has_point(Vector2(p.global_position.x, p.global_position.z)) or absf(p.global_position.y) > 0.8:
 				out.outside += 1
 			if p.alive and last.has(p) and a.phase == ArenaMatch.Phase.LIVE:
 				out.samples += 1
@@ -425,12 +424,13 @@ func test_domination() -> void:
 ## Not part of the default run: match scores to compare the two sides. -- arena_balance <seed> [swap]
 func test_arena_balance() -> void:
 	var map: MapData = load("res://data/maps/quay7.tres")
+	var which: String = OS.get_cmdline_user_args()[2] if OS.get_cmdline_user_args().size() > 2 and OS.get_cmdline_user_args()[2] != "swap" else "quay7"
 	if "swap" in OS.get_cmdline_user_args():
 		var x := map.spawns_a
 		map.spawns_a = map.spawns_b
 		map.spawns_b = x
 	for mode: String in ["tdm", "domination"]:
-		var o := await _arena(mode, "normal", 5, 40 if mode == "tdm" else 200, randi() % 2)
+		var o := await _arena(mode, "normal", 5, 40 if mode == "tdm" else 200, randi() % 2, which)
 		var caps := [0, 0]
 		for m: Dictionary in o.result.seats:
 			caps[m.team] += m.captures
@@ -809,3 +809,90 @@ func test_aim() -> void:
 	print(hits)
 	check(hits.easy >= 38 and hits.hard < hits.easy, "easy forgives a sloppy aim (%s)" % hits)
 	Settings.difficulty = "normal"
+
+
+func _map_checks(map: String) -> void:
+	var s := LocalSession.new()
+	var c := RoomConfig.new()
+	c.map = map
+	s.create_room(c)
+	var a := ArenaMatch.create(s)
+	add_child(a)
+	var nav := a.get_world_3d().navigation_map
+	for i in 90:
+		await get_tree().physics_frame
+		if NavigationServer3D.map_get_path(nav, a.map.spawns_a[0], a.map.points[1], true).size() > 1:
+			break
+	var bad := 0
+	for from: Vector3 in a.map.spawns_a + a.map.spawns_b + a.map.hot_spots + a.map.ammo + a.map.health:
+		for to in a.map.points:
+			var p := NavigationServer3D.map_get_path(nav, from, to, true)
+			if p.is_empty() or p[-1].distance_to(to) > a.map.point_radius * 0.75 or p[0].distance_to(from) > 1.0:
+				bad += 1
+				print("no way from ", from, " to ", to, " ends ", p[-1] if p.size() else null)
+	check(bad == 0, map + ": every spawn, zone and supply is connected")
+	a.queue_free()
+	await get_tree().process_frame
+	var o := await _arena("domination", "normal", 3, 75, 0, map)
+	_arena_checks(o)
+
+
+func test_souk() -> void:
+	await _map_checks("souk")
+
+
+func test_tunnels() -> void:
+	await _map_checks("tunnels")
+
+
+## Every gun fires, reloads and can be taken from the one who carried it.
+func test_guns() -> void:
+	for id in Arsenal.ALL:
+		var d: WeaponData = load("res://data/weapons/%s.tres" % id)
+		check(d.id == StringName(id) and d.model != null and Loc.T.has(d.name_key) and Sfx.stream(d.fire_sound) != null, "%s is complete" % id)
+	var s := LocalSession.new()
+	var c := RoomConfig.new()
+	c.gun = "smg"
+	s.create_room(c)
+	var a := ArenaMatch.create(s)
+	s.start_match()
+	add_child(a)
+	await _wait(0.2)
+	a.set_physics_process(false)
+	for b in a.brains:
+		b.set_physics_process(false)
+	var p := a.player
+	var foe: Player = a.people.filter(func(x: Player) -> bool: return x.team != p.team and x.arsenal.slots[1].data.id == &"lmg")[0]
+	for x in a.people:
+		x.control = true
+	check(p.arsenal.slots.size() == 2 and p.arsenal.current().data.id == &"smg", "the room gives the gun that was chosen")
+	foe.global_position = Vector3(0, 0.05, 11)
+	p.global_position = Vector3(6, 0.05, 11)
+	foe.hurt(999.0, p.global_position, p)
+	await _wait(0.3)
+	check(p.near_drop == null, "a gun out of reach is not offered")
+	p.global_position = foe.global_position
+	await _wait(0.2)
+	check(is_instance_valid(p.near_drop) and p.near_drop.data.id == &"lmg", "the fallen opponent's gun lies there")
+	p.input.grab = true
+	await _wait(0.2)
+	check(p.arsenal.slots.size() == 3 and p.arsenal.current().data.id == &"lmg" and p.arsenal.current().rounds > 0, "and it can be taken, loaded")
+	var w := WeaponDrop.create(&"marksman", 5, 10, a.people)
+	a.add_child(w)
+	w.global_position = p.global_position
+	await _wait(0.2)
+	p.input.grab = true
+	await _wait(0.2)
+	check(p.arsenal.slots.size() == 3 and p.arsenal.current().data.id == &"marksman" and is_instance_valid(p.near_drop) and p.near_drop.data.id == &"lmg", "with full hands the guns change places")
+	var before: int = p.arsenal.slots[1].reserve
+	p.arsenal.slots[1].reserve = 10
+	w = WeaponDrop.create(&"smg", 20, 40, a.people)
+	a.add_child(w)
+	w.global_position = p.global_position
+	await _wait(0.2)
+	check(p.arsenal.slots[1].reserve == 70 and not is_instance_valid(w) and before > 10, "a gun already carried becomes ammunition")
+	p.hurt(999.0, Vector3.ZERO, foe)
+	a._respawn(p)
+	check(p.arsenal.slots.size() == 2 and p.arsenal.current().data.id == &"smg", "a new life starts with the chosen gun again")
+	a.queue_free()
+	await get_tree().process_frame

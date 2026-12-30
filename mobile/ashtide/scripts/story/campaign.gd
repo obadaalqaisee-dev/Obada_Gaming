@@ -3,7 +3,7 @@ class_name Campaign
 
 const CHAPTERS: Array[Dictionary] = [
 	{"name": "CH_1", "brief": "CH_1_D", "fight": "tdm", "limit": 20, "minutes": 3, "say": "C_1"},
-	{"name": "CH_2", "brief": "CH_2_D", "fight": "domination", "limit": 75, "minutes": 3, "say": "C_2"},
+	{"name": "CH_2", "brief": "CH_2_D", "fight": "domination", "limit": 75, "minutes": 3, "say": "C_2", "map": "souk"},
 	{"name": "CH_3", "brief": "CH_3_D", "fight": "night", "say": "N_1"},
 	{"name": "CH_4", "brief": "CH_4_D", "fight": "finale", "say": ""},
 ]
@@ -29,6 +29,8 @@ static func room(n: int, hero: String) -> RoomConfig:
 	c.minutes = CHAPTERS[n].minutes
 	c.skill = Difficulty.now().bots
 	c.hero = lead(hero)
+	c.gun = Settings.primary
+	c.map = CHAPTERS[n].get("map", "quay7")
 	c.team = 0 if c.hero == "faris" else 1          # Obada keeps the light, Younis the fuel
 	return c
 

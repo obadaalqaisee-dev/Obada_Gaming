@@ -25,6 +25,14 @@ SCANS = {
     'trash_can': ('metal_trash_can', r'rust', 2200, 512), 'tyre': ('old_tyre', None, 700, 512),
     'utility_box': ('utility_box_01', None, 1200, 512), 'sea_marker': ('lateral_sea_marker', None, 2600, 512),
     'buoy': ('ocean_buoy', None, 2400, 512), 'cement_bag': ('cement_bag', None, 500, 512),
+    # the old souk and the tunnels
+    'lantern': ('Lantern_01', r'^Lantern_01$', 1300, 512), 'brass_vase': ('brass_vase_01', None, 900, 512), 'clay_jar': ('ceramic_vase_01', None, 700, 512),
+    'shelves': ('wooden_display_shelves_01', None, 1300, 512), 'big_door': ('large_castle_door', None, 3000, 1024), 'basket': ('wicker_basket_01', None, 900, 512),
+    'wood_barrel': ('wooden_barrels_01', r'barrel01$', 1100, 512), 'old_table': ('wooden_table_02', None, 196, 512), 'clay_pot': ('planter_pot_clay', None, 600, 512),
+    'pipe_run': ('modular_industrial_pipes_01', r'pipe02$', 420, 512), 'pipe_valve': ('modular_industrial_pipes_01', r'pipe08$', 900, 512), 'tube_light': ('mounted_fluorescent_lights', r'_g$', 500, 512),
+    'metal_rack': ('worn_metal_rack', None, 1700, 512), 'tool_chest': ('metal_tool_chest', None, 1900, 512), 'welding_cart': ('portable_welding_cart', None, 3200, 512),
+    'power_box': ('power_box_01', r'box$', 900, 512),
+    'marksman': ('bolt_action_rifle_7_62', r'(7_62|bolt_a|bolt_b|scope|trigger)$', 5000, 512),
     'service_pistol': ('service_pistol', r'_(pistol|slide|hammer|trigger)_a$', 3600, 512),
 }
 
@@ -97,6 +105,8 @@ def scan(name, src, rx, budget, size):
     v = np.array([p.co for p in o.data.vertices]); lo, hi = v.min(0), v.max(0)
     if name == 'service_pistol':       # origin at the grip, barrel along -Y
         o.data.transform(Matrix.Rotation(-math.pi / 2, 4, 'Z') @ Matrix.Translation((.028, 0, .025)))
+    elif name == 'marksman':           # origin at the wrist of the stock, barrel along -Y
+        o.data.transform(Matrix.Rotation(-math.pi / 2, 4, 'Z') @ Matrix.Translation((.335, 0, .022)))
     else:
         z = 0 if name in ('buoy', 'sea_marker', 'manhole') else lo[2]
         o.data.transform(Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -z)))
@@ -224,7 +234,65 @@ def rifle():
     k.cyl((0, -.018, .152), (0, -.082, .152), .021, st, 16, cap=False); k.cyl((0, -.05, .152), (0, -.052, .152), .019, gl, 16)
     k.box((.024, -.12, .078), (.004, .07, .022), st, .001); k.box((-.0235, -.02, .06), (.003, .05, .03), ac)
     k.cyl((.022, -.06, .085), (.040, -.06, .085), .006, st, 8)
-    k.done('rifle'); export('rifle')
+    worn(k.done('rifle'), 3); export('rifle')
+
+
+def worn(o, seed=3):
+    """Gives plain gun materials a machined, scratched, handled surface instead of one flat colour."""
+    R = np.random.default_rng(seed); n = 512
+    from PIL import ImageDraw, ImageFilter
+    def blot(r): a = Image.fromarray((R.random((n, n)) * 255).astype('u1')); a = np.tile(np.asarray(a), (3, 3)); a = np.asarray(Image.fromarray(a).filter(ImageFilter.GaussianBlur(r)), float)[n:2 * n, n:2 * n]; return (a - a.min()) / (np.ptp(a) + 1e-6)
+    fine, mid, big = blot(.8), blot(6), blot(26); im = Image.new('L', (n, n)); d = ImageDraw.Draw(im)
+    for _ in range(150): x, y, a, l = R.uniform(0, n), R.uniform(0, n), R.uniform(-.5, .5) + (0 if R.random() < .7 else 1.5), R.uniform(6, 90); d.line((x, y, x + math.cos(a) * l, y + math.sin(a) * l), fill=int(R.uniform(40, 200)), width=1)
+    scr = np.asarray(im, float) / 255
+    for uv in o.data.uv_layers[0].data: uv.uv *= 5.0
+    for m in o.data.materials:
+        b = m.node_tree.nodes['Principled BSDF']; rgb = np.array(b.inputs['Base Color'].default_value[:3]); ro = b.inputs['Roughness'].default_value
+        if m.name.split('.')[0] in ('gun_glow',): continue
+        metal = b.inputs['Metallic'].default_value > .3; srgb = np.clip(rgb, 0, 1) ** (1 / 2.2) * 255
+        c = srgb * (.72 + .34 * mid + .22 * (fine - .5) + .18 * (big - .5))[..., None] + (scr * (70 if metal else 26))[..., None] * np.array([1, .98, .94]); r = np.clip(ro + .22 * (mid - .5) + .25 * (big - .5) - .25 * scr, .18, .95)
+        p, q = f'{TMP}/{o.name}_{m.name}_c.jpg', f'{TMP}/{o.name}_{m.name}_r.jpg'; Image.fromarray(np.clip(c, 0, 255).astype('u1')).save(p, quality=90); Image.fromarray(np.dstack([np.ones_like(r) * 255, r * 255, np.full_like(r, 255 if metal else 0)]).astype('u1')).save(q, quality=90)
+        nt = m.node_tree; t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(p); nt.links.new(t.outputs[0], b.inputs['Base Color'])
+        g = nt.nodes.new('ShaderNodeTexImage'); g.image = bpy.data.images.load(q); g.image.colorspace_settings.name = 'Non-Color'; sp = nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(g.outputs[0], sp.inputs[0]); nt.links.new(sp.outputs[1], b.inputs['Roughness'])
+
+
+def smg():
+    """BREAKER submachine gun: short, boxy, side-folding wire stock. Original design."""
+    reset(); k = Kit(); st = mat('gun_steel', (.050, .052, .056), .40, .85); po = mat('gun_polymer', (.045, .047, .050), .75); ac = mat('gun_accent', (.05, .30, .34), .5); gl = mat('gun_glow', (.0, .05, .06), .4, 0, (.1, .9, 1.0))
+    k.poly([(.085, .034), (.095, .060), (.085, .098), (-.215, .098), (-.235, .085), (-.235, .040), (-.05, .030)], .046, st, .006)
+    k.poly([(.028, .034), (.048, -.092), (.004, -.100), (-.024, .032)], .034, po, .008); k.poly([(-.024, .032), (-.028, -.018), (-.064, -.016), (-.064, -.024), (-.020, -.027), (-.014, .032)], .010, st); k.cyl((0, -.018, .03), (0, -.025, .002), .004, st, 6)
+    k.poly([(-.098, .036), (-.112, -.175), (-.152, -.170), (-.140, .036)], .026, st, .004)
+    for z in (-.05, -.08, -.11, -.14): k.box((0, -.128, z), (.029, .030, .004), st)
+    k.poly([(-.160, .040), (-.172, -.052), (-.206, -.050), (-.222, .040)], .030, po, .008)
+    k.cyl((0, -.235, .070), (0, -.345, .070), .0085, st, 14); k.cyl((0, -.262, .070), (0, -.340, .070), .0165, st, 16); k.cyl((0, -.340, .070), (0, -.352, .070), .0125, st, 14)
+    for i in range(6): a = i * math.pi / 3; k.cyl((.0165 * math.cos(a), -.275, .07 + .0165 * math.sin(a)), (.0165 * math.cos(a), -.325, .07 + .0165 * math.sin(a)), .0026, po, 6)
+    for z in (.050, .086): k.cyl((0, .085, z), (0, .275, z - .012), .0052, st, 10)
+    k.box((0, .280, .038), (.030, .012, .110), po, .004); k.box((0, -.07, .105), (.022, .27, .010), st, .002)
+    for y in np.arange(.04, -.20, -.020): k.box((0, y, .1115), (.024, .009, .005), st)
+    k.box((0, -.060, .120), (.028, .046, .014), st, .002); k.box((0, -.060, .140), (.036, .034, .034), st, .004); k.box((0, -.0775, .141), (.027, .002, .024), gl)
+    k.box((.0240, -.11, .074), (.003, .060, .020), st, .001); k.box((-.0240, -.04, .066), (.003, .075, .020), ac); k.cyl((-.022, -.15, .088), (-.042, -.15, .088), .005, st, 8)
+    o = k.done('smg'); worn(o, 5); export('smg')
+
+
+def lmg():
+    """ANCHOR light machine gun: heavy barrel, box magazine, carry handle and folded bipod. Original design."""
+    reset(); k = Kit(); st = mat('gun_steel', (.052, .052, .050), .42, .85); po = mat('gun_polymer', (.070, .066, .050), .78); ac = mat('gun_accent', (.55, .16, .03), .5); gl = mat('gun_glow', (.1, .02, .0), .4, 0, (1.0, .25, .05))
+    k.poly([(.115, .030), (.115, .105), (-.265, .110), (-.285, .092), (-.285, .036), (-.03, .024)], .058, st, .006)
+    k.poly([(.032, .03), (.056, -.098), (.010, -.106), (-.024, .03)], .036, po, .008); k.poly([(-.024, .03), (-.028, -.020), (-.066, -.018), (-.066, -.026), (-.020, -.029), (-.014, .03)], .010, st); k.cyl((0, -.016, .028), (0, -.024, .0), .0045, st, 6)
+    k.poly([(.115, .100), (.215, .096), (.350, .090), (.362, -.050), (.330, -.058), (.215, .010), (.115, .034)], .040, po, .010); k.box((0, .362, .018), (.044, .014, .140), st, .004)
+    k.box((-.004, -.150, -.045), (.078, .135, .125), po, .012); k.box((-.004, -.150, .022), (.060, .110, .020), st, .004); k.box((-.0445, -.150, -.045), (.003, .080, .060), ac)
+    k.poly([(-.285, .100), (-.500, .094), (-.500, .046), (-.285, .034)], .056, po, .009)
+    for y in np.arange(-.31, -.49, -.034):
+        for x in (-1, 1): k.box((x * .0285, y, .070), (.003, .018, .020), st)
+    k.cyl((0, -.49, .072), (0, -.745, .072), .0125, st, 16); k.cyl((0, -.53, .072), (0, -.70, .072), .0165, st, 16); k.cyl((0, -.735, .072), (0, -.800, .072), .0195, st, 14)
+    for y in np.arange(-.745, -.795, -.016): k.box((0, y, .072), (.042, .006, .010), st)
+    for x in (-1, 1): k.cyl((x * .012, -.52, .046), (x * .020, -.295, .024), .0062, st, 8); k.box((x * .021, -.290, .022), (.018, .022, .010), po, .003)
+    k.cyl((0, -.515, .046), (0, -.535, .046), .017, st, 12); k.box((0, -.10, .114), (.024, .34, .010), st, .002)
+    for y in np.arange(.05, -.26, -.022): k.box((0, y, .1205), (.026, .010, .005), st)
+    k.cyl((0, -.225, .118), (0, -.225, .165), .006, st, 8); k.cyl((0, -.300, .110), (0, -.300, .160), .006, st, 8); k.cyl((0, -.205, .168), (0, -.320, .163), .0125, po, 12)
+    k.box((0, -.045, .132), (.032, .070, .016), st, .002); k.cyl((0, -.008, .162), (0, -.090, .162), .0235, st, 18, cap=False); k.cyl((0, -.050, .162), (0, -.052, .162), .0215, gl, 18)
+    k.box((.030, -.14, .080), (.004, .085, .024), st, .001); k.cyl((.029, -.05, .090), (.052, -.05, .090), .0062, st, 8)
+    o = k.done('lmg'); worn(o, 8); export('lmg')
 
 
 def shotgun():
@@ -240,7 +308,7 @@ def shotgun():
     k.box((0, -.60, .064), (.010, .022, .04), st, .002); k.cyl((0, -.672, .093), (0, -.672, .102), .003, ac, 6)
     k.box((.0215, -.07, .072), (.003, .075, .026), mat('port', (.12, .12, .12), .25, 1))
     for i in range(4): k.cyl((-.028, .055 - i * .028, .035), (-.028, .055 - i * .028, .092), .0105, mat('shell', (.45, .05, .03), .5) if i == 0 else bpy.data.materials['shell'], 8)
-    k.done('shotgun'); export('shotgun')
+    worn(k.done('shotgun'), 4); export('shotgun')
 
 
 def container():
@@ -321,7 +389,7 @@ def skyline():
 
 if __name__ == '__main__':
     jobs = {n: (lambda n=n, a=a: scan(n, *a)) for n, a in SCANS.items()}
-    jobs.update(warehouse=warehouse, apartments=apartments, rifle=rifle, shotgun=shotgun, container=container, tug=tug, skyline=skyline)
+    jobs.update(warehouse=warehouse, apartments=apartments, rifle=rifle, shotgun=shotgun, smg=smg, lmg=lmg, container=container, tug=tug, skyline=skyline)
     for n in (ONLY or jobs):
         try: jobs[n]()
         except Exception as e:

@@ -307,6 +307,7 @@ func _open_room() -> void:
 	var was_match := _in_room
 	var c := session.config if was_match else RoomConfig.from_dict(Settings.room)
 	c.hero = Heroes.valid(Settings.hero)
+	c.gun = Settings.primary
 	session.create_room(c)
 	if was_match:                               # coming back from a finished match: bring the menu backdrop back
 		_busy = true
@@ -335,6 +336,7 @@ func _quick() -> void:
 		if a.begins_with("--mode="):
 			c.set_mode(a.get_slice("=", 1))
 	c.hero = Heroes.valid(Settings.hero)
+	c.gun = Settings.primary
 	session.create_room(c)
 	session.start_match()
 

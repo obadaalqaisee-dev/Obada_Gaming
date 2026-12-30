@@ -28,3 +28,6 @@ extends Resource
 @export var muzzle := Vector3(0, 0.069, 0.67)
 @export var hold_offset := Vector3.ZERO
 @export var flash_scale := 1.0
+@export var zoom_fov := 50.0             ## field of view when aiming
+@export var move := 1.0                  ## how it changes walking speed
+@export var ideal := Vector2(8, 19)      ## range in metres where bots like to use it

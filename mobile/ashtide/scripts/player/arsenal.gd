@@ -8,7 +8,9 @@ signal fired(data: WeaponData)
 signal reload_started(data: WeaponData, time: float)
 signal dry
 
-const ALL: Array[String] = ["pistol", "rifle", "shotgun"]
+const ALL: Array[String] = ["pistol", "rifle", "smg", "shotgun", "marksman", "lmg"]
+const PRIMARIES: Array[String] = ["rifle", "smg", "shotgun", "marksman", "lmg"]
+const ROOM := 3                 ## a pistol and two long guns
 
 class Slot:
 	var data: WeaponData
@@ -38,6 +40,44 @@ func give(id: String) -> void:
 	s.rounds = magazine_of(s.data)
 	s.reserve = s.data.reserve
 	slots.append(s)
+
+
+func has(id: StringName) -> bool:
+	return slots.any(func(s: Slot) -> bool: return s.data.id == id)
+
+
+## Starts a life with exactly these guns, full.
+func reset_kit(ids: Array) -> void:
+	slots.clear()
+	index = 0
+	for id: String in ids:
+		give(id)
+	index = slots.size() - 1
+	restock()
+	weapon_changed.emit()
+
+
+## Puts a found gun in the hands. With no room left, the long gun being carried is handed back.
+func take(id: StringName, rounds: int, reserve: int) -> Slot:
+	var s := Slot.new()
+	s.data = load("res://data/weapons/%s.tres" % id)
+	s.rounds = rounds
+	s.reserve = reserve
+	var out: Slot = null
+	if slots.size() < ROOM:
+		slots.append(s)
+		index = slots.size() - 1
+	else:
+		var i := index if not slots[index].data.infinite_reserve else slots.size() - 1
+		out = slots[i]
+		slots[i] = s
+		index = i
+	reloading = 0.0
+	bloom = 0.0
+	_swap = 0.32
+	weapon_changed.emit()
+	ammo_changed.emit()
+	return out
 
 
 func current() -> Slot:

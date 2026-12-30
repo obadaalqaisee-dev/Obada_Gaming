@@ -4,6 +4,8 @@ extends Resource
 
 @export var id: StringName
 @export var name_key: String
+@export var world: GDScript                  ## Harbor, or a map script built on it
+@export var middle := Vector3(0, 0, -4)      ## what people face when they appear
 @export var spawns_a: Array[Vector3] = []
 @export var spawns_b: Array[Vector3] = []
 @export var points: Array[Vector3] = []

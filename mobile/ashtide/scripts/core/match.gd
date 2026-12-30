@@ -12,6 +12,8 @@ signal raised(who: Player)
 signal bark(key: String, hero: String)
 signal finished(won: bool, stats: Dictionary)
 
+const CRATES: Array[String] = ["smg", "shotgun", "marksman", "lmg"]     ## what turns up by the generator from the second tide on
+
 const BLEED := 28.0
 const LIFT := 2.4               ## seconds beside a fallen friend to get them up
 const LIFT_REACH := 1.8
@@ -64,9 +66,11 @@ func _ready() -> void:
 	player.died.connect(_on_fallen.bind(player))
 	if coop:
 		_add_partner()
+	player.arsenal.reset_kit(["pistol", Settings.primary])
 	if story == "finale":
 		plan = Waves.FINALE
-		player.arsenal.give("shotgun")
+		if Settings.primary != "shotgun":
+			player.arsenal.give("shotgun")
 	if story != "":
 		harbor.mood(story)
 
@@ -211,8 +215,8 @@ func _start_wave(i: int) -> void:
 	Sfx.play(&"wave_start", -1.0)
 	_war_cry(i)
 	Sfx.score({&"music_menu": 0.25, &"music_combat": 0.55 + 0.1 * i}, 3.0)
-	if i == 2 and story != "finale" and player.arsenal.slots.size() < 3:
-		_drop("shotgun", Vector3(3.6, 0.05, 6.0))
+	if i > 0 and i <= CRATES.size():
+		_leave_gun(CRATES[i - 1], Vector3(3.6, 0.05, 6.0))
 	remaining_changed.emit(queue.size())
 
 
@@ -336,6 +340,17 @@ func _drop(kind: String, pos: Vector3) -> void:
 	pos.z = clampf(pos.z, -15.8, 15.5)
 	p.global_position = Vector3(pos.x, 0.05, pos.z)
 	p.taken.connect(_on_pickup)
+
+
+func _leave_gun(id: String, at: Vector3) -> void:
+	if player.arsenal.has(id):                    # already carried: the next best thing is ammunition
+		_drop("ammo", at)
+		return
+	var d: WeaponData = load("res://data/weapons/%s.tres" % id)
+	var w := WeaponDrop.create(StringName(id), d.magazine, d.reserve, people)
+	w.life = INF
+	add_child(w)
+	w.global_position = at
 
 
 func _on_pickup(kind: String) -> void:

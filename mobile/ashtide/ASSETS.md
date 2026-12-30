@@ -33,6 +33,29 @@ Decimated, merged and re-textured to 512/1024 px by `tools/build_props.py`.
 | `sea_marker.glb` | [lateral_sea_marker](https://polyhaven.com/a/lateral_sea_marker) | James Ray Cock, Kuutti Siitonen |
 | `buoy.glb` | [ocean_buoy](https://polyhaven.com/a/ocean_buoy) | Mateusz Sadek |
 | `cement_bag.glb` | [cement_bag](https://polyhaven.com/a/cement_bag) | PierreB3D |
+| `marksman.glb` | [bolt_action_rifle_7_62](https://polyhaven.com/a/bolt_action_rifle_7_62) | Mateusz Sadek |
+| `lantern.glb` | [Lantern_01](https://polyhaven.com/a/Lantern_01) | Rajil Jose Macatangay |
+| `brass_vase.glb` | [brass_vase_01](https://polyhaven.com/a/brass_vase_01) | Rico Cilliers |
+| `clay_jar.glb` | [ceramic_vase_01](https://polyhaven.com/a/ceramic_vase_01) | James Ray Cock |
+| `shelves.glb` | [wooden_display_shelves_01](https://polyhaven.com/a/wooden_display_shelves_01) | James Ray Cock |
+| `big_door.glb` | [large_castle_door](https://polyhaven.com/a/large_castle_door) | Tina |
+| `basket.glb` | [wicker_basket_01](https://polyhaven.com/a/wicker_basket_01) | Kuutti Siitonen |
+| `wood_barrel.glb` | [wooden_barrels_01](https://polyhaven.com/a/wooden_barrels_01) | James Ray Cock |
+| `old_table.glb` | [wooden_table_02](https://polyhaven.com/a/wooden_table_02) | Serhii Khromov |
+| `clay_pot.glb` | [planter_pot_clay](https://polyhaven.com/a/planter_pot_clay) | Amal Kumar |
+| `pipe_run.glb, pipe_valve.glb` | [modular_industrial_pipes_01](https://polyhaven.com/a/modular_industrial_pipes_01) | Jorge Camacho |
+| `tube_light.glb` | [mounted_fluorescent_lights](https://polyhaven.com/a/mounted_fluorescent_lights) | Ulan Cabanilla |
+| `metal_rack.glb` | [worn_metal_rack](https://polyhaven.com/a/worn_metal_rack) | Luca B |
+| `tool_chest.glb` | [metal_tool_chest](https://polyhaven.com/a/metal_tool_chest) | Yann Kervran, John Hutcheson |
+| `welding_cart.glb` | [portable_welding_cart](https://polyhaven.com/a/portable_welding_cart) | Georgii Gorbunov |
+| `power_box.glb` | [power_box_01](https://polyhaven.com/a/power_box_01) | Rico Cilliers, Yann Kervran |
+| `textures/plaster_*` | [yellow_plaster](https://polyhaven.com/a/yellow_plaster) | Rob Tuytel |
+| `textures/blocks_*` | [medieval_blocks_02](https://polyhaven.com/a/medieval_blocks_02) | Rob Tuytel |
+| `textures/cobble_*` | [cobblestone_floor_04](https://polyhaven.com/a/cobblestone_floor_04) | Rob Tuytel |
+| `textures/slab_*` | [damaged_concrete_floor](https://polyhaven.com/a/damaged_concrete_floor) | Rob Tuytel |
+| `textures/tunnel_*` | [concrete_wall_004](https://polyhaven.com/a/concrete_wall_004) | Dario Barresi, Charlotte Baglioni |
+| `textures/tiles_*` | [square_tiled_wall](https://polyhaven.com/a/square_tiled_wall) | Charlotte Baglioni |
+| `textures/rust_*` | [rusty_metal_02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel |
 | `container.glb (texture)` | [container_side](https://polyhaven.com/a/container_side) | Dimitrios Savva |
 | `textures/asphalt_*` | [asphalt_02](https://polyhaven.com/a/asphalt_02) | Rob Tuytel |
 | `textures/concrete_*` | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva, Rico Cilliers |
@@ -73,7 +96,7 @@ Cairo and Orbitron; licence texts are next to the fonts.
 
 ## Original work
 
-- Models: Kestrel rifle, Gantry shotgun, tug NOUR-7, lighthouse, gantry crane, container frame (`tools/build_props.py`).
+- Models: Kestrel rifle, Breaker SMG, Anchor LMG, Gantry shotgun, tug NOUR-7, lighthouse, gantry crane, container frame (`tools/build_props.py`).
 - Sky, noise, effect sprites and icon (`tools/build_textures.py`).
 - Music, gunshots, ship horn and interface sounds (`tools/build_audio.py`).
 - Opening, room and spitter sounds, all synthesised (`tools/build_audio.py synth`): `name_swell`, `dread_loop`, `creak`, `drag_step`, `near_breath`, `lights_out`, `scare`, `tick`, `go`, `zone_won`, `zone_lost`, `spit_charge`, `spit_throw`, `spit_burn`; and the war sounds (`tools/build_audio.py dread`): `siren`, `horde`, `wail_1-3`, `whisper_1-3`, `drum_hit`.

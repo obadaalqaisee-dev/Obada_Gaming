@@ -287,8 +287,8 @@ func _fight(delta: float, order: Dictionary) -> void:
 	to.y = 0.0
 	var fwd := to.normalized()
 	var side := fwd.cross(Vector3.UP)
-	var near := 4.0 if gun.data.pellets > 1 else 8.0
-	var far := 7.0 if gun.data.pellets > 1 else 19.0
+	var near := gun.data.ideal.x
+	var far := gun.data.ideal.y
 	var go := side * _strafe * 0.75
 	if retreating or me.arsenal.reloading > 0.0 and dist < 12.0:
 		go = _step_to(_shelter(), delta) if retreating else go - fwd * 0.6

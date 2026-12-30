@@ -35,6 +35,7 @@ var _barrel_t := BARREL_EVERY
 var _dread := 20.0
 var _heat := 0.0
 var _focus: Player
+var _guns: Array = []
 
 
 static func create(s: MatchSession) -> ArenaMatch:
@@ -49,7 +50,7 @@ func _ready() -> void:
 	map = config.map_data()
 	rules = mode.rules.new()
 	rules.setup(mode, config.limit, config.minutes * 60.0, map.points.size() if mode.uses_points else 0)
-	_build(true)
+	_build(true, map.world)
 	for t in 2:
 		var b := TeamBoard.new()
 		b.team = t
@@ -81,12 +82,7 @@ func _seat(m: RoomMember) -> void:
 	p.position = _spawn_for(m.team, people)
 	p.yaw = _yaw_in(p.position)
 	add_child(p)
-	if m.bot and m.id % 4 == 3:                 # one close-range specialist per few seats
-		p.arsenal.slots.remove_at(1)
-		p.arsenal.give("shotgun")
-		p._show_weapon(false)
-	elif not m.bot:
-		p.arsenal.give("shotgun")
+	p.arsenal.reset_kit(_kit(m))
 	_wear_colors(p)
 	people.append(p)
 	p.died.connect(_on_died.bind(p))
@@ -97,6 +93,11 @@ func _seat(m: RoomMember) -> void:
 		player = p
 	if m.bot:
 		add_brain(p)
+
+
+## The player brings what they chose; bots bring a spread, so a crew is never five of the same gun.
+func _kit(m: RoomMember) -> Array:
+	return ["pistol", config.gun if not m.bot else ["rifle", "smg", "rifle", "shotgun", "lmg", "rifle", "smg", "marksman"][m.id % 8]]
 
 
 func add_brain(p: Player) -> BotBrain:
@@ -269,11 +270,30 @@ func _on_died(p: Player) -> void:
 	feed.emit(by.member if by else null, p.member, p.killed_by_head)
 	rules.elimination(by.team if by else -1, p.team)
 	respawn_in[p] = mode.respawn_time
+	_leave_gun(p)
 	if p.local:
 		Sfx.play(&"sting", -10.0, 0.9)
 
 
+## The gun stays where its owner fell, with what was in it. Anyone from either crew can take it.
+func _leave_gun(p: Player) -> void:
+	var s: Arsenal.Slot = null
+	for x in p.arsenal.slots:
+		if not x.data.infinite_reserve and (s == null or x == p.arsenal.current()):
+			s = x
+	if s == null:
+		return
+	var w := WeaponDrop.create(s.data.id, maxi(s.rounds, s.data.magazine / 3), s.reserve / 2, people)
+	add_child(w)
+	w.global_position = p.global_position + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+	_guns.append(w)
+	_guns = _guns.filter(func(g: Variant) -> bool: return is_instance_valid(g))
+	while _guns.size() > 7:
+		(_guns.pop_front() as Node).queue_free()
+
+
 func _respawn(p: Player) -> void:
+	p.arsenal.reset_kit(_kit(p.member))
 	var at := _spawn_for(p.team, people)
 	p.revive(at, _yaw_in(at), mode.spawn_shield)
 	for b in brains:
@@ -306,7 +326,7 @@ func _spawn_for(team: int, others: Array[Player]) -> Vector3:
 
 
 func _yaw_in(at: Vector3) -> float:
-	var to := Vector3(0, 0, -4) - at
+	var to := map.middle - at
 	return atan2(-to.x, -to.z)
 
 

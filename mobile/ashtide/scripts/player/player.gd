@@ -32,6 +32,7 @@ var regen_rate := 6.0             ## ...at this many points a second
 var dodge_window := 0.08          ## a dodge stops protecting when this much of it is left
 var killer: Player                ## who landed the last blow
 var killed_by_head := false
+var near_drop: WeaponDrop         ## a gun within reach
 var max_health := 100.0
 var health := 100.0
 var speed_mult := 1.0
@@ -235,7 +236,7 @@ func _physics_process(delta: float) -> void:
 	if arsenal.reloading > 0.0:
 		_combat = maxf(_combat, 0.25)
 	var sprinting := mv.length() > 0.93 and _combat <= 0.0 and mv.y > -0.2
-	var top := (SPRINT if sprinting else JOG * (0.72 if input.aim else 1.0)) * speed_mult
+	var top := (SPRINT if sprinting else JOG * (0.72 if input.aim else 1.0)) * speed_mult * arsenal.current().data.move
 	if mv.y < -0.3 and _combat > 0.0:
 		top *= 0.78
 	if control and input.dodge and _dodge_cd <= 0.0:
@@ -276,6 +277,8 @@ func _physics_process(delta: float) -> void:
 			arsenal.select(input.select)
 		if input.swap:
 			arsenal.next()
+		if input.grab and is_instance_valid(near_drop):
+			near_drop.take(self)
 		if input.reload:
 			arsenal.reload()
 		var ready_to_fire := animator.aim_weight() > 0.6 and _dodge <= 0.0
@@ -493,4 +496,4 @@ func _place_camera(delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var jitter := Basis.from_euler(Vector3(sin(t * 47.0) * 0.022, sin(t * 39.0 + 2.0) * 0.022, sin(t * 43.0 + 4.0) * 0.03) * s)
 	camera.global_transform = Transform3D(b * jitter, origin + b.z * _dist + Vector3.UP * 0.12)
-	camera.fov = lerpf(66.0, 50.0, _zoom) + (4.0 if Vector2(velocity.x, velocity.z).length() > 5.3 else 0.0) * (1.0 - _zoom)
+	camera.fov = lerpf(66.0, arsenal.current().data.zoom_fov, _zoom) + (4.0 if Vector2(velocity.x, velocity.z).length() > 5.3 else 0.0) * (1.0 - _zoom)

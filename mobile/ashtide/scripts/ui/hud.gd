@@ -261,6 +261,9 @@ func _draw() -> void:
 	var s := UIKit.safe_insets(self)
 	if night and night.partner:
 		_draw_friend(s)
+	if m.player.alive and is_instance_valid(m.player.near_drop):
+		var full: bool = m.player.arsenal.slots.size() >= Arsenal.ROOM
+		arena._ink(self, Vector2(size.x * 0.5, size.y * 0.69), "%s %s" % [tr("SWAP_FOR" if full else "TAKE"), tr(m.player.near_drop.data.name_key)], 23, UIKit.EMBER)
 	if not m.player.alive:
 		return
 	var c := size * 0.5
