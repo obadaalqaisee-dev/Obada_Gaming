@@ -48,6 +48,17 @@ var _moon := 1.9
 var _rain: MultiMeshInstance3D
 
 
+## The name of the place someone stands in: a loc key. The streets and the two side buildings are one place.
+static func place_key(p: Vector3) -> String:
+	if ROOFS[0].has_point(Vector2(p.x, p.z)):
+		return "PLACE_HALL"
+	if p.z > BORDERS[1] and absf(p.x) < 20.6:
+		return "PLACE_QUAY"
+	if p.z > BORDERS[0] and p.z < BORDERS[1] and absf(p.x) < 18.6:
+		return "PLACE_YARD"
+	return "PLACE_QUAY" if p.z > 17.0 else "PLACE_STREETS"
+
+
 static func under_roof(p: Vector3) -> bool:
 	return ROOFS.any(func(r: Rect2) -> bool: return r.has_point(Vector2(p.x, p.z)))
 

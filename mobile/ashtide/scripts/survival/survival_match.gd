@@ -353,6 +353,7 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 	a.prey = people
 	a.fx = fx
 	a.others = alive
+	a.shore = map.sea_from - 0.7
 	add_child(a)
 	a.health *= float(plan[maxi(0, wave)].health) * Difficulty.foes().enemy_health * ((0.4 + 0.1 * people.size()) if a.data.boss else 1.0)
 	a.full_health = a.health

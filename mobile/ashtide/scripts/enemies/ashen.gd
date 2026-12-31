@@ -29,6 +29,7 @@ var others: Array[Ashen] = []
 var seed_v := randf()
 var speed := 1.5
 var damage_scale := 1.0
+var shore := INF                ## it does not go past this z: the Ashen fear the water
 var post: GeneratorPost         ## a thing it would rather break than chase people; null for most
 var fell_to := Vector3.ZERO     ## the way the last blow pushed
 var post_blow := 10.0           ## what one hit does to it
@@ -428,6 +429,8 @@ func _physics_process(delta: float) -> void:
 				_play_walk()
 	velocity = Vector3(want.x + _push.x, velocity.y - 18.0 * delta if not is_on_floor() else -0.4, want.z + _push.z)
 	move_and_slide()
+	if global_position.z > shore:
+		global_position.z = shore
 	if global_position.y < -3.0:
 		global_position = _home + Vector3.UP * 0.1          # fell through something: back to where it came in
 

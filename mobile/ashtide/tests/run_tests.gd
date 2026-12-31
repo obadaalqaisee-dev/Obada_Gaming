@@ -16,7 +16,7 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	Settings.persist = false
-	Sfx.silent = Engine.max_fps == 0 or OS.get_cmdline_args().has("--fixed-fps")
+	Sfx.silent = true                            # these run sped up, see Sfx.silent
 	Settings.play_intro = false
 	Settings.launch_story = false
 	Settings.seen_story = true

@@ -135,6 +135,9 @@ func _draw_marks() -> void:
 			continue
 		_arrow(c, _at(f.global_position, true), world.player.yaw - f.yaw, 6.0, ArenaMatch.COLORS[f.team] if a else UIKit.GOOD)
 	_arrow(c, size * 0.5, 0.0, 8.5, Color.WHITE)
+	if siege:
+		c.draw_rect(Rect2(0, SIDE - 25, SIDE, 25), Color(0.02, 0.03, 0.045, 0.78))
+		c.draw_string(UIKit.font(700), Vector2(0, SIDE - 7), tr(Terminal.place_key(world.player.global_position)), HORIZONTAL_ALIGNMENT_CENTER, SIDE, 16, UIKit.PALE)
 	c.draw_rect(Rect2(Vector2.ONE, size - Vector2.ONE * 2.0), Color(1, 1, 1, 0.28), false, 2.0)
 
 

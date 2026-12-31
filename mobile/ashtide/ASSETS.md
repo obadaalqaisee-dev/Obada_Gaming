@@ -124,3 +124,5 @@ real person is imitated. Placeholder quality: checked by speech recognition, not
 `rain_loop.ogg`: original, synthesised noise and drops. Shutter, lockers and rain (`zone_gate.gd`, `buy_point.gd`,
 `rain.gdshader`): original geometry over the CC0 surfaces and props listed above. The kneeling, wounded and bandaging
 poses are assembled in `player_animator.gd` from this project's own clips.
+
+`splash.ogg`, `swim_0.ogg`, `swim_1.ogg`: original, synthesised noise and bubbles.

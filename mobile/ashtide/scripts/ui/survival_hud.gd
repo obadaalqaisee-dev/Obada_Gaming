@@ -11,6 +11,10 @@ var _no_t := 0.0
 var _note := ""
 var _note_col := UIKit.GOOD
 var _note_t := 0.0
+var _place := ""                  ## where the player is, and how long its name still shows large
+var _place_t := 0.0
+var _entered := ""                ## the name being entered; it counts once somebody has stayed a moment
+var _entered_t := 0.0
 
 
 func _ready() -> void:
@@ -24,6 +28,8 @@ func bind(world: SurvivalMatch) -> void:
 	_pops.clear()
 	_no_t = 0.0
 	_note_t = 0.0
+	_place = ""
+	_place_t = 0.0
 	if m == null:
 		return
 	m.cash_changed.connect(func(who: Player, _now: int, by: int) -> void:
@@ -61,6 +67,15 @@ func _process(delta: float) -> void:
 	_pops = _pops.filter(func(p: Dictionary) -> bool: return p.t > 0.0)
 	_no_t -= delta
 	_note_t -= delta
+	_place_t -= delta
+	var here := Terminal.place_key(m.player.global_position)
+	if here != _entered:
+		_entered = here
+		_entered_t = 0.7
+	_entered_t -= delta
+	if _entered_t <= 0.0 and here != _place:
+		_place = here
+		_place_t = 2.6
 	queue_redraw()
 
 
@@ -81,6 +96,9 @@ func _draw() -> void:
 	var me := m.player
 	_money(Vector2(s.x + 34, 84 + s.y))
 	_crew(Vector2(s.x + 34, 106 + s.y))
+	if _place != "":                              # large for a moment on the way in; the small map always has it
+		if _place_t > 0.0 and _note_t <= 0.0 and m.phase != Match.Phase.INTRO:
+			_text(Vector2(c.x, 176 + s.y), tr(_place), 34, Color(UIKit.PALE, minf(1.0, _place_t * 1.6)))
 	_marks(c)
 	if m.power_begun and not m.map.powered:
 		var by := Vector2(c.x, 122 + s.y)
