@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the survival mode: godot --fixed-fps 60 res://tests/siege_shot.tscn -- <out dir> [--lang=ar] [--quality=high] <what>...
-## what: menu hall shop fight yard power quay tug down tend result top; with --guard: menu post mend held lostpost. Frames in between run undrawn, which needs
+## what: menu hall shop fight yard power quay tug down tend result top; with --guard: menu post mend held lostpost; with --errand: menu land lift crack back. Frames in between run undrawn, which needs
 ## --fixed-fps and no GPU particles.
 
 var main: Node
@@ -46,7 +46,7 @@ func _ready() -> void:
 			Settings.language = x.get_slice("=", 1)
 		if x.begins_with("--quality="):
 			Settings.quality = x.get_slice("=", 1)
-	Settings.siege_mode = "defense" if "--guard" in a else "survival"
+	Settings.siege_mode = "defense" if "--guard" in a else ("mission" if "--errand" in a else "survival")
 	Settings.apply()
 	seed(5)
 	RenderingServer.render_loop_enabled = false
@@ -156,6 +156,39 @@ func _ready() -> void:
 					await _wait(3.0)
 				else:
 					await _wait(2.2)
+			"land":
+				await _wait(1.0)
+				m._start_wave(0)
+				_place(p, (m as MissionMatch).cans[0].global_position + Vector3(2.4, 0.05, 3.0), 38, -0.12)
+				await _wait(4.0)
+			"lift":
+				var mi := m as MissionMatch
+				if mi.stage < 0:
+					m._start_wave(0)
+				_place(p, Terminal.POWER + Vector3(2.0, 0.05, 1.6), 20, -0.15)
+				mi._lift(p, mi.cans[1])
+				mi._lift(m.people[1], mi.cans[2])
+				_place(m.people[1], Terminal.POWER + Vector3(-1.6, 0.05, -2.6), 230)
+				await _wait(1.0)
+			"crack", "back":
+				var mi := m as MissionMatch
+				m.map.power_on()
+				m.map.open_zone(0, 0)
+				mi._go_to(MissionRules.SAFE)
+				_place(p, MissionRules.SAFE_AT + Vector3(0.9, 0.05, 1.35), 30, -0.1)
+				_place(m.people[1], MissionRules.SAFE_AT + Vector3(-1.9, 0.05, 3.2), 200)
+				await _wait(3.0)
+				p.input.use = true
+				mi.crack = 0.35
+				await _wait(3.0)
+				if what == "back":
+					mi.crack = 0.99
+					await _wait(1.0)
+					p.input.use = false
+					_place(p, Vector3(-3.0, 0.05, 4.0), 205)
+					_place(m.people[1], Vector3(-0.6, 0.05, 6.8), 190)
+					mi.tug_left = 10.0
+					await _wait(6.0)
 			"post":
 				p.arsenal.reset_kit(["pistol", "rifle"])
 				_place(p, Terminal.POWER + Vector3(3.2, 0.05, 4.6), 38)

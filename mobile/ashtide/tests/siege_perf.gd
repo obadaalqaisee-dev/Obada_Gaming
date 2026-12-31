@@ -1,6 +1,6 @@
 extends Node
 ## Stress and soak for survival: godot --headless --fixed-fps 60 res://tests/siege_perf.tscn [-- <waves> [guard]]
-## guard: the defence of the generator instead of survival.
+## guard: the defence of the generator instead of survival. errand: four whole missions one after another.
 ## Part one: a full crowd while a gate opens, someone buys and someone is bandaged. Part two: many waves in a row,
 ## counting objects and memory after each. Times are this machine's processor without drawing: they find stalls and
 ## leaks, and say nothing about a phone's frame rate.
@@ -36,6 +36,9 @@ func _ready() -> void:
 	Settings.apply()
 	Sfx.silent = true
 	seed(3)
+	if "errand" in OS.get_cmdline_user_args():
+		await _errands()
+		return
 	var t := Time.get_ticks_usec()
 	m = DefenseMatch.new() if "guard" in OS.get_cmdline_user_args() else SurvivalMatch.new()
 	m.mates = 3
@@ -106,4 +109,35 @@ func _ready() -> void:
 	_report("%d waves" % waves)
 	var ok := waves < 4 or last < first * 1.05
 	print("RESULT ", "no growth" if ok else "NODES GROW from %d to %d" % [first, last])
+	get_tree().quit(0 if ok else 1)
+
+
+func _errands() -> void:
+	var nodes: Array[int] = []
+	for i in 4:
+		var x := MissionMatch.new()
+		x.mates = 3
+		add_child(x)
+		for k in 30:
+			await get_tree().physics_frame
+		x.add_brain(x.player, "rifle", true)
+		var over := [false]
+		x.finished.connect(func(_w: bool, _s: Dictionary) -> void: over[0] = true)
+		x.begin()
+		_last = Time.get_ticks_usec()
+		var n := 0
+		while not over[0] and n < 60 * 500:
+			await _frames(30)
+			n += 30
+			for p in x.people:
+				if p.alive:
+					p.health = p.max_health
+		_report("mission %d, %d s, stage %d" % [i + 1, x.time, x.stage + 1])
+		x.queue_free()
+		for k in 10:
+			await get_tree().process_frame
+		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		print("  after it: nodes %d  objects %d  memory %.1f MB" % [nodes[-1], Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0])
+	var ok := nodes[-1] <= nodes[0] + 5
+	print("RESULT ", "no growth" if ok else "NODES GROW")
 	get_tree().quit(0 if ok else 1)

@@ -26,7 +26,10 @@ const RALLY := [Vector3(0, 0.05, -26.0), Vector3(1.6, 0.05, -10.0), Vector3(1.0,
 
 var gates: Array[ZoneGate] = []
 var shops: Array[BuyPoint] = []
-var open_zones := 1
+var opened: Array = [true, false, false]
+var open_zones: int:                       ## how many are open
+	get: return opened.count(true)
+var _borders: Array[Array] = [[], []]      ## walls between two zones, there as soon as either side is open
 var powered := false
 var _sets: Array[Array] = [[], [], []]     ## what belongs to each zone, shown and lit with it
 var _dark_lamps: Array = []                ## [light, energy] waiting for the generator
@@ -60,22 +63,38 @@ func _sort_zones() -> void:
 			continue
 		if absf(n.position.x) > 27.0 or n.position.z > 16.0 or n.position.z < -40.0:
 			continue
-		(_sets[zone_at(n.position - Vector3(0, 0, 0.7))] as Array).append(n)      # a border wall belongs to the side that opens first
+		var b := BORDERS.find_custom(func(z: float) -> bool: return absf(n.position.z - z) < 0.7)
+		if b >= 0:
+			(_borders[b] as Array).append(n)
+		else:
+			(_sets[zone_at(n.position)] as Array).append(n)
+
+
+func is_open(zone: int) -> bool:
+	return opened[zone]
+
+
+## Something a mode has placed: hidden and shown with that zone.
+func belongs(n: Node3D, zone: int) -> void:
+	(_sets[zone] as Array).append(n)
 
 
 ## Closed zones stop costing anything. Called once the loading screen has shown everything to the graphics chip.
 func close_zones() -> void:
-	for i in range(open_zones, 3):
+	for i in 3:
 		for n: Node3D in _sets[i]:
-			n.visible = false
+			n.visible = opened[i]
+	for b in 2:
+		for n: Node3D in _borders[b]:
+			n.visible = opened[b] or opened[b + 1]
 
 
 ## Opens zone i. Its pieces appear a few a frame while the shutter is still moving.
-func open_zone(i: int) -> void:
-	open_zones = maxi(open_zones, i + 1)
-	gates[i - 1].open()
+func open_zone(i: int, gate := i - 1) -> void:
+	opened[i] = true
+	gates[gate].open()
 	var k := 0
-	for n: Node3D in _sets[i]:
+	for n: Node3D in (_borders[0] if i < 2 else []) + (_borders[1] if i > 0 else []) + _sets[i]:
 		if not is_instance_valid(n):
 			continue
 		n.visible = true

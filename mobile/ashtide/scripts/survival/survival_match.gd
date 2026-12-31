@@ -155,14 +155,7 @@ func _physics_process(delta: float) -> void:
 			if rest_left <= 0.0:
 				_start_wave(wave + 1)
 		Phase.WAVE:
-			_spawn_step(delta)
-			_terror_step(delta)
-			if calling:
-				_tug_step(delta)
-			elif queue.is_empty() and alive.is_empty():
-				_end_wave()
-			else:
-				_stragglers(delta)
+			_live_step(delta)
 		Phase.BOARDING:
 			_boarding_step(delta)
 	_tick -= delta
@@ -170,6 +163,27 @@ func _physics_process(delta: float) -> void:
 		_tick = 1.0
 		_watch_ammo()
 	_update_target()
+
+
+## What goes on while they are coming.
+func _live_step(delta: float) -> void:
+	_spawn_step(delta)
+	_terror_step(delta)
+	if calling:
+		_tug_step(delta)
+	elif queue.is_empty() and alive.is_empty():
+		_end_wave()
+	else:
+		_stragglers(delta)
+
+
+## The line at the top of the screen, and whether the number still to come means anything.
+func title_of(i: int) -> String:
+	return "%s %d" % [tr("WAVE"), i + 1]
+
+
+func counts_left() -> bool:
+	return true
 
 
 func _wave_of(i: int) -> Dictionary:
@@ -245,7 +259,7 @@ func _terror_step(delta: float) -> void:
 
 # ------------------------------------------------------------ where they come from
 func _open_ways() -> Array:
-	return Terminal.WAYS.filter(func(w: Array) -> bool: return w[1] < map.open_zones)
+	return Terminal.WAYS.filter(func(w: Array) -> bool: return map.is_open(w[1]))
 
 
 ## An opening far from everyone, in a zone where somebody is if there is one.
@@ -280,7 +294,7 @@ func pick_ground() -> Vector3:
 		var at := p.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(8.0, 16.0)
 		var c := NavigationServer3D.map_get_closest_point(nav, at)
 		var z := Terminal.zone_at(c)
-		if c.distance_to(at) > 1.0 or c.y > 0.6 or z == 0 or z >= map.open_zones or absf(c.x) > (17.0 if z == 1 else 19.0) or c.z > 15.4 or minf(absf(c.z + 18.5), absf(c.z + 0.5)) < 1.6:
+		if c.distance_to(at) > 1.0 or c.y > 0.6 or z == 0 or not map.is_open(z) or absf(c.x) > (17.0 if z == 1 else 19.0) or c.z > 15.4 or minf(absf(c.z + 18.5), absf(c.z + 0.5)) < 1.6:
 			continue
 		if people.any(func(q: Player) -> bool: return q.global_position.distance_to(c) < 7.0) or map.shops.any(func(s: BuyPoint) -> bool: return s.global_position.distance_to(c) < 4.0):
 			continue
@@ -403,9 +417,9 @@ func offer_for(p: Player) -> Dictionary:
 		var part := mini(SurvivalRules.INSTALMENT, gate_price - paid)
 		return {"kind": "gate", "at": g.global_position, "key": "DO_GATE", "cost": part, "ok": w.cash >= part, "why": "NO_CASH", "hold": false}
 	for s in map.shops:
-		if s.zone < map.open_zones and s.stand().distance_to(p.global_position) < BuyPoint.REACH * 0.8:
+		if map.is_open(s.zone) and s.stand().distance_to(p.global_position) < BuyPoint.REACH * 0.8:
 			return _shop_offer(p, s, w)
-	if map.open_zones >= 2 and not power_begun and p.global_position.distance_to(Terminal.POWER) < 2.8:
+	if can_start_power() and not power_begun and p.global_position.distance_to(Terminal.POWER) < 2.8:
 		return {"kind": "power", "at": Terminal.POWER, "key": "DO_POWER", "cost": 0, "ok": true, "why": "", "hold": false}
 	if extracts and map.open_zones >= 3 and not calling and p.global_position.distance_to(Terminal.RADIO) < 2.6:
 		return {"kind": "radio", "at": Terminal.RADIO, "key": "DO_RADIO", "cost": 0, "ok": true, "why": "", "hold": false}
@@ -464,6 +478,10 @@ func use(p: Player) -> bool:
 		if p == player:
 			Sfx.play(&"denied", -7.0)
 		return false
+	return _do(p, o)
+
+
+func _do(p: Player, o: Dictionary) -> bool:
 	var w: Wallet = wallets[p]
 	match o.kind:
 		"call":
@@ -732,8 +750,16 @@ func _power_step(delta: float) -> void:
 		power = 1.0
 		for p: Player in near:
 			(wallets[p] as Wallet).earn(SurvivalRules.POWER_BONUS)
-		map.power_on()
-		_open(2)
+		_powered_up()
+
+
+func can_start_power() -> bool:
+	return map.open_zones >= 2
+
+
+func _powered_up() -> void:
+	map.power_on()
+	_open(2)
 
 
 func _call_tug() -> void:

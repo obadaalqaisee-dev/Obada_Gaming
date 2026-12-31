@@ -142,13 +142,18 @@ func bind(mm: GameWorld) -> void:
 	if night:
 		night.wave_started.connect(func(i: int, final: bool) -> void:
 			_rest = false
-			_l.wave.text = "%s %d" % [tr("WAVE"), i + 1] if siege and siege.extracts else "%s %d / %d" % [tr("WAVE"), i + 1, DefenseRules.WAVES if siege else night.plan.size()]
-			banner(tr("FINAL_WAVE") if final else "%s %d" % [tr("WAVE"), i + 1], "", 2.6))
+			_l.left.text = ""
+			_l.wave.text = siege.title_of(i) if siege else "%s %d / %d" % [tr("WAVE"), i + 1, night.plan.size()]
+			banner(tr("FINAL_WAVE") if final else (tr("STAGE_%d" % i) if siege is MissionMatch else "%s %d" % [tr("WAVE"), i + 1]), "", 2.6))
 		night.wave_cleared.connect(func(_r: float) -> void:
 			_rest = true
 			if night.wave >= 0:
 				banner(tr("WAVE_CLEAR"), "", 1.5))
 		night.remaining_changed.connect(func(n: int) -> void:
+			if siege and not siege.counts_left():
+				if not _rest:
+					_l.left.text = ""
+				return
 			if not _rest:
 				_l.left.text = "%s  %d" % [tr("REMAINING"), n] if n > 0 else "")
 		night.boss_spawned.connect(func(a: Ashen) -> void: _boss = a)
@@ -164,7 +169,7 @@ func bind(mm: GameWorld) -> void:
 	_job.visible = false
 	m.objective.connect(func(k: String) -> void: _l.obj.text = tr(k))
 	m.toast.connect(toast)
-	_l.wave.text = tr(("SURVIVAL" if siege.extracts else "DEFENSE") if siege else "TITLE") if night else ""
+	_l.wave.text = tr({"survival": "SURVIVAL", "defense": "DEFENSE", "mission": "MISSION"}[Settings.siege_mode] if siege else "TITLE") if night else ""
 	_l.left.text = ""
 	_l.obj.text = ""
 	_ammo()

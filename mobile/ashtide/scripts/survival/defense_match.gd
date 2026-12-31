@@ -19,7 +19,7 @@ func _ready() -> void:
 	gate_price = DefenseRules.QUAY
 	power_begun = true                       # it was running before anyone came
 	map.gates[0].open(true)
-	map.open_zones = 2
+	map.opened = [true, true, false]
 	map.power_on()
 	map.gates[1].write(_gate_text())
 	post = GeneratorPost.new()
@@ -230,6 +230,10 @@ func _is_best(won: bool) -> bool:
 	var best := n > Settings.best_defense
 	Settings.best_defense = maxi(Settings.best_defense, n)
 	return best
+
+
+func title_of(i: int) -> String:
+	return "%s %d / %d" % [tr("WAVE"), i + 1, DefenseRules.WAVES]
 
 
 func brief() -> Array:

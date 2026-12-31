@@ -50,7 +50,9 @@ var radio_voice := true      ## hear the commander and Nora; their subtitles sta
 var mates := 2               ## friends beside you in survival
 var best_survival := 0       ## furthest wave
 var best_defense := 0        ## fullest batteries, percent
-var siege_mode := "survival" ## or "defense"
+var best_mission := 0        ## quickest success, seconds
+var siege_mode := "survival" ## one of SIEGES
+const SIEGES := ["survival", "defense", "mission"]
 var best_score := 0
 var best_wave := 0
 var wins := 0
@@ -92,7 +94,7 @@ func _ready() -> void:
 	if voice_lang not in ["ar", "en"]:
 		voice_lang = language
 	mates = clampi(mates, 1, 3)
-	if siege_mode not in ["survival", "defense"]:
+	if siege_mode not in SIEGES:
 		siege_mode = "survival"
 	apply()
 
@@ -222,7 +224,7 @@ func buzz(ms: int) -> void:
 
 
 const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "device", "nick", "hero", "primary", "room", "show_fps", "brightness",
-	"invert_y", "music", "effects", "language", "voice_lang", "radio_voice", "mates", "best_survival", "best_defense", "siege_mode", "best_score", "best_wave", "wins"]
+	"invert_y", "music", "effects", "language", "voice_lang", "radio_voice", "mates", "best_survival", "best_defense", "best_mission", "siege_mode", "best_score", "best_wave", "wins"]
 
 
 func load_file() -> void:

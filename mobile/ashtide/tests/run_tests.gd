@@ -23,7 +23,7 @@ func _ready() -> void:
 	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "money", "terminal", "wounded", "siege", "siege_ui", "generator", "defense", "balance", "arena_balance", "siege_balance", "defense_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "money", "terminal", "wounded", "siege", "siege_ui", "generator", "defense", "mission", "extraction", "balance", "arena_balance", "siege_balance", "defense_balance", "mission_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -1010,8 +1010,8 @@ func test_guns() -> void:
 
 
 # ------------------------------------------------------------ survival
-func _siege(mates := 2, defend := false) -> SurvivalMatch:
-	var m: SurvivalMatch = DefenseMatch.new() if defend else SurvivalMatch.new()
+func _siege(mates := 2, mode := "survival") -> SurvivalMatch:
+	var m: SurvivalMatch = {"survival": SurvivalMatch, "defense": DefenseMatch, "mission": MissionMatch}[mode].new()
 	m.mates = mates
 	add_child(m)
 	for i in 60:
@@ -1230,8 +1230,8 @@ func test_wounded() -> void:
 
 
 ## A whole match by bots. god: the crew cannot be hurt, so the flow is tested and not the balance.
-func _siege_run(god: bool, limit: float, mates := 2, defend := false) -> Dictionary:
-	var m := await _siege(mates, defend)
+func _siege_run(god: bool, limit: float, mates := 2, mode := "survival") -> Dictionary:
+	var m := await _siege(mates, mode)
 	m.add_brain(m.player, "rifle", true)
 	var o := {"done": false, "peak": 0, "least": INF, "zones": {}, "owed": false}
 	m.finished.connect(func(won: bool, st: Dictionary) -> void: o.merge({"done": true, "won": won, "stats": st}, true))
@@ -1337,7 +1337,7 @@ func test_siege_balance() -> void:
 # ------------------------------------------------------------ defending the generator
 ## Who attacks the generator and when, mending it, paying for that, and both ways to lose.
 func test_generator() -> void:
-	var m: DefenseMatch = await _siege(2, true)
+	var m: DefenseMatch = await _siege(2, "defense")
 	_calm(m)
 	var p := m.player
 	var w: Wallet = m.wallets[p]
@@ -1414,7 +1414,7 @@ func test_generator() -> void:
 	Engine.time_scale = 1.0
 	m.queue_free()
 	await get_tree().process_frame
-	m = await _siege(1, true)
+	m = await _siege(1, "defense")
 	_calm(m)
 	for x: Player in m.people:
 		x.hurt(9999.0, Vector3.ZERO)
@@ -1425,7 +1425,7 @@ func test_generator() -> void:
 
 
 func test_defense() -> void:
-	var o := await _siege_run(true, 1100.0, 2, true)
+	var o := await _siege_run(true, 1100.0, 2, "defense")
 	print(o)
 	check(o.done and o.won, "a whole defence can be won")
 	check(o.done and o.stats.wave == DefenseRules.WAVES and o.stats.charge == 100, "all seven attacks were fought")
@@ -1460,5 +1460,155 @@ func test_defense() -> void:
 func test_defense_balance() -> void:
 	var a := OS.get_cmdline_user_args()
 	Settings.difficulty = a[2] if a.size() > 2 else "easy"
-	var o := await _siege_run(false, 1500.0, a[3].to_int() if a.size() > 3 else 2, true)
+	var o := await _siege_run(false, 1500.0, a[3].to_int() if a.size() > 3 else 2, "defense")
 	print("BALANCE won=%s wave=%d time=%d why=%s lowest=%.2f end=%.2f crew=%s" % [o.get("won", "timeout"), o.end.wave + 1, o.time, o.stats.why if o.done else "", o.get("lowest", 1.0), o.end.post / DefenseRules.HEALTH, o.end.crew.map(func(c: Dictionary) -> Array: return [c.look, c.kills, c.earned, c.spent, c.downs, c.revives, c.mended])])
+
+
+# ------------------------------------------------------------ mission and extraction
+## Places, carrying, dropping, the generator, the safe and the ways to lose.
+func test_mission() -> void:
+	for mates in [1, 3]:
+		var x: MissionMatch = await _siege(mates, "mission")
+		var at := x.cans.map(func(c: Cargo) -> Vector3: return c.position)
+		check(at.size() == mates + 2 and at.all(func(q: Vector3) -> bool: return at.count(q) == 1), "a crew of %d looks for %d cans, each somewhere else" % [mates + 1, at.size()])
+		x.queue_free()
+		await get_tree().process_frame
+	var m: MissionMatch = await _siege(2, "mission")
+	_calm(m)
+	var p := m.player
+	var f := m.people[1]
+	var nav := m.get_world_3d().navigation_map
+	for z in 2:
+		for at: Vector3 in MissionRules.SPOTS[z]:
+			var path := NavigationServer3D.map_get_path(nav, Harbor.BOARD, at, true)
+			var end := path[-1] if path.size() else Vector3.INF
+			check(Vector2(end.x - at.x, end.z - at.z).length() < 0.9, "a can at %s can be reached (%s)" % [at, end])
+			check(m.map.shops.all(func(s: BuyPoint) -> bool: return s.stand().distance_to(at) > BuyPoint.REACH * 0.8 + 0.3), "and is not lost behind a locker's button %s" % at)
+			check(Terminal.zone_at(at) == 2 - z, "and lies in an open zone")
+	check(m.map.opened == [false, true, true] and m._open_ways().size() == 4 and not m.map.gates[0].is_open and m.map.gates[1].is_open, "it starts on the quay with the hall shut")
+	check(m.map._sets[0].all(func(n: Node3D) -> bool: return not n.visible) and m.map._borders[0].all(func(n: Node3D) -> bool: return n.visible), "the hall is hidden, its wall is not")
+	for x: Player in m.people:
+		x.shield = INF
+	m._start_wave(0)
+	m._lull = INF                                # nobody comes while the rules are tried
+	check(m.stage == MissionRules.FUEL, "first the fuel")
+	_put(p, Terminal.POWER + Vector3(1.9, 0, 0.9))
+	await _wait(0.1)
+	check(p.offer.get("kind", "") != "power", "an empty generator cannot be started")
+	for c in m.cans:
+		_put(p, c.global_position)
+		await _wait(0.1)
+		check(p.offer.get("kind") == "lift" and m.use(p) and m.load_of(p) == c and p.speed_mult < 1.0, "a can is lifted, and slows")
+		check(m.offer_for(p).get("kind", "") != "lift", "one thing at a time")
+		_put(p, Terminal.POWER + Vector3(1.9, 0, 0.9))
+		await _wait(0.1)
+		check(p.offer.get("kind") == "pour" and m.use(p) and m.load_of(p) == null and p.speed_mult == 1.0, "and poured in")
+	check(m.stage == MissionRules.POWER and m.poured == m.cans.size(), "with all of it the generator is ready")
+	m._lull = INF
+	await _wait(0.1)
+	check(p.offer.get("kind") == "power" and m.use(p), "it is started")
+	await _wait(SurvivalRules.POWER_TIME + 0.5)
+	check(m.map.powered and m.map.is_open(0) and m.map.gates[0].is_open and m.stage == MissionRules.SAFE, "the hall opens")
+	m._lull = INF
+	await _wait(0.5)
+	check(m.map._sets[0].all(func(n: Node3D) -> bool: return n.visible) and m._open_ways().size() == Terminal.WAYS.size(), "and is all there")
+	_put(p, m.safe.global_position + Vector3(0, 0, 1.3))
+	await _wait(0.1)
+	check(p.offer.get("kind") == "crack", "the safe can be worked on")
+	p.input.use = true
+	await _wait(3.0)
+	var done := m.crack
+	p.shield = 0.0
+	p.hurt(5.0, Vector3.ZERO)
+	p.input.use = false
+	check(done > 0.1 and m.cracking == null and not p.busy, "a blow interrupts it")
+	await _wait(1.5)
+	check(m.crack >= done, "and what was done stays")
+	p.shield = INF
+	p.input.use = true
+	await _wait(MissionRules.CRACK)
+	p.input.use = false
+	check(m.stage == MissionRules.ESCAPE and m.holder() == p, "the safe gives up the case")
+	m._lull = INF
+	_put(p, Vector3(1, 0, -10))
+	_put(f, Vector3(2.6, 0, -10))
+	await _wait(0.1)
+	p.shield = 0.0
+	p.hurt(9999.0, Vector3.ZERO)
+	check(m.holder() == null and m.case.global_position.distance_to(p.global_position) < 1.5 and p.speed_mult == 1.0, "a fallen carrier drops it")
+	m._raise(p)
+	p.shield = INF
+	_put(p, Vector3(1, 0, 12))
+	_put(f, m.case.global_position + Vector3(1.0, 0, 0))
+	check(m.use(f) and m.holder() == f, "someone else takes it")
+	m.tug_left = 0.5
+	await _wait(1.0)
+	m._lull = INF
+	check(m.phase == Match.Phase.BOARDING, "the tug is there")
+	_put(p, Harbor.BOARD)
+	_put(m.people[2], Harbor.BOARD + Vector3(1, 0, 0))
+	await _wait(0.3)
+	check(m.phase == Match.Phase.BOARDING, "it does not leave without the case")
+	var end := {"done": false}
+	m.finished.connect(func(won: bool, st: Dictionary) -> void: end.merge({"done": true, "won": won, "st": st}, true))
+	_put(f, Harbor.BOARD + Vector3(-1, 0, 0))
+	await _wait(6.0)
+	check(end.done and end.won and end.st.wave == 4, "with it, they go home")
+	m.queue_free()
+	await get_tree().process_frame
+	# too late
+	m = await _siege(1, "mission")
+	_calm(m)
+	m._go_to(MissionRules.ESCAPE)
+	m._lull = INF
+	m.case = Cargo.create("case")
+	m.add_child(m.case)
+	m.case.put(Vector3(1, 0, -10))
+	m.phase = Match.Phase.BOARDING
+	m.boarding_left = 0.2
+	for x: Player in m.people:
+		_put(x, Harbor.BOARD)
+	await _wait(0.5)
+	check(m.phase == Match.Phase.OVER and m.why == "case", "the tug leaves without the case: lost")
+	Engine.time_scale = 1.0
+	m.queue_free()
+	await get_tree().process_frame
+
+
+func test_extraction() -> void:
+	var o := await _siege_run(true, 900.0, 2, "mission")
+	print(o)
+	check(o.done and o.won and o.end.stage == MissionRules.ESCAPE, "a whole mission can be won")
+	check(not o.owed and o.peak <= int(Settings.preset().alive) + 1, "wallets and crowd stay within limits (%d)" % o.peak)
+	check(o.get("off", 0.0) < 1.6, "none of them ends up in a wall (%.1f)" % o.get("off", 0.0))
+	for topic: String in ["SV_MSTART", "SV_MPOWER", "SV_MHALL", "SV_MCASE", "SV_BOAT"]:
+		check(topic in o.said, "the radio said " + topic)
+	Settings.siege_mode = "mission"
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _boot(main)
+	main.menus.survival()
+	main.menus.survive.emit()
+	await _wait(2.5)
+	var first: Node = main.game
+	check(first is MissionMatch and main.hud.siege == first, "the menu starts the mission")
+	first.phase = Match.Phase.WAVE
+	for x: Player in first.people:
+		x.hurt(9999.0, Vector3.ZERO)
+	await get_tree().create_timer(4.0, true, false, true).timeout
+	check(main.menus.current() == "result", "the result is shown")
+	main.menus.restart.emit()
+	await _wait(2.5)
+	check(main.game is MissionMatch and main.game != first, "play again stays in the mission")
+	Settings.siege_mode = "survival"
+	Engine.time_scale = 1.0
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Not part of the default run. -- mission_balance <seed> [difficulty] [mates]
+func test_mission_balance() -> void:
+	var a := OS.get_cmdline_user_args()
+	Settings.difficulty = a[2] if a.size() > 2 else "easy"
+	var o := await _siege_run(false, 1500.0, a[3].to_int() if a.size() > 3 else 2, "mission")
+	print("BALANCE won=%s stage=%d time=%d why=%s crew=%s" % [o.get("won", "timeout"), o.end.stage + 1, o.time, o.stats.why if o.done else "", o.end.crew.map(func(c: Dictionary) -> Array: return [c.look, c.kills, c.earned, c.spent, c.downs, c.revives, c.given])])

@@ -515,7 +515,7 @@ func _bed(n: StringName, db: float) -> void:
 	a.volume_db = db
 	a.set_meta("base", db)
 	a.bus = &"Effects"
-	a.autoplay = true
+	a.autoplay = not Sfx.silent
 	add_child(a)
 	_ambience.append(a)
 

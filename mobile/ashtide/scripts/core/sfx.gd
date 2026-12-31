@@ -12,7 +12,7 @@ var _i3 := 0
 var _i2 := 0
 var _music := {}
 var _last := {}
-var silent := false            ## sped-up tests: no placed sounds. Godot 4.7.2 frees their mix data too early, see docs/SURVIVAL.md
+var silent := false            ## sped-up tests: no placed sounds, no music fades. Godot 4.7.2 frees their mix data too early, see docs/SURVIVAL.md
 
 
 func _enter_tree() -> void:
@@ -120,6 +120,8 @@ func loop(n: StringName) -> AudioStream:
 
 ## Cross-fades the layered score. weights: {"music_menu": 1.0, "music_combat": 0.4}
 func score(weights: Dictionary, time := 2.5) -> void:
+	if silent:
+		return
 	for n: StringName in weights:
 		if not _music.has(n):
 			var p := AudioStreamPlayer.new()

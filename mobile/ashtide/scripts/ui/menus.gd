@@ -291,21 +291,22 @@ func night() -> void:
 func survival() -> void:
 	var v := _center(_open("survival", 0.82))
 	v.add_theme_constant_override("separation", 12)
-	var def := Settings.siege_mode == "defense"
-	v.add_child(UIKit.label("DEFENSE" if def else "SURVIVAL", 40, UIKit.PALE, 900))
+	var mode := Settings.siege_mode
+	var name_key: String = {"survival": "SURVIVAL", "defense": "DEFENSE", "mission": "MISSION"}[mode]
+	v.add_child(UIKit.label(name_key, 36, UIKit.PALE, 900))
 	var modes := HBoxContainer.new()
 	modes.alignment = BoxContainer.ALIGNMENT_CENTER
 	modes.add_theme_constant_override("separation", 12)
 	v.add_child(modes)
-	for k: String in ["survival", "defense"]:
+	for k: String in Settings.SIEGES:
 		var mb := UIKit.button("SV_MODE_" + k, Settings.siege_mode == k, 24)
-		mb.custom_minimum_size = Vector2(300, 58)
+		mb.custom_minimum_size = Vector2(280, 56)
 		mb.pressed.connect(func() -> void:
 			Settings.siege_mode = k
 			survival()
 			_screen.modulate.a = 1.0)
 		modes.add_child(mb)
-	v.add_child(UIKit.label("DEFENSE_D" if def else "SURVIVAL_D", 19, UIKit.EMBER, 600))
+	v.add_child(UIKit.label(name_key + "_D", 19, UIKit.EMBER, 600))
 	var pc := PanelContainer.new()
 	v.add_child(pc)
 	var list := VBoxContainer.new()
@@ -313,12 +314,14 @@ func survival() -> void:
 	list.add_theme_constant_override("separation", 6)
 	pc.add_child(list)
 	for i in 5:
-		list.add_child(UIKit.label(("DF_HOW_%d" if def else "SV_HOW_%d") % (i + 1), 18, UIKit.PALE, 500, HORIZONTAL_ALIGNMENT_LEFT))
+		list.add_child(UIKit.label("%s_HOW_%d" % [{"survival": "SV", "defense": "DF", "mission": "MS"}[mode], i + 1], 18, UIKit.PALE, 500, HORIZONTAL_ALIGNMENT_LEFT))
 	_choice(list, "SV_MATES", [1, 2, 3], ["1", "2", "3"], "mates")
 	_choice(list, "S_DIFF", Difficulty.LEVELS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "difficulty")
-	if def and Settings.best_defense > 0:
+	if mode == "mission" and Settings.best_mission > 0:
+		v.add_child(UIKit.label("%s  \u2066%s\u2069" % [tr("MS_BEST"), ArenaHud.clock(Settings.best_mission)], 18, UIKit.DIM, 600))
+	if mode == "defense" and Settings.best_defense > 0:
 		v.add_child(UIKit.label("%s  \u2066%d%%\u2069" % [tr("DF_BEST"), Settings.best_defense], 18, UIKit.DIM, 600))
-	if not def and Settings.best_survival > 0:
+	if mode == "survival" and Settings.best_survival > 0:
 		v.add_child(UIKit.label("%s  %d" % [tr("SV_BEST"), Settings.best_survival], 18, UIKit.DIM, 600))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -340,15 +343,17 @@ func survival_result(won: bool, st: Dictionary) -> void:
 	var v := _center(_open("result", 0.70))
 	v.add_theme_constant_override("separation", 10)
 	var def: bool = st.has("defense")
-	v.add_child(UIKit.label(("DF_WIN" if def else "WIN") if won else ("DF_LOST" if def and st.why == "post" else ("LEFT_BEHIND" if st.crew_left else "LOSE")), 58, UIKit.GOOD if won else UIKit.BAD, 900))
-	v.add_child(UIKit.label(("DF_WIN_D" if def else "WIN_D") if won else ("DF_LOST_D" if def and st.why == "post" else ("LEFT_BEHIND_D" if st.crew_left else "SV_LOSE_D")), 20, UIKit.DIM, 500))
+	var mis: bool = st.has("mission")
+	var head := ("DF_WIN" if def else ("MS_WIN" if mis else "WIN")) if won else ({"post": "DF_LOST", "case": "MS_LOST"}.get(st.get("why", ""), "LEFT_BEHIND" if st.crew_left else "LOSE") as String)
+	v.add_child(UIKit.label(head, 58, UIKit.GOOD if won else UIKit.BAD, 900))
+	v.add_child(UIKit.label("SV_LOSE_D" if head == "LOSE" else head + "_D", 20, UIKit.DIM, 500))
 	if st.best:
 		v.add_child(UIKit.label("NEW_BEST", 20, UIKit.EMBER, 800))
 	var top := HBoxContainer.new()
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_theme_constant_override("separation", 46)
 	v.add_child(top)
-	for a: Array in [["WAVE", "%d / %d" % [st.wave, DefenseRules.WAVES] if def else str(st.wave)], ["KILLS", str(st.kills)], ["DF_CHARGE", "%d%%" % st.charge] if def else ["SV_ZONES", "%d / 3" % st.zones], ["TIME", ArenaHud.clock(st.time)]] + ([["DF_POST", "%d%%" % st.post]] if def else []):
+	for a: Array in [["STAGE", "%d / %d" % [st.wave, MissionRules.STAGES]] if mis else ["WAVE", "%d / %d" % [st.wave, DefenseRules.WAVES] if def else str(st.wave)], ["KILLS", str(st.kills)], ["DF_CHARGE", "%d%%" % st.charge] if def else ["SV_ZONES", "%d / 3" % st.zones], ["TIME", ArenaHud.clock(st.time)]] + ([["DF_POST", "%d%%" % st.post]] if def else []):
 		var c := VBoxContainer.new()
 		c.add_child(UIKit.label(a[0], 16, UIKit.DIM))
 		var n := UIKit.number(26)
@@ -362,7 +367,7 @@ func survival_result(won: bool, st: Dictionary) -> void:
 	g.add_theme_constant_override("h_separation", 34)
 	g.add_theme_constant_override("v_separation", 4)
 	pc.add_child(g)
-	for k: String in ["C_NAME", "KILLS", "SV_REVIVES", "SV_DOWNS", "SV_EARNED", "SV_SPENT", "DF_MENDED" if def else "SV_GIVEN"]:
+	for k: String in ["C_NAME", "KILLS", "SV_REVIVES", "SV_DOWNS", "SV_EARNED", "SV_SPENT", "DF_MENDED" if def else ("MS_CANS" if mis else "SV_GIVEN")]:
 		g.add_child(UIKit.label(k, 15, UIKit.DIM))
 	for r: Dictionary in st.crew:
 		var n := UIKit.label("%s%s" % [tr(r.name), " (%s)" % tr("YOU") if r.me else ""], 19, UIKit.EMBER if r.me else UIKit.PALE, 700, HORIZONTAL_ALIGNMENT_LEFT)

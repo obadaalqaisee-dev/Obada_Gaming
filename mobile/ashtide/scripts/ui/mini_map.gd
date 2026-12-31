@@ -106,7 +106,7 @@ func _draw_marks() -> void:
 	var siege := world as SurvivalMatch
 	if siege:
 		for s in siege.map.shops:                       # where the money goes, coloured like the lockers
-			if s.zone < siege.map.open_zones and s.stock != 0:
+			if siege.map.is_open(s.zone) and s.stock != 0:
 				var at := _at(s.global_position)
 				c.draw_rect(Rect2(at - Vector2(4.5, 4.5), Vector2(9, 9)), Color(0.02, 0.03, 0.045, 0.9))
 				c.draw_rect(Rect2(at - Vector2(3.2, 3.2), Vector2(6.4, 6.4)), s.color())
@@ -114,6 +114,10 @@ func _draw_marks() -> void:
 			if not g.is_open:
 				var r := Vector2(ZoneGate.WIDE * 0.5 * _k, 0).rotated(world.player.yaw)
 				c.draw_line(_at(g.global_position) - r, _at(g.global_position) + r, UIKit.EMBER, 4.0)
+		if siege is MissionMatch:
+			for k: Array in (siege as MissionMatch).marks():
+				c.draw_circle(_at(k[0], true), 5.5, Color(0.02, 0.03, 0.045, 0.9))
+				c.draw_circle(_at(k[0], true), 4.0, k[1])
 		for p: Player in siege.bleed:
 			var at := _at(p.global_position, true)
 			c.draw_circle(at, 8.0, Color(UIKit.BAD, 0.5 + 0.5 * absf(sin(now * 5.0))))

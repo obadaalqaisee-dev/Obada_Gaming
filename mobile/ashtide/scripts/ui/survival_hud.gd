@@ -88,6 +88,8 @@ func _draw() -> void:
 		_bar(by + Vector2(0, 16), m.power, UIKit.EMBER)
 	if m is DefenseMatch:
 		_generator(m as DefenseMatch, Vector2(c.x, 116 + s.y))
+	if m is MissionMatch:
+		_mission(m as MissionMatch, Vector2(c.x, 116 + s.y))
 	if _note_t > 0.0:
 		_text(Vector2(c.x, 176 + s.y), _note, 27, Color(_note_col, minf(1.0, _note_t * 2.0)))
 	if m.bleed.has(me):
@@ -95,7 +97,7 @@ func _draw() -> void:
 	elif m.out.has(me):
 		draw_rect(Rect2(0, size.y - 190, size.x, 90), Color(0.01, 0.015, 0.025, 0.55))
 		_text(Vector2(c.x, size.y - 160), tr("OUT_YOU"), 25, UIKit.PALE)
-		_text(Vector2(c.x, size.y - 126), tr("OUT_BACK") if not m.calling else tr("OUT_TUG"), 18, UIKit.DIM)
+		_text(Vector2(c.x, size.y - 126), tr("OUT_STAGE" if m is MissionMatch and m.stage < MissionRules.ESCAPE else ("OUT_BACK" if not m.calling and m is not MissionMatch else "OUT_TUG")), 18, UIKit.DIM)
 	elif me.alive:
 		_kit(Vector2(c.x + 190, size.y - 50 - s.w * 0.5))
 		_offer(Vector2(c.x, size.y * 0.66))
@@ -154,6 +156,56 @@ func _generator(d: DefenseMatch, at: Vector2) -> void:
 	draw_colored_polygon(PackedVector2Array([q + Vector2(3, -13), q + Vector2(-8, 2), q + Vector2(-1, 2), q + Vector2(-3, 13), q + Vector2(8, -2), q + Vector2(1, -2)]), UIKit.PALE)
 
 
+## The mission: what is done of this stage, what is in your arms, and marks on what matters.
+func _mission(d: MissionMatch, at: Vector2) -> void:
+	match d.stage:
+		MissionRules.FUEL:
+			for i in d.cans.size():
+				var r := Rect2(at.x + (i - d.cans.size() * 0.5) * 32.0 + 4, at.y - 4, 24, 14)
+				draw_rect(r.grow(2), Color(0, 0, 0, 0.6))
+				draw_rect(r, Color(1.0, 0.36, 0.20) if i < d.poured else Color(1, 1, 1, 0.16))
+		MissionRules.SAFE:
+			_text(at + Vector2(0, 2), "%s  \u2066%d%%\u2069" % [tr("SAFE"), int(d.crack * 100.0)], 17, UIKit.PALE)
+			_bar(at + Vector2(0, 16), d.crack, UIKit.GOOD, 320)
+		MissionRules.ESCAPE:
+			var late := d.phase == Match.Phase.BOARDING
+			_text(at + Vector2(0, 2), "%s  \u2066%s\u2069" % [tr("TUG_GOES" if late else "TUG_COMES"), ArenaHud.clock(d.boarding_left if late else d.tug_left)], 19, UIKit.BAD if late and d.boarding_left < 25.0 else UIKit.PALE)
+	var has := d.load_of(m.player)
+	if has:
+		_text(Vector2(size.x * 0.5 - 200, size.y - 50), tr("CARRY_" + has.kind), 18, has.color())
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for k: Array in d.marks():
+		var q := cam.unproject_position(k[0])
+		if cam.is_position_behind(k[0]):
+			q = Vector2(size.x - q.x, size.y)
+		q = q.clamp(Vector2(230, 200), Vector2(size.x - 130, size.y * 0.52))
+		var far := int((k[0] as Vector3).distance_to(m.player.global_position))
+		if far < 2:
+			continue
+		draw_circle(q, 19, Color(0.02, 0.03, 0.045, 0.8), true, -1, true)
+		draw_arc(q, 18, 0, TAU, 32, k[1], 3.0, true)
+		_sign(q, k[2], k[1])
+		draw_string(UIKit.figures(), q + Vector2(-40, 36), "%d m" % far, HORIZONTAL_ALIGNMENT_CENTER, 80, 14, UIKit.PALE)
+
+
+func _sign(q: Vector2, what: String, col: Color) -> void:
+	match what:
+		"fuel":
+			draw_colored_polygon(PackedVector2Array([q + Vector2(0, -10), q + Vector2(6, 1), q + Vector2(4, 8), q + Vector2(-4, 8), q + Vector2(-6, 1)]), col)
+		"case":
+			draw_rect(Rect2(q - Vector2(2.5, 8), Vector2(5, 16)), col)
+			draw_rect(Rect2(q - Vector2(8, 2.5), Vector2(16, 5)), col)
+		"power":
+			draw_colored_polygon(PackedVector2Array([q + Vector2(2, -10), q + Vector2(-6, 2), q + Vector2(-1, 2), q + Vector2(-2, 10), q + Vector2(6, -2), q + Vector2(1, -2)]), col)
+		"safe":
+			draw_rect(Rect2(q - Vector2(8, 8), Vector2(16, 16)), col, false, 2.5)
+			draw_circle(q, 3.0, col)
+		_:
+			draw_colored_polygon(PackedVector2Array([q + Vector2(0, 9), q + Vector2(8, -1), q + Vector2(3, -1), q + Vector2(3, -9), q + Vector2(-3, -9), q + Vector2(-3, -1), q + Vector2(-8, -1)]), col)
+
+
 ## Bandages in the pocket.
 func _kit(at: Vector2) -> void:
 	for i in SurvivalRules.MOST_BANDAGES:
@@ -192,7 +244,7 @@ func _offer(at: Vector2) -> void:
 		pass
 	elif o.kind == "mend":
 		under = tr("MEND_COST") % [DefenseRules.MEND_COST, int(DefenseRules.MEND_STEP * 100.0 / DefenseRules.HEALTH + 0.5)]
-	elif o.kind == "tend":
+	elif o.kind in ["tend", "crack"]:
 		under = tr("HOLD_BTN")
 	if o.has("gun"):
 		var g: Arsenal.Slot = o.gun

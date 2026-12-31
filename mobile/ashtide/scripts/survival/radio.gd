@@ -9,6 +9,8 @@ const LINES := {                         ## topic -> [variants, priority, second
 	"ask": [["SV_ASK"], 0, 90.0, 8.0], "gate": [["SV_GATE"], 3, 5.0, 4.0], "power": [["SV_POWER"], 2, 40.0, 8.0], "poweron": [["SV_POWERON"], 3, 5.0, 5.0],
 	"hulk": [["SV_HULK"], 3, 25.0, 6.0], "spit": [["SV_SPIT"], 1, 80.0, 8.0], "ammo": [["SV_AMMO"], 1, 50.0, 6.0],
 	"down": [["SV_DOWN1", "SV_DOWN2"], 3, 9.0, 5.0], "you": [["SV_YOU"], 3, 9.0, 4.0], "dead": [["SV_DEAD"], 3, 5.0, 6.0],
+	"mstart": [["SV_MSTART"], 2, 60.0, 9.0], "mfuel": [["SV_MFUEL"], 1, 45.0, 4.0], "mpower": [["SV_MPOWER"], 3, 30.0, 7.0], "mhall": [["SV_MHALL"], 3, 30.0, 7.0],
+	"mcase": [["SV_MCASE"], 4, 30.0, 7.0], "mdrop": [["SV_MDROP"], 4, 10.0, 4.0], "mhurry": [["SV_MHURRY"], 4, 60.0, 6.0], "mwin": [["SV_MWIN"], 5, 5.0, 9.0],
 	"defend": [["SV_DEFEND"], 2, 60.0, 9.0], "genhit": [["SV_GENHIT"], 2, 24.0, 3.0], "genlow": [["SV_GENLOW"], 4, 22.0, 5.0], "half": [["SV_HALF"], 2, 60.0, 6.0],
 	"last": [["SV_LAST"], 4, 60.0, 6.0], "done": [["SV_DONE"], 5, 5.0, 9.0], "gendead": [["SV_GENDEAD"], 5, 5.0, 9.0],
 	"radio": [["SV_RADIO"], 4, 5.0, 8.0], "boat": [["SV_BOAT"], 5, 5.0, 10.0],

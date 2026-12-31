@@ -81,6 +81,13 @@ func write(text: String) -> void:
 	_sign.text = text
 
 
+## The sign for people who come from the other side.
+func write_back(text: String) -> void:
+	var l := _door.get_node("S1") as Label3D
+	l.text = text
+	l.visible = true
+
+
 ## quietly: it was open before anyone came.
 func open(quietly := false) -> void:
 	if is_open:
@@ -88,6 +95,7 @@ func open(quietly := false) -> void:
 	is_open = true
 	_body.collision_layer = 0
 	_sign.visible = false
+	(_door.get_node("S1") as Label3D).visible = false
 	if quietly:
 		_door.position.y = HIGH - 0.25
 		_door.scale.y = 0.08
