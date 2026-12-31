@@ -30,6 +30,7 @@ static var _scenes := {}             ## models stay loaded between matches: rebu
 static var _baked := {}              ## navigation per layout, baked once
 var _time := 0.0
 var _beams: Array[MeshInstance3D] = []
+var nav_box := AABB(Vector3(-31, -0.6, -24), Vector3(63, 2.4, 41))
 
 
 func _ready() -> void:
@@ -308,6 +309,11 @@ func _buildings() -> void:
 	_box_collider(Vector3((x + 18.0) * 0.5, 2.5, -17.1), Vector3(18.0 - x, 5, 0.5))
 	for bay: float in BAYS:
 		spawns.append(Vector3(bay, 0.05, -21.5))
+	_skyline()
+
+
+## The city, the cranes and the turning light beyond the walls.
+func _skyline() -> void:
 	var a := prop("apartments", Vector3(36.5, 0, -4), -90, false)
 	_tint(a, "plaster", Color(0.42, 0.38, 0.38))
 	var a2 := prop("apartments", Vector3(-46, 0, -16), 62, false)
@@ -686,7 +692,7 @@ func _bake_navigation() -> void:
 	nm.agent_radius = 0.5
 	nm.agent_height = 1.75
 	nm.agent_max_climb = 0.25
-	nm.filter_baking_aabb = AABB(Vector3(-31, -0.6, -24), Vector3(63, 2.4, 41))
+	nm.filter_baking_aabb = nav_box
 	nav.navigation_mesh = nm
 	nav.bake_navigation_mesh(false)
 	_baked[_layout()] = nm

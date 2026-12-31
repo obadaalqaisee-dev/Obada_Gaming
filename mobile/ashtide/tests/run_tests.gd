@@ -16,12 +16,13 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	Settings.persist = false
+	Sfx.silent = Engine.max_fps == 0 or OS.get_cmdline_args().has("--fixed-fps")
 	Settings.play_intro = false
 	Settings.seen_story = true
 	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "balance", "arena_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "money", "terminal", "wounded", "siege", "siege_ui", "balance", "arena_balance", "siege_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -984,3 +985,324 @@ func test_guns() -> void:
 	check(p.arsenal.slots.size() == 2 and p.arsenal.current().data.id == &"smg", "a new life starts with the chosen gun again")
 	a.queue_free()
 	await get_tree().process_frame
+
+
+# ------------------------------------------------------------ survival
+func _siege(mates := 2) -> SurvivalMatch:
+	var m := SurvivalMatch.new()
+	m.mates = mates
+	add_child(m)
+	for i in 60:
+		await get_tree().physics_frame
+		if NavigationServer3D.map_get_path(m.get_world_3d().navigation_map, Terminal.RALLY[2], Terminal.RALLY[0], true).size() > 1:
+			break
+	return m
+
+
+## Everyone still and no waves, so a test can place people by hand.
+func _calm(m: SurvivalMatch) -> void:
+	m.begin()
+	m.rest_left = 9999.0
+	for p in m.people:
+		if p.has_node("Bot"):
+			p.get_node("Bot").set_physics_process(false)
+		p.input = PlayerInput.new()
+
+
+func _put(p: Player, at: Vector3) -> void:
+	p.global_position = Vector3(at.x, 0.05, at.z)
+	p.velocity = Vector3.ZERO
+
+
+## Prices, rewards and wallets, without a scene.
+func test_money() -> void:
+	var a := Wallet.new(100)
+	var b := Wallet.new(100)
+	check(not a.pay(101) and a.cash == 100, "nobody can spend what they do not have")
+	check(a.pay(60) and a.cash == 40 and a.spent == 60 and b.cash == 100, "a purchase comes from the buyer alone")
+	check(not a.pay(-5) and a.cash == 40, "a negative price is refused")
+	for kind: StringName in SurvivalRules.KILL:
+		for d: Dictionary in [{a: 90.0}, {a: 30.0, b: 60.0}, {a: 1.0, b: 200.0}, {b: 50.0}]:
+			var got := SurvivalRules.share(kind, false, a, d)
+			var sum := 0
+			for p: Variant in got:
+				sum += got[p]
+			check(sum == SurvivalRules.KILL[kind], "shares of a %s add up" % kind)
+	check(SurvivalRules.share(&"drifter", true, a, {a: 9.0})[a] == SurvivalRules.KILL[&"drifter"] + SurvivalRules.HEAD, "a head shot pays more")
+	check(SurvivalRules.share(&"hulk", false, a, {a: 100.0, b: 900.0})[b] > 200, "helping with a giant pays")
+	check(SurvivalRules.ammo_price("rifle", 150, 150) == 0 and SurvivalRules.ammo_price("rifle", 0, 150) == SurvivalRules.AMMO.rifle and SurvivalRules.ammo_price("rifle", 149, 150) == 50, "ammunition costs what is missing")
+	check(SurvivalRules.bleed_time(0) > SurvivalRules.bleed_time(2) and SurvivalRules.bleed_time(9) == SurvivalRules.BLEED_LEAST, "every fall leaves less time")
+	var last := 0
+	for i in 12:
+		var w := SurvivalRules.wave(i, 3)
+		var n := Waves.order(0, [w]).size()
+		check(n >= last - 2 and n > 0, "waves grow (%d: %d)" % [i + 1, n])
+		last = n
+	check(Waves.order(0, [SurvivalRules.wave(0, 3)]).all(func(k: StringName) -> bool: return k == &"drifter") and SurvivalRules.wave(2, 3).spitter > 0 and SurvivalRules.wave(4, 3).hulk == 1, "kinds arrive one after another")
+
+
+## Every opening, locker and job can be reached; nothing appears in a wall, on a person or at a locker.
+func test_terminal() -> void:
+	var m := await _siege(3)
+	_calm(m)
+	m.set_physics_process(false)
+	var nav := m.get_world_3d().navigation_map
+	var reach := func(from: Vector3, to: Vector3, slack: float) -> bool:
+		var path := NavigationServer3D.map_get_path(nav, from, to, true)
+		return path.size() > 1 and Vector2(path[-1].x - to.x, path[-1].z - to.z).length() < slack
+	for w: Array in Terminal.WAYS:
+		check(reach.call(w[0], Terminal.RALLY[w[1]], 1.0), "a way in from %s" % w[0])
+	for s in m.map.shops:
+		check(reach.call(Terminal.RALLY[s.zone], s.stand(), 0.8) and Terminal.zone_at(s.stand()) == s.zone, "locker %s in zone %d" % [s.kind, s.zone])
+		check(Terminal.WAYS.all(func(w: Array) -> bool: return (w[0] as Vector3).distance_to(s.global_position) > 5.0), "no way in beside locker %s" % s.kind)
+	for z in 3:
+		check(m.map.shops.any(func(s: BuyPoint) -> bool: return s.zone == z and s.is_gun()) and m.map.shops.any(func(s: BuyPoint) -> bool: return s.zone == z and s.kind == "ammo"), "zone %d sells a gun and ammunition" % (z + 1))
+	check(reach.call(Terminal.RALLY[1], Terminal.POWER + Vector3(1.6, 0, 1.0), 0.8), "the generator can be reached")
+	check(reach.call(Terminal.RALLY[2], Terminal.RADIO + Vector3(0, 0, -1.3), 0.8), "the radio can be reached")
+	check(reach.call(Terminal.RALLY[2], Harbor.BOARD, 1.0), "the tug can be reached")
+	# a closed gate stops people; an open one does not
+	var p := m.player
+	_put(p, Vector3(0, 0, -20.0))
+	p.yaw = PI
+	p.input.move = Vector2(0, 1)
+	await _wait(1.5)
+	check(p.global_position.z < -18.6, "a closed gate stops people")
+	check(m._open_ways().size() == 3, "only the open zone lets them in")
+	m._open(1)
+	await _wait(1.2)
+	check(p.global_position.z > -18.0, "an open gate lets them through")
+	p.input.move = Vector2.ZERO
+	m._open(2)
+	check(m.map._sets[2].size() > 20 and m._open_ways().size() == Terminal.WAYS.size(), "every zone has its own pieces and ways in")
+	var space := m.get_world_3d().direct_space_state
+	var ball := SphereShape3D.new()
+	ball.radius = 0.3
+	var found := 0
+	for i in 400:
+		var z := 1 + i % 2
+		for k in m.people.size():
+			_put(m.people[k], Terminal.RALLY[z] + Vector3(randf_range(-9, 9), 0, randf_range(-5, 4)))
+		var at := m.pick_ground()
+		if at == Vector3.ZERO:
+			continue
+		found += 1
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = ball
+		q.transform.origin = at + Vector3.UP * 0.8
+		q.collision_mask = 1
+		var clear := space.intersect_shape(q, 1).is_empty()
+		var far := m.people.all(func(x: Player) -> bool: return x.global_position.distance_to(at) >= 6.9) and m.map.shops.all(func(s: BuyPoint) -> bool: return s.global_position.distance_to(at) >= 3.9)
+		if not clear or not far:
+			check(false, "a bad place to rise: %s" % at)
+	check(found > 150, "there is ground to rise from (%d of 400)" % found)
+	m.queue_free()
+	await get_tree().process_frame
+
+
+## Buying, falling, calling, bandaging, being interrupted, bleeding out and coming back.
+func test_wounded() -> void:
+	var m := await _siege(2)
+	_calm(m)
+	var p := m.player
+	var f := m.people[1]
+	var g := m.people[2]
+	var w: Wallet = m.wallets[p]
+	# the shop
+	var gun: BuyPoint = m.map.shops.filter(func(s: BuyPoint) -> bool: return s.kind == "shotgun")[0]
+	var box: BuyPoint = m.map.shops.filter(func(s: BuyPoint) -> bool: return s.kind == "ammo" and s.zone == 0)[0]
+	_put(p, gun.stand())
+	await _wait(0.1)
+	check(p.offer.get("kind") == "buy" and not p.offer.ok and p.offer.why == "NO_CASH", "the price is shown and too high")
+	check(not m.use(p) and w.cash == SurvivalRules.START_CASH and p.arsenal.slots.size() == 1, "nothing is sold on credit")
+	w.earn(1000)
+	var others := [(m.wallets[f] as Wallet).cash, (m.wallets[g] as Wallet).cash]
+	p.input.grab = true
+	await _wait(0.1)
+	check(p.arsenal.has(&"shotgun") and w.cash == SurvivalRules.START_CASH + 1000 - gun.price(), "the gun is paid for and in hand")
+	check([(m.wallets[f] as Wallet).cash, (m.wallets[g] as Wallet).cash] == others, "friends' money is untouched")
+	check(not m.use(p), "a full pouch buys nothing")
+	var s := p.arsenal.current()
+	s.reserve = 0
+	_put(p, box.stand())
+	await _wait(0.1)
+	check(p.offer.kind == "buy" and p.offer.cost == SurvivalRules.AMMO.shotgun and p.offer.gun == s, "the ammunition price is known before buying")
+	var before := w.cash
+	check(m.use(p) and s.reserve == s.data.reserve and w.cash == before - SurvivalRules.AMMO.shotgun, "ammunition and money change at once")
+	# a friend falls
+	_put(f, Vector3(0, 0, -23.0))
+	_put(g, Vector3(9, 0, -31.0))
+	_put(p, Vector3(1.2, 0, -23.0))
+	var barks: Array = []
+	m.bark.connect(func(k: String, _h: String) -> void: barks.append(k))
+	f.hurt(9999.0, Vector3.ZERO)
+	check(m.bleed.has(f) and not f.alive and m.phase == Match.Phase.REST, "zero health is a wound, not the end")
+	await _wait(1.3)
+	check(barks.any(func(k: String) -> bool: return k.begins_with("SV_MEDIC")), "the wounded calls for a bandage")
+	check(f.animator.player.current_animation == "downed", "and stays on the ground, hurt")
+	check(p.offer.get("kind") == "tend", "helping is offered")
+	p.input.use = true
+	await _wait(1.2)
+	check(m.tending.has(p) and p.busy and p.animator.player.current_animation == "tend" and m.lift[f] > 0.2, "helping takes time and shows")
+	p.hurt(5.0, Vector3.ZERO)
+	check(not m.tending.has(p) and not p.busy and m.lift[f] == 0.0, "an attack interrupts it")
+	await _wait(1.6)
+	p.input.move = Vector2(0, 1)
+	await _wait(0.2)
+	check(not m.tending.has(p), "walking away interrupts it")
+	p.input.move = Vector2.ZERO
+	_put(p, Vector3(1.2, 0, -23.0))
+	var kits := p.bandages
+	before = w.cash
+	await _wait(SurvivalRules.TEND + 0.5)
+	check(f.alive and not m.bleed.has(f) and is_equal_approx(f.health, f.max_health * SurvivalRules.RISE), "bandaged people stand up with half their health")
+	check(p.bandages == kits - 1 and w.cash == before + SurvivalRules.REVIVE and w.revives == 1, "it costs a bandage and is paid")
+	# without bandages: slower and weaker
+	f.shield = 0.0
+	f.bandages = 0
+	p.bandages = 0
+	f.hurt(9999.0, Vector3.ZERO)
+	await _wait(SurvivalRules.TEND + 1.0)
+	check(not f.alive, "without a bandage it takes longer")
+	await _wait(SurvivalRules.TEND_BARE - SurvivalRules.TEND)
+	check(f.alive and f.health < f.max_health * 0.4, "and gives back less")
+	p.input.use = false
+	# nobody comes
+	f.shield = 0.0
+	f.hurt(9999.0, Vector3.ZERO)
+	_put(p, Vector3(9, 0, -30.0))
+	check(m.bleed[f] < SurvivalRules.BLEED - 5.0, "a third fall leaves less time")
+	m.bleed[f] = 0.3
+	await _wait(0.6)
+	check(m.out.has(f) and not m.bleed.has(f), "nobody came: lost for this wave")
+	m._end_wave()
+	check(f.alive and not m.out.has(f) and f.arsenal.slots.size() == 1, "back when the wave ends, with a pistol")
+	# a bot helps the player
+	m.rest_left = 9999.0
+	p.shield = 0.0
+	p.bandages = 1
+	g.get_node("Bot").set_physics_process(true)
+	p.hurt(9999.0, Vector3.ZERO)
+	await _wait(0.2)
+	check(p.offer.get("kind") == "call", "the player on the ground can call")
+	await _wait(9.0)
+	check(p.alive, "a bot comes and bandages the player")
+	# bandaging oneself
+	p.health = 30.0
+	p.bandages = 1
+	p.input.heal = true
+	await _wait(SurvivalRules.PATCH + 0.3)
+	check(p.health >= 79.0 and p.bandages == 0, "a bandage on oneself gives health back")
+	# the last one falls
+	for x in m.people:
+		x.shield = 0.0
+	var end := {"done": false}
+	m.finished.connect(func(won: bool, st: Dictionary) -> void: end.merge({"done": true, "won": won, "st": st}, true))
+	for x: Player in m.people:
+		x.hurt(9999.0, Vector3.ZERO)
+	check(m.phase == Match.Phase.OVER, "with everyone down it is over")
+	await get_tree().create_timer(3.0, true, false, true).timeout
+	check(end.done and not end.won and end.st.crew.size() == 3, "the result lists the crew")
+	Engine.time_scale = 1.0
+	m.queue_free()
+	await get_tree().process_frame
+
+
+## A whole match by bots. god: the crew cannot be hurt, so the flow is tested and not the balance.
+func _siege_run(god: bool, limit: float) -> Dictionary:
+	var m := await _siege(2)
+	m.add_brain(m.player, "rifle", true)
+	var o := {"done": false, "peak": 0, "least": INF, "zones": {}, "owed": false}
+	m.finished.connect(func(won: bool, st: Dictionary) -> void: o.merge({"done": true, "won": won, "stats": st}, true))
+	m.zone_opened.connect(func(i: int) -> void: o.zones[i] = int(m.time))
+	m.wave_started.connect(func(i: int, _f: bool) -> void: print("wave %d at %.0fs  zones %d  cash %s  guns %s" % [i + 1, m.time, m.map.open_zones, m.people.map(func(p: Player) -> int: return m.wallets[p].cash), m.people.map(func(p: Player) -> String: return p.arsenal.slots[-1].data.id)]))
+	m.fallen.connect(func(p: Player) -> void: print("down %s at %.0fs hp %s  near %s" % [p.look, m.time, m.people.map(func(q: Player) -> int: return int(q.health)), m.alive.filter(func(a: Ashen) -> bool: return a.global_position.distance_to(p.global_position) < 5.0).map(func(a: Ashen) -> String: return "%s:%d:%d" % [a.data.id, a.state, a.health])]))
+	m.lost.connect(func(p: Player) -> void: print("lost %s at %.0fs" % [p.look, m.time]))
+	m.begin()
+	var t := 0.0
+	while not o.done and t < limit:
+		await _wait(0.25)
+		t += 0.25
+		o.peak = maxi(o.peak, m.alive.size())
+		for p in m.people:
+			o.owed = o.owed or m.wallets[p].cash < 0
+			if god and p.alive:
+				p.health = p.max_health
+		for a in m.alive:                       # inside a wall means off the floor plan
+			if a.state != Ashen.SPAWN:
+				var c := NavigationServer3D.map_get_closest_point(m.get_world_3d().navigation_map, a.global_position)
+				o.off = maxf(o.get("off", 0.0), Vector2(c.x - a.global_position.x, c.z - a.global_position.z).length())
+	o.time = m.time
+	o.said = m.radio.said
+	o.end = m.snapshot()
+	if not o.done:
+		print("stuck: ", o.end, m.alive.map(func(a: Ashen) -> String: return "%s %s %d" % [a.data.id, a.global_position, a.state]))
+	Engine.time_scale = 1.0
+	m.queue_free()
+	await get_tree().process_frame
+	return o
+
+
+func test_siege() -> void:
+	var o := await _siege_run(true, 1100.0)
+	print(o)
+	check(o.done and o.won, "a whole match can be won")
+	check(o.zones.has(1) and o.zones.has(2) and o.zones[1] < o.zones[2], "the gates open in order")
+	check(not o.owed, "no wallet ever goes below zero")
+	check(o.peak <= int(Settings.preset().alive) + 1, "the crowd stays within the preset (%d)" % o.peak)
+	check(o.get("off", 0.0) < 1.6, "none of them ends up in a wall (%.1f m)" % o.get("off", 0.0))
+	for topic: String in ["SV_GATE", "SV_POWERON", "SV_RADIO", "SV_BOAT"]:
+		check(topic in o.said, "the radio said " + topic)
+	var twice := 0
+	for i in range(1, o.said.size()):
+		twice += int(o.said[i] == o.said[i - 1] and o.said[i].left(-1) in ["SV_WAVE", "SV_CLEAR", "SV_DOWN"])
+	check(twice == 0, "the radio does not repeat itself")
+
+
+## Menu, match, pause, exit, result and replay through the real screens.
+func test_siege_ui() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _boot(main)
+	main.menus.survival()
+	check(main.menus.current() == "survival", "the survival screen opens")
+	main.menus.survive.emit()
+	await _wait(2.5)
+	var m: SurvivalMatch = main.game
+	check(m != null and main.hud.siege == m and main.hud.crew.visible and not main._busy, "the match starts from the menu")
+	main.hud.controls.visible_touch = true
+	main._pause()
+	check(main.menus.current() == "pause" and get_tree().paused, "pause")
+	main._resume()
+	m.player.input.use = false
+	_put(m.player, m.map.shops[1].stand())
+	await _wait(0.3)
+	check(main.hud.controls._can_grab(), "the action button appears at a locker")
+	for i in 3:                                 # leave and come back: nothing may be left behind
+		main.menus.to_menu.emit()
+		await _wait(2.0)
+		check(main.menus.current() == "title" and main.game == null, "back to the menu")
+		main.menus.survive.emit()
+		await _wait(2.5)
+	m = main.game
+	for p: Player in m.people:
+		p.shield = 0.0
+	for p: Player in m.people:
+		p.hurt(9999.0, Vector3.ZERO)
+	await get_tree().create_timer(4.0, true, false, true).timeout
+	check(main.menus.current() == "result", "the result is shown")
+	main.menus.restart.emit()
+	await _wait(2.5)
+	check(main.game is SurvivalMatch and main.game != m and main.game.phase == Match.Phase.REST, "play again starts a new match")
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Not part of the default run: how a crew of bots does unaided. -- siege_balance <seed> [difficulty]
+func test_siege_balance() -> void:
+	var a := OS.get_cmdline_user_args()
+	Settings.difficulty = a[2] if a.size() > 2 else "easy"
+	var o := await _siege_run(false, 1500.0)
+	o.erase("said")
+	print("BALANCE won=%s wave=%d time=%d zones=%s crew=%s" % [o.get("won", "timeout"), o.end.wave + 1, o.time, o.zones, o.end.crew.map(func(c: Dictionary) -> Array: return [c.look, c.kills, c.earned, c.spent, c.downs, c.revives])])

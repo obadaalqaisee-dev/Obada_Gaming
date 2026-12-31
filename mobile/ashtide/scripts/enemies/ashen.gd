@@ -21,6 +21,7 @@ var state := SPAWN
 var target: Player
 var prey: Array[Player] = []    ## everyone it may go for; target is the current choice
 var last_by: Player             ## who hurt it last
+var dealt := {}                 ## Player -> damage done, for sharing the reward
 var full_health := 100.0
 var fx: FX
 var others: Array[Ashen] = []
@@ -62,7 +63,11 @@ var _owed := 0.0
 var _tick := randi() % 6
 
 
-static var _stock := {}         ## PackedScene -> bodies made ahead of time
+static var _stock := {}         ## PackedScene -> bodies made ahead of time, and those that have been used
+const SHELF := 5                ## used bodies kept of each model
+
+var _from: PackedScene
+var _home := Vector3.ZERO
 
 
 static func _take(scene: PackedScene) -> Node3D:
@@ -118,7 +123,8 @@ func _ready() -> void:
 	c.position.y = data.height * 0.5
 	add_child(c)
 	health = data.health
-	_model = _take(data.models.pick_random())
+	_from = data.models.pick_random()
+	_model = _take(_from)
 	add_child(_model)
 	_anim = _model.find_child("AnimationPlayer", true, false)
 	for n: StringName in [&"idle", &"walk_a", &"walk_b", &"run"]:
@@ -134,6 +140,8 @@ func _ready() -> void:
 			mi.set_surface_override_material(i, _material(mi.mesh.surface_get_material(i), false))
 		mi.set_instance_shader_parameter("seed", seed_v)
 		mi.set_instance_shader_parameter("heat", data.heat)
+		mi.set_instance_shader_parameter("dissolve", 0.0)
+		mi.visible = true
 		if "_body" not in String(mi.mesh.surface_get_material(0).resource_name):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_walk = data.walk_anims.pick_random()
@@ -171,6 +179,7 @@ static func _material(src: BaseMaterial3D, dissolving: bool) -> Material:
 ## rise: claw out of the ash on the quay instead of walking in from a doorway
 func enter(pos: Vector3, rise: bool) -> void:
 	global_position = pos
+	_home = pos
 	# the tide carries them toward the living, roughly
 	known = target.global_position + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
 	_face(target.global_position, 1.0, 1.0)
@@ -397,7 +406,7 @@ func _physics_process(delta: float) -> void:
 	velocity = Vector3(want.x + _push.x, velocity.y - 18.0 * delta if not is_on_floor() else -0.4, want.z + _push.z)
 	move_and_slide()
 	if global_position.y < -3.0:
-		global_position = Vector3(0, 0.1, -12)
+		global_position = _home + Vector3.UP * 0.1          # fell through something: back to where it came in
 
 
 ## Walks the way its kind fights: straight in, around the side, or keeping its distance.
@@ -583,6 +592,8 @@ func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float
 	if state == DEAD:
 		return false
 	last_by = by
+	if by:
+		dealt[by] = float(dealt.get(by, 0.0)) + minf(amount, health)
 	if state == CALL:
 		amount *= 2.0
 	health -= amount
@@ -632,4 +643,17 @@ func _die(dir: Vector3, head: bool) -> void:
 		for m in _meshes:
 			m.set_instance_shader_parameter("dissolve", v)
 			m.set_instance_shader_parameter("heat", 1.0 - v), 0.0, 1.0, 1.5)
-	tw.tween_callback(queue_free)
+	tw.tween_callback(func() -> void:
+		_give_back()
+		queue_free())
+
+
+## The body goes back on the shelf for the next one instead of being thrown away and made again.
+func _give_back() -> void:
+	var shelf: Array = _stock.get_or_add(_from, [])
+	if shelf.size() >= SHELF:
+		return
+	_anim.stop()
+	remove_child(_model)
+	_model.transform = Transform3D.IDENTITY
+	shelf.append(_model)

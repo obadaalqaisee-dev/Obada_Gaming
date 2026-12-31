@@ -24,7 +24,7 @@ var player: Player
 var visible_touch := true
 var _btns: Array[Btn] = [
 	Btn.new("fire", Vector2(-172, -182), 86, true), Btn.new("aim", Vector2(-332, -108), 52, true), Btn.new("dodge", Vector2(-84, -340), 50),
-	Btn.new("reload", Vector2(-300, -262), 46), Btn.new("swap", Vector2(-206, -384), 44), Btn.new("grab", Vector2(-430, -262), 50),
+	Btn.new("reload", Vector2(-300, -262), 46), Btn.new("swap", Vector2(-206, -384), 44), Btn.new("grab", Vector2(-430, -262), 50), Btn.new("heal", Vector2(-330, -392), 44),
 ]
 var _stick := -1
 var _origin := Vector2.ZERO
@@ -54,6 +54,7 @@ func reset() -> void:
 		input.move = Vector2.ZERO
 		input.fire = false
 		input.aim = false
+		input.use = false
 
 
 func _at(b: Btn) -> Vector2:
@@ -62,7 +63,14 @@ func _at(b: Btn) -> Vector2:
 
 
 func _can_grab() -> bool:
-	return player != null and is_instance_valid(player.near_drop)
+	return player != null and (is_instance_valid(player.near_drop) or not player.offer.is_empty())
+
+
+## Buttons that are only there when they do something.
+func _hidden(b: Btn) -> bool:
+	if player and not player.alive and b.id != "grab":
+		return true
+	return b.id == "grab" and not _can_grab() or b.id == "heal" and (player.bandages <= 0 or player.health > player.max_health * 0.95)
 
 
 func _radius(b: Btn) -> float:
@@ -100,6 +108,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_R: input.reload = true
 			KEY_Q: input.swap = true
 			KEY_E: input.grab = true
+			KEY_H: input.heal = true
 			KEY_SPACE: input.dodge = true
 			KEY_1, KEY_2, KEY_3: input.select = e.physical_keycode - KEY_1
 	elif e is InputEventJoypadButton and e.pressed:
@@ -108,6 +117,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_Y: input.swap = true
 			JOY_BUTTON_A, JOY_BUTTON_B: input.dodge = true
 			JOY_BUTTON_DPAD_UP: input.grab = true
+			JOY_BUTTON_DPAD_DOWN: input.heal = true
 
 
 func _touch(e: InputEventScreenTouch) -> void:
@@ -115,7 +125,7 @@ func _touch(e: InputEventScreenTouch) -> void:
 		var hit: Btn = null                          # the nearest button wins, and a near miss still counts
 		var near := 1.3
 		for b in _btns:
-			if b.id == "grab" and not _can_grab():
+			if _hidden(b):
 				continue
 			var k := e.position.distance_to(_at(b)) / _radius(b)
 			if k < near:
@@ -164,6 +174,7 @@ func _press(b: Btn) -> void:
 		"reload": input.reload = true
 		"swap": input.swap = true
 		"grab": input.grab = true
+		"heal": input.heal = true
 
 
 ## Finer steps for small movements, faster turns for flicks.
@@ -194,9 +205,13 @@ func _process(delta: float) -> void:
 		return
 	input.move = m.limit_length(1.0)
 	var firing := _mouse_fire or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.5
+	var using := Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_UP)
 	for b in _btns:
 		if b.id == "fire" and b.finger >= 0:
 			firing = true
+		if b.id == "grab" and b.finger >= 0:
+			using = true
+	input.use = using
 	input.fire = firing
 	input.aim = _aim_toggle or _mouse_aim or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.5
 	queue_redraw()
@@ -204,7 +219,7 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------ drawing
 func _draw() -> void:
-	if not visible_touch or player == null or not player.control or not player.alive:
+	if not visible_touch or player == null or not player.control or (not player.alive and player.offer.is_empty()):
 		return
 	var o := _origin if _stick >= 0 else _home()
 	var a := 0.9 if _stick >= 0 else 0.45
@@ -217,7 +232,7 @@ func _draw() -> void:
 	draw_circle(o + kn, 40, Color(0.92, 0.93, 0.95, 0.42 * a + 0.1), true, -1, true)
 	draw_arc(o + kn, 40, 0, TAU, 32, Color(1, 1, 1, 0.55 * a), 2.0, true)
 	for b in _btns:
-		if b.id == "grab" and not _can_grab():
+		if _hidden(b):
 			continue
 		var c := _at(b)
 		var on := b.finger >= 0 or (b.id == "aim" and _aim_toggle)
@@ -258,6 +273,9 @@ func _icon(b: Btn, c: Vector2) -> void:
 			draw_line(c + Vector2(0, -r * 0.45), c + Vector2(0, r * 0.12), w, 5.0, true)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.24, r * 0.02), c + Vector2(r * 0.24, r * 0.02), c + Vector2(0, r * 0.28)]), w)
 			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.42, r * 0.18), c + Vector2(-r * 0.42, r * 0.44), c + Vector2(r * 0.42, r * 0.44), c + Vector2(r * 0.42, r * 0.18)]), w, 4.0, true)
+		"heal":
+			draw_rect(Rect2(c - Vector2(r * 0.42, r * 0.13), Vector2(r * 0.84, r * 0.26)), UIKit.GOOD)
+			draw_rect(Rect2(c - Vector2(r * 0.13, r * 0.42), Vector2(r * 0.26, r * 0.84)), UIKit.GOOD)
 		"swap":
 			for s: float in [-1.0, 1.0]:
 				var y := c.y + s * r * 0.17

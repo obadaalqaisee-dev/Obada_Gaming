@@ -9,6 +9,7 @@ var _wait: LoadingScreen          ## pictures, bar and tips while files are read
 var _just_seen := false                             ## the launch already played the first scene
 var _chapter := -1                                  ## story chapter being played, -1 outside the story
 var _in_room := false                               ## what restart and result refer to
+var _siege := false                                 ## the last fight was survival
 var hud: Hud
 var menus: Menus
 var _fade: ColorRect
@@ -42,6 +43,7 @@ func _ready() -> void:
 		Net.search(false)
 		Settings.save_file())
 	menus.play.connect(func() -> void: _start(false))
+	menus.survive.connect(_survive)
 	menus.story.connect(menus.chapters)
 	menus.chapter.connect(func(n: int) -> void: _play_chapter(n, false))
 	menus.next.connect(_next_chapter)
@@ -69,6 +71,8 @@ func _ready() -> void:
 				session.start_match()
 			else:                              # the rival left: wait for him in the room
 				_open_room()
+		elif _siege:
+			_survive()
 		else:
 			_start(true))
 	menus.to_menu.connect(_title)
@@ -85,6 +89,8 @@ func _ready() -> void:
 	_wait.value = 1.0
 	if "--autoplay" in _args:
 		await _start(true)
+	elif "--survival" in _args:
+		await _survive()
 	elif "--room" in _args:                    # developer shortcut: --room [--mode=domination]
 		_quick()
 	elif Settings.play_intro and "--no-intro" not in _args:
@@ -219,6 +225,7 @@ func _start(quick: bool) -> void:
 		return
 	_busy = true
 	_in_room = false
+	_siege = false
 	_chapter = -1
 	get_tree().paused = false
 	_wait.visible = true
@@ -240,6 +247,30 @@ func _start(quick: bool) -> void:
 		a.god = "--god" in _args
 		hud.controls.set_meta("bot", true)
 		game.add_child(a)
+	await _fade_to(0.0, 0.6)
+	_busy = false
+
+
+## The crew against the waves.
+func _survive() -> void:
+	if _busy:
+		return
+	_busy = true
+	_in_room = false
+	_siege = true
+	_chapter = -1
+	get_tree().paused = false
+	_wait.visible = true
+	await _fade_to(1.0, 0.3)
+	menus.close()
+	var s := SurvivalMatch.new()
+	s.mates = Settings.mates
+	await _new_game(s)
+	hud.visible = true
+	s.begin()
+	if "--bot" in _args:                        # a bot plays the local seat, for captures and soak runs
+		hud.controls.set_meta("bot", true)
+		s.add_brain(s.player, "rifle", true)
 	await _fade_to(0.0, 0.6)
 	_busy = false
 
@@ -516,7 +547,7 @@ func _pause() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		menus.pause()
 		return
-	if not _in_room and not game.player.control:
+	if not _in_room and (not game.player.control or (game as Match).phase == Match.Phase.OVER):
 		return
 	hud.controls.reset()
 	get_tree().paused = true
@@ -538,6 +569,9 @@ func _result(won: bool, stats: Dictionary) -> void:
 			_last_gate()
 			return
 		_unlock(_chapter + 1)
+	if stats.has("survival"):
+		menus.survival_result(won, stats)
+		return
 	menus.result(won, stats, _chapter >= 0)
 
 
@@ -561,7 +595,7 @@ func _back() -> void:
 			Settings.save_file()
 			menus._back.call()
 		"credits": menus.settings(menus.title)
-		"chapters", "night": menus.title()
+		"chapters", "night", "survival": menus.title()
 		"friends":
 			menus.friends_closed.emit()
 			menus.title()

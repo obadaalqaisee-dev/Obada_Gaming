@@ -7,6 +7,8 @@ signal pause_requested
 var m: GameWorld
 var night: Match            ## null while a room match is on
 var arena: ArenaHud
+var crew: SurvivalHud
+var siege: SurvivalMatch    ## null outside survival
 var controls: TouchControls
 var _health := 1.0
 var _ghost := 1.0
@@ -44,6 +46,10 @@ func _ready() -> void:
 	arena = ArenaHud.new()
 	arena.visible = false
 	add_child(arena)
+	crew = SurvivalHud.new()
+	crew.ink = arena
+	crew.visible = false
+	add_child(crew)
 	_map = MiniMap.new()
 	add_child(_map)
 	_job = PanelContainer.new()
@@ -105,6 +111,8 @@ func _put(l: Label) -> Label:
 func release() -> void:
 	m = null
 	night = null
+	siege = null
+	crew.bind(null)
 	_map.bind(null)
 	arena.release()
 	controls.player = null
@@ -114,6 +122,8 @@ func release() -> void:
 func bind(mm: GameWorld) -> void:
 	m = mm
 	night = mm as Match
+	siege = mm as SurvivalMatch
+	crew.bind(siege)
 	arena.visible = night == null
 	if night == null:
 		arena.bind(mm as ArenaMatch)
@@ -132,7 +142,7 @@ func bind(mm: GameWorld) -> void:
 	if night:
 		night.wave_started.connect(func(i: int, final: bool) -> void:
 			_rest = false
-			_l.wave.text = "%s %d / %d" % [tr("WAVE"), i + 1, night.plan.size()]
+			_l.wave.text = "%s %d" % [tr("WAVE"), i + 1] if siege else "%s %d / %d" % [tr("WAVE"), i + 1, night.plan.size()]
 			banner(tr("FINAL_WAVE") if final else "%s %d" % [tr("WAVE"), i + 1], "", 2.6))
 		night.wave_cleared.connect(func(_r: float) -> void:
 			_rest = true
@@ -142,7 +152,11 @@ func bind(mm: GameWorld) -> void:
 			if not _rest:
 				_l.left.text = "%s  %d" % [tr("REMAINING"), n] if n > 0 else "")
 		night.boss_spawned.connect(func(a: Ashen) -> void: _boss = a)
-		night.bark.connect(func(key: String, hero: String) -> void: subtitle(key, 2.0, Heroes.name_key(hero)))
+		night.bark.connect(func(key: String, hero: String) -> void:
+			if siege == null:
+				subtitle(key, 2.0, Heroes.name_key(hero))
+			elif not _voice.playing:             # the match placed the voice in the world; only the words are shown
+				subtitle(key, 1.8, SurvivalMatch.NAMES.get(hero, "BOT")))
 	m.say.connect(subtitle)
 	m.order.connect(func(k: String, who: String) -> void: subtitle(k, 3.0, who))
 	m.mission.connect(_on_mission)
@@ -150,7 +164,7 @@ func bind(mm: GameWorld) -> void:
 	_job.visible = false
 	m.objective.connect(func(k: String) -> void: _l.obj.text = tr(k))
 	m.toast.connect(toast)
-	_l.wave.text = tr("TITLE") if night else ""
+	_l.wave.text = tr("SURVIVAL" if siege else "TITLE") if night else ""
 	_l.left.text = ""
 	_l.obj.text = ""
 	_ammo()
@@ -204,6 +218,8 @@ func subtitle(key: String, seconds: float, who := "NORA") -> void:
 	if who == "NORA" and key in ["C_HURT", "C_AMMO"]:
 		voiced += "_NORA"
 	var v := Sfx.voice(voiced)
+	if who in ["NORA", "COMMANDER"] and not Settings.radio_voice or siege and who != "NORA":
+		v = null
 	if v:
 		_voice.stream = v
 		_voice.play()
@@ -247,7 +263,7 @@ func _process(delta: float) -> void:
 	for k: String in ["weapon", "ammo", "reserve", "hp"]:
 		_l[k].visible = playing and m.player.alive
 	for k: String in ["wave", "left", "obj", "score"]:
-		_l[k].visible = playing and night != null
+		_l[k].visible = playing and night != null and not (siege and k == "score")
 	_pause.visible = playing or (night == null and visible)
 	_pause.position = Vector2(size.x - s.z - 78, 18 + s.y)
 	var ac := Vector2(c.x, size.y - 58 - s.w * 0.5)

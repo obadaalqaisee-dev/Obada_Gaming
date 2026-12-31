@@ -1,0 +1,226 @@
+class_name SurvivalHud
+extends Control
+## Overlay of the survival mode: everyone's money and state, what can be done here and what it costs, the wounded, and
+## the generator. It reads the match and never changes it.
+
+var m: SurvivalMatch
+var ink: ArenaHud                  ## shared text drawing
+var _pops: Array[Dictionary] = []
+var _no := ""
+var _no_t := 0.0
+var _note := ""
+var _note_col := UIKit.GOOD
+var _note_t := 0.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+
+
+func bind(world: SurvivalMatch) -> void:
+	m = world
+	visible = m != null
+	_pops.clear()
+	_no_t = 0.0
+	_note_t = 0.0
+	if m == null:
+		return
+	m.cash_changed.connect(func(who: Player, _now: int, by: int) -> void:
+		if who != m.player:
+			return
+		if not _pops.is_empty() and _pops[0].t > 1.1 and signi(_pops[0].n) == signi(by) and by < 50:
+			_pops[0].n += by                       # small amounts in a row add up instead of piling up
+			_pops[0].t = 1.6
+		else:
+			_pops.push_front({"n": by, "t": 1.6})
+			_pops.resize(mini(_pops.size(), 4)))
+	m.refused.connect(func(who: Player, key: String) -> void:
+		if who == m.player:
+			_no = tr(key)
+			_no_t = 1.6)
+	m.zone_opened.connect(func(i: int) -> void: _say(tr("ZONE_OPEN_%d" % i), UIKit.EMBER, 3.5))
+	m.tended.connect(func(medic: Player, patient: Player, ok: bool) -> void:
+		if medic != m.player and patient != m.player:
+			return
+		_say(tr("TEND_OK" if ok else "TEND_NO"), UIKit.GOOD if ok else UIKit.BAD, 1.8))
+	m.lost.connect(func(who: Player) -> void: _say("%s %s" % [tr("LOST"), tr(m.name_of(who))] if who != m.player else tr("LOST_YOU"), UIKit.BAD, 3.0))
+
+
+func _say(t: String, col: Color, time: float) -> void:
+	_note = t
+	_note_col = col
+	_note_t = time
+
+
+func _process(delta: float) -> void:
+	if m == null or not is_instance_valid(m):
+		return
+	for p in _pops:
+		p.t -= delta
+	_pops = _pops.filter(func(p: Dictionary) -> bool: return p.t > 0.0)
+	_no_t -= delta
+	_note_t -= delta
+	queue_redraw()
+
+
+func _text(at: Vector2, t: String, px: int, col: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	ink._ink(self, at, t, px, col, align)
+
+
+## Figures and a dollar sign always run left to right, also inside Arabic.
+static func money(n: int) -> String:
+	return "\u2066%s$\u2069" % Hud._group(n)
+
+
+func _draw() -> void:
+	if m == null or not is_instance_valid(m) or m.phase == Match.Phase.OVER or not m.player.control:
+		return
+	var s := UIKit.safe_insets(self)
+	var c := size * 0.5
+	var me := m.player
+	_money(Vector2(s.x + 34, 84 + s.y))
+	_crew(Vector2(s.x + 34, 106 + s.y))
+	_marks(c)
+	if m.power_begun and not m.map.powered:
+		var by := Vector2(c.x, 122 + s.y)
+		_text(by, "%s  %d%%" % [tr("M_STAY"), int(m.power * 100)], 19, UIKit.PALE)
+		_bar(by + Vector2(0, 16), m.power, UIKit.EMBER)
+	if _note_t > 0.0:
+		_text(Vector2(c.x, 176 + s.y), _note, 27, Color(_note_col, minf(1.0, _note_t * 2.0)))
+	if m.bleed.has(me):
+		_fallen(c)
+	elif m.out.has(me):
+		draw_rect(Rect2(0, size.y - 190, size.x, 90), Color(0.01, 0.015, 0.025, 0.55))
+		_text(Vector2(c.x, size.y - 160), tr("OUT_YOU"), 25, UIKit.PALE)
+		_text(Vector2(c.x, size.y - 126), tr("OUT_BACK") if not m.calling else tr("OUT_TUG"), 18, UIKit.DIM)
+	elif me.alive:
+		_kit(Vector2(c.x + 190, size.y - 50 - s.w * 0.5))
+		_offer(Vector2(c.x, size.y * 0.66))
+
+
+func _money(at: Vector2) -> void:
+	var f := UIKit.figures(800)
+	var t := Hud._group((m.wallets[m.player] as Wallet).cash) + "$"
+	draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, 7, Color(0, 0, 0, 0.6))
+	draw_string(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color(1.0, 0.84, 0.36))
+	var x := at.x + f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 16
+	for i in _pops.size():
+		var p := _pops[i]
+		var col := UIKit.GOOD if p.n > 0 else UIKit.BAD
+		draw_string_outline(f, Vector2(x + i * 72, at.y - 2), "\u2066%+d\u2069" % p.n, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0, 0, 0, 0.5 * minf(1.0, p.t)))
+		draw_string(f, Vector2(x + i * 72, at.y - 2), "\u2066%+d\u2069" % p.n, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(col, minf(1.0, p.t)))
+
+
+func _crew(at: Vector2) -> void:
+	var y := at.y
+	for p in m.people:
+		if p == m.player:
+			continue
+		var down: bool = m.bleed.has(p)
+		var gone: bool = m.out.has(p)
+		_text(Vector2(at.x, y), tr(m.name_of(p)), 16, UIKit.DIM if gone else (UIKit.BAD if down else UIKit.PALE), HORIZONTAL_ALIGNMENT_LEFT)
+		var r := Rect2(at.x + 66, y - 3, 88, 6)
+		draw_rect(r, Color(0, 0, 0, 0.6))
+		var k: float = 0.0 if gone else (float(m.bleed[p]) / float(m.bleed_full[p]) if down else p.health / p.max_health)
+		draw_rect(Rect2(r.position, Vector2(88 * clampf(k, 0, 1), 6)), UIKit.BAD if down else UIKit.GOOD)
+		var t := "%d$" % (m.wallets[p] as Wallet).cash
+		draw_string(UIKit.figures(), Vector2(at.x + 162, y + 5), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.84, 0.36, 0.45 if gone else 0.9))
+		y += 25
+
+
+## Bandages in the pocket.
+func _kit(at: Vector2) -> void:
+	for i in SurvivalRules.MOST_BANDAGES:
+		var o := at + Vector2(i * 27, 0)
+		var on := i < m.player.bandages
+		draw_rect(Rect2(o - Vector2(10, 10), Vector2(20, 20)), Color(0, 0, 0, 0.5))
+		var col := UIKit.GOOD if on else Color(1, 1, 1, 0.16)
+		draw_rect(Rect2(o - Vector2(7, 2.2), Vector2(14, 4.4)), col)
+		draw_rect(Rect2(o - Vector2(2.2, 7), Vector2(4.4, 14)), col)
+	if m.patching.has(m.player):
+		_text(at + Vector2(27, -34), tr("PATCHING"), 16, UIKit.GOOD)
+		_bar(at + Vector2(27, -22), m.patching[m.player] / SurvivalRules.PATCH, UIKit.GOOD, 90)
+
+
+## What a press would do here, its price, what you have, and for ammunition what the pouch holds before and after.
+func _offer(at: Vector2) -> void:
+	var o: Dictionary = m.player.offer
+	if o.is_empty():
+		return
+	var title := tr(o.key)
+	if o.has("gun"):
+		title = tr("AMMO_FOR") % tr(o.gun.data.name_key)
+	if o.cost > 0:
+		title += "   " + money(o.cost)
+	var under := ""
+	var col := UIKit.PALE
+	if _no_t > 0.0:
+		under = _no
+		col = UIKit.BAD
+	elif not o.ok and o.why != "":
+		under = tr(o.why)
+		col = UIKit.BAD
+	elif o.has("swap"):
+		under = tr("SWAPS") % tr(o.swap)
+	elif o.has("gun"):
+		pass
+	elif o.kind == "tend":
+		under = tr("HOLD_BTN")
+	if o.has("gun"):
+		var g: Arsenal.Slot = o.gun
+		under = "%s  \u2066%d + %d\u2069" % [tr("AMMO_NOW"), g.rounds, g.reserve] + ("" if g.reserve >= g.data.reserve else "   %s \u2066%d\u2069" % [tr("AMMO_THEN"), g.data.reserve]) + ("   " + under if under != "" else "")
+	var f := UIKit.font(700)
+	var w := maxf(f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x, f.get_string_size(under, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 56
+	var h := 78.0 if under != "" else 50.0
+	draw_rect(Rect2(at - Vector2(w * 0.5, 26), Vector2(w, h)), Color(0.02, 0.03, 0.04, 0.72))
+	draw_rect(Rect2(at - Vector2(w * 0.5, 26), Vector2(w, 3)), UIKit.EMBER if o.ok else UIKit.BAD)
+	_text(at, title, 25, UIKit.PALE if o.ok else UIKit.DIM)
+	if under != "":
+		_text(at + Vector2(0, 32), under, 17, col if col == UIKit.BAD else UIKit.DIM)
+	if o.kind == "tend" and m.tending.has(m.player):
+		_bar(at + Vector2(0, 60), m.lift.get(o.who, 0.0), UIKit.GOOD)
+
+
+func _fallen(c: Vector2) -> void:
+	var me := m.player
+	var helped: bool = m.tending.values().has(me)
+	draw_rect(Rect2(0, c.y + 60, size.x, 128), Color(0.01, 0.015, 0.025, 0.6))
+	_text(Vector2(c.x, c.y + 86), tr("BEING_TENDED") if helped else tr("DOWN_YOU_S"), 26, UIKit.GOOD if helped else UIKit.PALE)
+	if helped:
+		_bar(Vector2(c.x, c.y + 116), m.lift[me], UIKit.GOOD)
+	else:
+		_bar(Vector2(c.x, c.y + 116), float(m.bleed[me]) / float(m.bleed_full[me]), UIKit.BAD)
+		_text(Vector2(c.x, c.y + 150), "%s  %d" % [tr("BLEEDING"), ceili(m.bleed[me])], 18, UIKit.BAD)
+		_text(Vector2(c.x, c.y + 174), tr("DO_CALL"), 16, UIKit.EMBER)
+
+
+## Places on the screen: the wounded, and names over friends.
+func _marks(c: Vector2) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for p in m.people:
+		if p == m.player or m.out.has(p):
+			continue
+		var top := p.global_position + Vector3.UP * (2.1 if p.alive else 1.6)
+		var behind := cam.is_position_behind(top)
+		var q := cam.unproject_position(top)
+		if m.bleed.has(p):
+			if behind:
+				q = Vector2(size.x - q.x, size.y)
+			q = q.clamp(Vector2(230, 190), Vector2(size.x - 130, size.y * 0.52))
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+			draw_circle(q, 27 + pulse * 4.0, Color(UIKit.BAD, 0.22), true, -1, true)
+			draw_circle(q, 24, Color(0.02, 0.03, 0.045, 0.85), true, -1, true)
+			draw_arc(q, 22, -PI * 0.5, -PI * 0.5 + TAU * float(m.bleed[p]) / float(m.bleed_full[p]), 36, UIKit.BAD, 4.0, true)
+			draw_rect(Rect2(q - Vector2(3, 11), Vector2(6, 22)), UIKit.PALE)
+			draw_rect(Rect2(q - Vector2(11, 3), Vector2(22, 6)), UIKit.PALE)
+			_text(q + Vector2(0, 38), "%s  \u2066%d m\u2069" % [tr(m.name_of(p)), int(p.global_position.distance_to(m.player.global_position))], 16, UIKit.PALE)
+		elif not behind and Rect2(Vector2.ZERO, size).has_point(q) and cam.global_position.distance_to(top) > 1.0:
+			draw_colored_polygon(PackedVector2Array([q + Vector2(-6, -6), q + Vector2(6, -6), q + Vector2(0, 2)]), Color(UIKit.GOOD, 0.85))
+
+
+func _bar(at: Vector2, k: float, col: Color, wide := 260.0) -> void:
+	draw_rect(Rect2(at.x - wide * 0.5, at.y, wide, 10), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(at.x - wide * 0.5, at.y, wide * clampf(k, 0, 1), 10), col)

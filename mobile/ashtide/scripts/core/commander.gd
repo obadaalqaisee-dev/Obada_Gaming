@@ -50,6 +50,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_t = 0.5
 	var p := world.player
+	if world is SurvivalMatch:                  # its own radio speaks; only the mission line and the mark come from here
+		var b := (world as SurvivalMatch).brief()
+		_give(b[0], b[1])
+		return
 	if p.alive:
 		if p.health < p.max_health * 0.35 and _said.get("hurt", 0.0) <= 0.0 and _order("C_HURT", true):
 			_said["hurt"] = 40.0

@@ -5,7 +5,7 @@ extends Control
 
 const DIR := "res://assets/loading/"
 const SLIDES: Array[String] = ["cover", "horde", "obada", "strip", "both"]
-const TIPS := 14
+const TIPS := 16
 const HOLD := 2.6                  ## seconds a picture stays
 const MELT := 0.7
 

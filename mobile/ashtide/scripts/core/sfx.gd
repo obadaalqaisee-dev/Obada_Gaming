@@ -12,6 +12,7 @@ var _i3 := 0
 var _i2 := 0
 var _music := {}
 var _last := {}
+var silent := false            ## sped-up tests: the engine's sound thread cannot keep up with 40x time and may crash
 
 
 func _enter_tree() -> void:
@@ -55,7 +56,7 @@ func variant(prefix: String, count: int, first := 1) -> StringName:
 
 func play(n: StringName, db := 0.0, pitch := 1.0) -> void:
 	var s := stream(n)
-	if s == null:
+	if s == null or silent:
 		return
 	var p := _p2[_i2]
 	_i2 = (_i2 + 1) % VOICES_2D
@@ -72,7 +73,7 @@ func at(n: StringName, pos: Vector3, db := 0.0, pitch := 1.0, min_gap := 0.0) ->
 			return
 		_last[n] = now
 	var s := stream(n)
-	if s == null:
+	if s == null or silent:
 		return
 	var p := _p3[_i3]
 	_i3 = (_i3 + 1) % VOICES_3D
@@ -85,8 +86,21 @@ func at(n: StringName, pos: Vector3, db := 0.0, pitch := 1.0, min_gap := 0.0) ->
 
 ## The recording of a line of text, or null when it is not voiced. "SAY_1" is voice_say1.
 func voice(key: String) -> AudioStream:
-	var n := "voice_" + key.to_lower().replace("_", "")
-	return stream(StringName(n)) if ResourceLoader.exists(DIR + n + ".ogg") else null
+	var n := voice_name(key)
+	return stream(n) if n != &"" else null
+
+
+## The Arabic recording when that is the language of the voices and there is one, else the English. Empty for neither.
+func voice_name(key: String) -> StringName:
+	var n := key.to_lower().replace("_", "")
+	if n.begins_with("sv"):                      # a character's own version: SV_MEDIC1_faris is voice_svmedic1_faris
+		for who: String in Heroes.ALL:
+			if n.ends_with(who):
+				n = n.trim_suffix(who) + "_" + who
+	for v: String in (["voice_ar_" + n, "voice_" + n] if Settings.voice_lang == "ar" else ["voice_" + n]):
+		if ResourceLoader.exists(DIR + v + ".ogg"):
+			return StringName(v)
+	return &""
 
 
 ## Cuts every one-shot at once.

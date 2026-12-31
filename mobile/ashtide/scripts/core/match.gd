@@ -297,7 +297,7 @@ func _rise_point() -> Vector3:
 		if absf(p.x) > Harbor.HALF.x - 2.0 or p.z > Harbor.HALF.y - 2.0 or p.z < -Harbor.HALF.y + 2.0:
 			continue
 		var c := NavigationServer3D.map_get_closest_point(map, p)
-		if c.distance_to(p) < 1.0 and c.y < 0.6:
+		if c.distance_to(p) < 1.0 and c.y < 0.6 and walkable(player.global_position, c):
 			return Vector3(c.x, 0.05, c.z)
 	return Vector3.ZERO
 

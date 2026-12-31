@@ -33,6 +33,9 @@ var dodge_window := 0.08          ## a dodge stops protecting when this much of 
 var killer: Player                ## who landed the last blow
 var killed_by_head := false
 var near_drop: WeaponDrop         ## a gun within reach
+var bandages := 0
+var offer := {}                   ## what the world lets this person do here, see SurvivalMatch.offer_for
+var busy := false                 ## both hands on someone: no walking, no shooting
 var puppet := false               ## played on another phone: follows track instead of input
 var track := NetTrack.new()
 var _seen_flags := 0
@@ -233,11 +236,11 @@ func _physics_process(delta: float) -> void:
 			yaw -= input.look.x
 			pitch = clampf(pitch - input.look.y, -0.85, 0.75)
 		input.look = Vector2.ZERO
-	var mv := input.move if control else Vector2.ZERO
+	var mv := input.move if control and not busy else Vector2.ZERO
 	var flat := Basis(Vector3.UP, yaw)
 	var want := flat * Vector3(mv.x, 0, -mv.y)
-	var firing := control and (input.fire or _auto)
-	if firing or input.aim:
+	var firing := control and not busy and (input.fire or _auto)
+	if (firing or input.aim) and not busy:
 		_combat = 1.1
 	if arsenal.reloading > 0.0:
 		_combat = maxf(_combat, 0.25)
@@ -245,7 +248,7 @@ func _physics_process(delta: float) -> void:
 	var top := (SPRINT if sprinting else JOG * (0.72 if input.aim else 1.0)) * speed_mult * arsenal.current().data.move
 	if mv.y < -0.3 and _combat > 0.0:
 		top *= 0.78
-	if control and input.dodge and _dodge_cd <= 0.0:
+	if control and not busy and input.dodge and _dodge_cd <= 0.0:
 		_dodge = DODGE_TIME
 		_dodge_cd = 1.15 * dodge_cooldown_mult
 		_dodge_dir = want.normalized() if want.length() > 0.2 else -(flat * Vector3(0, 0, -1))
@@ -267,7 +270,7 @@ func _physics_process(delta: float) -> void:
 	_pose(hv, sprinting, delta)
 
 	# weapons
-	if control:
+	if control and not busy:
 		if input.select >= 0:
 			arsenal.select(input.select)
 		if input.swap:
@@ -466,6 +469,38 @@ func fall() -> void:
 	died.emit()
 
 
+## Hurt too badly to stand: on the knees, holding on.
+func collapse() -> void:
+	animator.learn_injuries()
+	animator.direct(&"down")
+	animator.player.queue(&"downed")
+	_socket.visible = false
+
+
+## Nobody came in time.
+func bleed_out() -> void:
+	animator.direct(&"bleed_out")
+
+
+## Kneels and works on whoever is at that spot, or stops.
+func tend(on: bool, at := Vector3.ZERO) -> void:
+	if on == busy:
+		return
+	busy = on
+	_socket.visible = not on
+	if on:
+		_combat = 0.0
+		arsenal.reloading = 0.0
+		animator.cancel_reload()
+		animator.learn_injuries()
+		animator.direct(&"tend", 0.2)
+		if at.distance_to(global_position) > 0.2:
+			_body_yaw = atan2(at.x - global_position.x, at.z - global_position.z)
+			_model.rotation.y = _body_yaw
+	elif alive:
+		animator.revive()
+
+
 ## Back on their feet somewhere else with a fresh kit.
 func revive(at: Vector3, facing: float, protect: float, fresh := true, share := 1.0) -> void:
 	global_position = at
@@ -487,6 +522,8 @@ func revive(at: Vector3, facing: float, protect: float, fresh := true, share := 
 	if fresh:
 		arsenal.restock()
 	animator.revive()
+	busy = false
+	_socket.visible = true
 	reset_physics_interpolation()
 	health_changed.emit(health, max_health)
 
@@ -500,6 +537,10 @@ func celebrate() -> void:
 
 # ------------------------------------------------------------ camera
 func _process(delta: float) -> void:
+	if control and not alive and local:              # someone on the ground can still look around
+		yaw -= input.look.x
+		pitch = clampf(pitch - input.look.y, -0.6, 0.5)
+		input.look = Vector2.ZERO
 	if control and alive and local:
 		var slow := 1.0
 		if Settings.aim_assist and match_ref and match_ref.is_on_target:
@@ -523,7 +564,7 @@ func _process(delta: float) -> void:
 	kick -= k
 	pitch = clampf(pitch + k.y, -0.85, 0.8)
 	yaw += k.x * 0.5
-	_mod.weight = animator.aim_weight() if alive and control else 0.0
+	_mod.weight = animator.aim_weight() if alive and control and not busy else 0.0
 	_mod.pitch = pitch
 	_zoom = lerpf(_zoom, 1.0 if input.aim and control else (0.35 if _combat > 0.0 else 0.0), 1.0 - exp(-delta * 9.0))
 	if not local:

@@ -113,3 +113,14 @@ Godot Engine 4.7.2, MIT licence, https://godotengine.org/license. The licence no
 ## Commander's voice
 
 `voice_c*.ogg`: synthetic, made by `tools/build_voice.py` with Kokoro-82M (Apache-2.0), voices `am_michael` and `bf_emma`. No real person is imitated.
+
+## Survival radio and calls for help
+
+`voice_sv*.ogg` (English) and `voice_ar_sv*.ogg` (Arabic): synthetic, made by `tools/build_radio.py` with
+[Chatterbox Multilingual](https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX) by Resemble AI (MIT). The
+reference voices it follows are themselves synthetic (Kokoro-82M, Apache-2.0: `bf_emma`, `am_fenrir`, `am_onyx`), so no
+real person is imitated. Placeholder quality: checked by speech recognition, not yet by an Arabic-speaking listener.
+
+`rain_loop.ogg`: original, synthesised noise and drops. Shutter, lockers and rain (`zone_gate.gd`, `buy_point.gd`,
+`rain.gdshader`): original geometry over the CC0 surfaces and props listed above. The kneeling, wounded and bandaging
+poses are assembled in `player_animator.gd` from this project's own clips.

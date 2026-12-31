@@ -171,6 +171,12 @@ func on_floor(p: Vector3) -> Vector3:
 	return NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, p)
 
 
+## Whether one can walk from one place to the other. The floor inside closed containers counts as floor, but not as a way.
+func walkable(from: Vector3, to: Vector3) -> bool:
+	var path := NavigationServer3D.map_get_path(get_world_3d().navigation_map, from, to, true)
+	return path.size() > 1 and Vector2(path[-1].x - to.x, path[-1].z - to.z).length() < 0.6
+
+
 # ------------------------------------------------------------ hits
 ## Closest approach of a ray to a point: returns [distance along ray, miss distance]
 static func _ray_point(o: Vector3, d: Vector3, p: Vector3) -> Vector2:

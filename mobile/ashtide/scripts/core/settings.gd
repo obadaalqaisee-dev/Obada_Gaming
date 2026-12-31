@@ -44,6 +44,10 @@ var invert_y := false
 var music := 0.7
 var effects := 1.0
 var language := ""
+var voice_lang := ""          ## language of the voices on the radio, where both were recorded
+var radio_voice := true      ## hear the commander and Nora; their subtitles stay
+var mates := 2               ## friends beside you in survival
+var best_survival := 0       ## furthest wave
 var best_score := 0
 var best_wave := 0
 var wins := 0
@@ -82,6 +86,9 @@ func _ready() -> void:
 		quality = detect_quality()
 	if language == "":
 		language = "ar" if OS.get_locale_language() == "ar" else "en"
+	if voice_lang not in ["ar", "en"]:
+		voice_lang = language
+	mates = clampi(mates, 1, 3)
 	apply()
 
 
@@ -210,7 +217,7 @@ func buzz(ms: int) -> void:
 
 
 const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "device", "nick", "hero", "primary", "room", "show_fps", "brightness",
-	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
+	"invert_y", "music", "effects", "language", "voice_lang", "radio_voice", "mates", "best_survival", "best_score", "best_wave", "wins"]
 
 
 func load_file() -> void:

@@ -3,6 +3,7 @@ extends Control
 ## Title, settings, pause, perk choice and results. One screen is shown at a time.
 
 signal play
+signal survive                   ## start a survival match with Settings.mates
 signal story                     ## open the chapter list
 signal chapter(n: int)
 signal chosen(how: String)       ## "close" or "enter"
@@ -159,10 +160,10 @@ func title() -> void:
 	var sp := Control.new()
 	sp.custom_minimum_size.y = 12
 	v.add_child(sp)
-	var b := UIKit.button("STORY", true, 30)
+	var b := UIKit.button("SURVIVAL", true, 30)
 	b.custom_minimum_size = Vector2(360, 72)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.pressed.connect(func() -> void: story.emit())
+	b.pressed.connect(survival)
 	v.add_child(b)
 	var fr := UIKit.button("FRIENDS", false, 26)
 	fr.custom_minimum_size = Vector2(360, 62)
@@ -173,9 +174,9 @@ func title() -> void:
 	var rooms_row := HBoxContainer.new()
 	rooms_row.add_theme_constant_override("separation", 12)
 	v.add_child(rooms_row)
-	for a: Array in [["NIGHT", night], ["ROOMS", rooms.emit]]:
+	for a: Array in [["STORY", story.emit], ["NIGHT", night], ["ROOMS", rooms.emit]]:
 		var rb := UIKit.button(a[0], false, 22)
-		rb.custom_minimum_size = Vector2(174, 58)
+		rb.custom_minimum_size = Vector2(112, 58)
 		rb.pressed.connect(a[1])
 		rooms_row.add_child(rb)
 	var row := HBoxContainer.new()
@@ -284,6 +285,87 @@ func night() -> void:
 		play.emit())
 	v.add_child(gun_row())
 	_back_button(v, title)
+
+
+## Survival: how it goes, how many friends, start.
+func survival() -> void:
+	var v := _center(_open("survival", 0.82))
+	v.add_theme_constant_override("separation", 12)
+	v.add_child(UIKit.label("SURVIVAL", 40, UIKit.PALE, 900))
+	v.add_child(UIKit.label("SURVIVAL_D", 19, UIKit.EMBER, 600))
+	var pc := PanelContainer.new()
+	v.add_child(pc)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size.x = 860
+	list.add_theme_constant_override("separation", 6)
+	pc.add_child(list)
+	for i in 5:
+		list.add_child(UIKit.label("SV_HOW_%d" % (i + 1), 18, UIKit.PALE, 500, HORIZONTAL_ALIGNMENT_LEFT))
+	_choice(list, "SV_MATES", [1, 2, 3], ["1", "2", "3"], "mates")
+	_choice(list, "S_DIFF", Difficulty.LEVELS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "difficulty")
+	if Settings.best_survival > 0:
+		v.add_child(UIKit.label("%s  %d" % [tr("SV_BEST"), Settings.best_survival], 18, UIKit.DIM, 600))
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var go := UIKit.button("START_MATCH", true, 28)
+	go.pressed.connect(func() -> void:
+		Settings.save_file()
+		survive.emit())
+	row.add_child(go)
+	var b := UIKit.button("BACK", false, 22)
+	b.custom_minimum_size = Vector2(180, 62)
+	b.pressed.connect(title)
+	row.add_child(b)
+	_focus(go)
+
+
+func survival_result(won: bool, st: Dictionary) -> void:
+	var v := _center(_open("result", 0.70))
+	v.add_theme_constant_override("separation", 10)
+	v.add_child(UIKit.label("WIN" if won else ("LEFT_BEHIND" if st.crew_left else "LOSE"), 58, UIKit.GOOD if won else UIKit.BAD, 900))
+	v.add_child(UIKit.label("WIN_D" if won else ("LEFT_BEHIND_D" if st.crew_left else "SV_LOSE_D"), 20, UIKit.DIM, 500))
+	if st.best:
+		v.add_child(UIKit.label("NEW_BEST", 20, UIKit.EMBER, 800))
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 46)
+	v.add_child(top)
+	for a: Array in [["WAVE", str(st.wave)], ["KILLS", str(st.kills)], ["SV_ZONES", "%d / 3" % st.zones], ["TIME", ArenaHud.clock(st.time)]]:
+		var c := VBoxContainer.new()
+		c.add_child(UIKit.label(a[0], 16, UIKit.DIM))
+		var n := UIKit.number(26)
+		n.text = a[1]
+		c.add_child(n)
+		top.add_child(c)
+	var pc := PanelContainer.new()
+	v.add_child(pc)
+	var g := GridContainer.new()
+	g.columns = 7
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 4)
+	pc.add_child(g)
+	for k: String in ["C_NAME", "KILLS", "SV_REVIVES", "SV_DOWNS", "SV_EARNED", "SV_SPENT", "SV_GIVEN"]:
+		g.add_child(UIKit.label(k, 15, UIKit.DIM))
+	for r: Dictionary in st.crew:
+		var n := UIKit.label("%s%s" % [tr(r.name), " (%s)" % tr("YOU") if r.me else ""], 19, UIKit.EMBER if r.me else UIKit.PALE, 700, HORIZONTAL_ALIGNMENT_LEFT)
+		n.custom_minimum_size.x = 190
+		g.add_child(n)
+		for x: int in [r.kills, r.revives, r.downs, r.earned, r.spent, r.given]:
+			var l := UIKit.number(18, UIKit.PALE if r.me else UIKit.DIM)
+			l.text = str(x)
+			g.add_child(l)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	for a: Array in [["RESTART", restart, true], ["MENU", to_menu, false]]:
+		var b := UIKit.button(a[0], a[2])
+		b.pressed.connect(func() -> void: (a[1] as Signal).emit())
+		row.add_child(b)
+		if a[2]:
+			_focus(b)
 
 
 func gun_row() -> Control:
@@ -554,6 +636,8 @@ func settings(back: Callable) -> void:
 	_slider(list, "S_BUTTONS", 0.8, 1.35, "button_scale")
 	_slider(list, "S_MUSIC", 0.0, 1.0, "music")
 	_slider(list, "S_SFX", 0.0, 1.0, "effects")
+	_choice(list, "S_RADIO", [true, false], ["ON", "OFF"], "radio_voice")
+	_choice(list, "S_VOICE", ["ar", "en"], ["العربية", "English"], "voice_lang")
 	_choice(list, "S_MUTE", [true, false], ["ON", "OFF"], "muted")
 	_choice(list, "S_INTRO", [true, false], ["ON", "OFF"], "play_intro")
 	_choice(list, "S_SHOWFPS", [true, false], ["ON", "OFF"], "show_fps")
