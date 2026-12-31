@@ -15,7 +15,6 @@ var beat := ""             ## current part, for tests and tools
 var _t := 0.0
 var _cam: Camera3D
 var _black: ColorRect
-var _hint: Label
 var _line: Label
 var _name: MeshInstance3D
 var _mat: ShaderMaterial
@@ -58,12 +57,6 @@ func _ready() -> void:
 	_line.offset_top = 150
 	_line.modulate.a = 0.0
 	layer.add_child(_line)
-	_hint = UIKit.label("SKIP", 17, UIKit.DIM, 500)
-	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_hint.offset_top = -52
-	_hint.offset_bottom = -20
-	_hint.modulate.a = 0.0
-	layer.add_child(_hint)
 	_loop = AudioStreamPlayer.new()
 	_loop.stream = Sfx.loop(&"dread_loop")
 	_loop.bus = &"Effects"
@@ -179,8 +172,7 @@ func _script() -> void:
 		[0.0, func() -> void:
 			beat = "name"
 			_tw().tween_property(_loop, "volume_db", -14.0, 2.0)
-			_tw().tween_property(_black, "modulate:a", 0.0, 2.2)
-			_tw().tween_property(_hint, "modulate:a", 0.8, 0.8).set_delay(0.8)],
+			_tw().tween_property(_black, "modulate:a", 0.0, 2.2)],
 		[0.5, func() -> void: Sfx.play(&"name_swell", -3.0)],
 		[1.5, func() -> void:
 			_tw().tween_method(func(v: float) -> void: _mat.set_shader_parameter("reveal", v), -0.3, 1.4, 2.7).set_trans(Tween.TRANS_SINE)],
@@ -192,7 +184,6 @@ func _script() -> void:
 			_loop.volume_db = -60.0
 			world.harbor.ambience_level(-60.0)
 			_tw().tween_property(_line, "modulate:a", 0.0, 0.25)
-			_tw().tween_property(_hint, "modulate:a", 0.0, 0.4)
 			_tw().tween_method(func(v: float) -> void: _mat.set_shader_parameter("crumble", v), 0.0, 1.0, 1.3)
 			for i in 5:
 				world.fx.burst("ember", _name.position + Vector3(-2.6 + i * 1.3, 0, -0.2), Vector3.UP)],
@@ -350,7 +341,6 @@ func finish() -> void:
 	_cues.clear()
 	_clear_ghosts()
 	_black.modulate.a = 1.0
-	_hint.visible = false
 	_line.visible = false
 	_loop.stop()
 	Sfx.hush()

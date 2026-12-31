@@ -5,6 +5,7 @@ var game: GameWorld
 var session: MatchSession                           ## LocalSession on one phone, LanSession with friends
 var opening: Node                 ## Opening or Quarrel while one plays
 var _warmed := {}                 ## enemies, and each map, prepared once behind the black screen
+var _x: Button                    ## the only way past a scene
 var _wait: LoadingScreen          ## pictures, bar and tips while files are read or a map is built
 var _just_seen := false                             ## the launch already played the first scene
 var _chapter := -1                                  ## story chapter being played, -1 outside the story
@@ -35,6 +36,7 @@ func _ready() -> void:
 	ui.add_child(_fade)
 	_wait = LoadingScreen.new()
 	_fade.add_child(_wait)
+	_make_x()
 	hud.pause_requested.connect(_pause)
 	_use(LocalSession.new())
 	menus.open_shared.connect(_open_shared)
@@ -96,6 +98,9 @@ func _ready() -> void:
 		_quick()
 	elif Settings.play_intro and "--no-intro" not in _args:
 		await _opening(Opening.create, true)
+	elif Settings.launch_story and "--no-intro" not in _args:      # the opening can be switched off, the story cannot
+		await _opening(_story())
+		_just_seen = true
 	else:
 		await _title()
 
@@ -185,6 +190,35 @@ func _opening(scene: Callable, with_story := false) -> void:
 	_busy = false
 
 
+## Scenes play to the end unless this is pressed: a tap elsewhere, a key or the back button does nothing.
+func _make_x() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 60                             # above the scenes' own black bars and text
+	add_child(layer)
+	_x = Button.new()
+	_x.visible = false
+	_x.focus_mode = Control.FOCUS_NONE
+	_x.layout_direction = Control.LAYOUT_DIRECTION_LTR      # the same corner in both languages
+	_x.add_theme_stylebox_override("normal", UIKit.box(Color(0.02, 0.03, 0.045, 0.62), 32, Color(1, 1, 1, 0.45), 2))
+	_x.add_theme_stylebox_override("hover", UIKit.box(Color(0.10, 0.11, 0.13, 0.85), 32, UIKit.EMBER, 2))
+	_x.add_theme_stylebox_override("pressed", UIKit.box(UIKit.EMBER, 32, UIKit.EMBER, 2))
+	layer.add_child(_x)
+	_x.draw.connect(func() -> void:
+		var c := _x.size * 0.5
+		for d: Vector2 in [Vector2(11, 11), Vector2(11, -11)]:
+			_x.draw_line(c - d, c + d, UIKit.PALE, 4.5, true))
+	_x.visibility_changed.connect(func() -> void:
+		var s := UIKit.safe_insets(_x)
+		_x.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		_x.offset_left = -88.0 - s.z
+		_x.offset_right = -24.0 - s.z
+		_x.offset_top = 22.0 + s.y
+		_x.offset_bottom = 86.0 + s.y)
+	_x.pressed.connect(func() -> void:
+		if opening:
+			opening.skip())
+
+
 ## The owner's film when there is one, the acted scene until then.
 func _story() -> Callable:
 	return StoryVideo.create if StoryVideo.present() else Quarrel.create
@@ -195,7 +229,10 @@ func _play_scene(scene: Node, stage: GameWorld) -> void:
 	stage.player.control = false
 	stage.add_child(scene)
 	_fade.modulate.a = 0.0                     # scenes bring their own black
+	_x.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await scene.finished
+	_x.visible = false
 	_fade.modulate.a = 1.0
 	scene.queue_free()
 	opening = null
@@ -579,8 +616,7 @@ func _result(won: bool, stats: Dictionary) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	var press := (e is InputEventScreenTouch or e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton) and e.is_pressed()
 	if opening:
-		if press:
-			opening.skip()
+		if press:                                # see _make_x
 			get_viewport().set_input_as_handled()
 		return
 	if game and game.in_intro() and hud.visible and press:
@@ -612,7 +648,7 @@ func _notification(what: int) -> void:
 			Ashen.clear_stock()
 		NOTIFICATION_WM_GO_BACK_REQUEST: 
 			if opening:
-				opening.skip()
+				pass
 			elif menus and menus.current() == "title":
 				get_tree().quit()
 			elif menus:

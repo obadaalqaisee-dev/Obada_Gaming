@@ -37,6 +37,7 @@ func _ready() -> void:
 	Settings.adaptive = false
 	Settings.auto_quality = false
 	Settings.play_intro = false
+	Settings.launch_story = false
 	Settings.calm_scares = true                  # no lightning by chance
 	var a := OS.get_cmdline_user_args()
 	dir = a[0]

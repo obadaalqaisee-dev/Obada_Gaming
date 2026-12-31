@@ -105,10 +105,6 @@ func _ready() -> void:
 	_card.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_card.modulate.a = 0.0
 	layer.add_child(_card)
-	var hint := UIKit.label("SKIP", 16, UIKit.DIM, 500)
-	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	hint.offset_top = -44
-	layer.add_child(hint)
 	_voice = AudioStreamPlayer.new()
 	_voice.bus = &"Effects"
 	_voice.volume_db = 3.0

@@ -18,6 +18,7 @@ func _ready() -> void:
 	Settings.persist = false
 	Sfx.silent = Engine.max_fps == 0 or OS.get_cmdline_args().has("--fixed-fps")
 	Settings.play_intro = false
+	Settings.launch_story = false
 	Settings.seen_story = true
 	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
@@ -555,7 +556,12 @@ func test_story() -> void:
 	add_child(main)
 	await _boot(main)
 	await _wait(2.0)
+	check(main._x.is_visible_in_tree(), "the X is there")
 	main._unhandled_input(_tap())
+	main.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _wait(0.5)
+	check(main.opening is Opening, "a tap or the back button skips nothing")
+	main._x.pressed.emit()
 	await _wait(0.5)
 	check(main.opening is Quarrel or main.opening is StoryVideo, "the story follows the first opening")
 	if main.opening is Quarrel:
@@ -570,7 +576,23 @@ func test_story() -> void:
 	for i in range(1, 7):
 		check(Sfx.stream(StringName("voice_q%d" % i)) != null, "line %d is voiced" % i)
 	check(main.menus.current() == "title" and main.game == null and get_viewport().disable_3d, "then the title, with no world left behind it")
+	check(not main._x.visible, "and no X on the menu")
 	Settings.play_intro = false
+	Settings.launch_story = true
+	var again: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(again)
+	await _boot(again)
+	await _wait(1.0)
+	check(again.opening is Quarrel or again.opening is StoryVideo, "without the opening the story still plays")
+	again._unhandled_input(_tap())
+	await _wait(0.3)
+	check(again.opening != null, "and is not skipped by a tap")
+	again._x.pressed.emit()
+	await _wait(2.0)
+	check(again.menus.current() == "title", "the X skips it")
+	again.queue_free()
+	Settings.launch_story = false
+	await get_tree().process_frame
 	main.menus.play.emit()
 	await _wait(1.5)
 	check(main.opening == null and main.game.in_intro(), "the night is not delayed by it")
@@ -589,10 +611,10 @@ func test_rooms() -> void:
 	await _boot(main)
 	await _wait(2.0)
 	check(main.opening != null and main.menus.current() == "", "the opening plays at launch")
-	main._unhandled_input(_tap())
+	main._x.pressed.emit()
 	await _wait(0.6)
 	check(main.opening is StoryScene or main.opening is StoryVideo, "a tap skips to the story")
-	main._unhandled_input(_tap())
+	main._x.pressed.emit()
 	await _wait(1.5)
 	check(main.opening == null and main.menus.current() == "title", "another tap reaches the title")
 	main.menus.rooms.emit()
@@ -801,7 +823,7 @@ func test_campaign() -> void:
 	for n in 2:
 		await _wait(1.2)
 		if main.opening:
-			main._unhandled_input(_tap())
+			main._x.pressed.emit()
 		await _wait(6.5)
 		check(main.game is ArenaMatch and main.game.config.mode == ["tdm", "domination"][n] and main.game.player.look == "faris", "chapter %d is the crews' war" % (n + 1))
 		main.game.rules._finish(false)
@@ -811,7 +833,7 @@ func test_campaign() -> void:
 	for n in [2, 3]:
 		await _wait(1.6)
 		check(main.opening != null, "chapter %d starts with a scene" % (n + 1))
-		main._unhandled_input(_tap())
+		main._x.pressed.emit()
 		await _wait(1.5)
 		var m: Match = main.game
 		check(m.story == ["night", "finale"][n - 2] and m.partner != null and m.player.control, "then the two of them fight")
@@ -827,7 +849,7 @@ func test_campaign() -> void:
 		if n == 2:
 			check(main.menus.current() == "result" and Settings.chapter == 3, "the night opens the last chapter")
 			main.menus.next.emit()
-	main._unhandled_input(_tap())
+	main._x.pressed.emit()
 	await _wait(2.5)
 	check(main.menus.current() == "choice", "the question at the gate")
 	main._back()
@@ -835,7 +857,7 @@ func test_campaign() -> void:
 	main.menus.chosen.emit("enter")
 	await _wait(1.5)
 	check(main.opening is LastGate and main.opening.ending == "enter", "the answer decides the ending")
-	main._unhandled_input(_tap())
+	main._x.pressed.emit()
 	await _wait(3.0)
 	check(main.menus.current() == "credits" and Settings.chapter == 4 and main._chapter == -1, "credits, and the story stays open")
 	Settings.hero = "faris"

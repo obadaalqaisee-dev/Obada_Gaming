@@ -13,6 +13,7 @@ func _ready() -> void:
 			Settings.language = x.get_slice("=", 1)
 		if x.begins_with("--quality="):
 			Settings.quality = x.get_slice("=", 1)
+	Settings.launch_story = false
 	Settings.play_intro = what.begins_with("opening")
 	Settings.calm_scares = what == "opening-calm"
 	Settings.apply()

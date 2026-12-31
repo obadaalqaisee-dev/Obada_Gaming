@@ -27,6 +27,7 @@ func _until(f: Callable, limit := 20.0) -> bool:
 func _ready() -> void:
 	Settings.persist = false
 	Settings.play_intro = false
+	Settings.launch_story = false
 	Engine.max_fps = 60
 	role = OS.get_cmdline_user_args()[0]
 	if OS.get_environment("WRATH_DIAL") != "" and role == "guest":
