@@ -127,7 +127,7 @@ func _sky_and_light() -> void:
 	environment.sky_rotation = Vector3(0, PI, 0)      # burning city behind the warehouse, moon over the sea
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.42, 0.47, 0.56)
-	environment.ambient_light_energy = 1.0
+	environment.ambient_light_energy = 0.35 if Settings.forward_plus() else 1.0      # Forward+ keeps ambient inside the probe, Mobile drops it
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	environment.tonemap_exposure = 1.12
@@ -140,6 +140,11 @@ func _sky_and_light() -> void:
 	environment.fog_sun_scatter = 0.1
 	environment.fog_height = 0.6
 	environment.fog_height_density = 0.09
+	environment.ssao_radius = 1.2
+	environment.ssao_intensity = 2.4
+	environment.volumetric_fog_density = 0.006
+	environment.volumetric_fog_albedo = Color(0.55, 0.6, 0.68)
+	environment.volumetric_fog_length = 48.0
 	environment.glow_intensity = 0.55
 	environment.glow_bloom = 0.04
 	environment.glow_hdr_threshold = 1.05
@@ -599,6 +604,10 @@ func apply_quality() -> void:
 	sun.shadow_enabled = p.shadow > 0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if p.shadow >= 2048 else DirectionalLight3D.SHADOW_ORTHOGONAL
 	environment.glow_enabled = p.glow
+	if Settings.forward_plus():
+		environment.ssao_enabled = p.ssao
+		environment.ssr_enabled = p.ssr
+		environment.volumetric_fog_enabled = p.volumetric
 	environment.tonemap_exposure = 1.3 * Settings.brightness
 	_probe.visible = p.probe
 	_ash.amount = maxi(24, int(110 * p.particles))

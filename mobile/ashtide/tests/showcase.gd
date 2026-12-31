@@ -2,6 +2,11 @@ extends Node
 ## Close-up line-up of characters and weapons for art checks: godot res://tests/showcase.tscn -- <out prefix>
 func _ready() -> void:
 	var out := OS.get_cmdline_user_args()[0]
+	Settings.persist = false
+	for x in OS.get_cmdline_user_args():
+		if x.begins_with("--quality="):
+			Settings.quality = x.get_slice("=", 1)
+	Settings.apply()
 	var m := Match.new()
 	add_child(m)
 	m.set_physics_process(false)

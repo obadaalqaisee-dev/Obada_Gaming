@@ -140,7 +140,19 @@ func _result(won: bool, stats: Dictionary) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if game and game.in_intro() and hud.visible and (e is InputEventScreenTouch or e is InputEventKey or e is InputEventMouseButton) and e.is_pressed():
 		game.skip()
-	if e.is_action_pressed(&"ui_cancel"):
+	if e is InputEventKey and e.pressed and not e.echo and Settings.desktop() and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)):
+		Settings.toggle_fullscreen()
+		if menus.current() == "settings":
+			menus.settings(menus._back)
+		return
+	if e is InputEventJoypadButton:
+		if not e.pressed:
+			return
+		if e.button_index == JOY_BUTTON_START and menus.current() in ["", "pause"]:
+			_back()
+		elif e.button_index == JOY_BUTTON_B and menus.current() != "":      # in play, B dodges
+			_back()
+	elif e.is_action_pressed(&"ui_cancel"):
 		_back()
 
 
@@ -161,5 +173,5 @@ func _notification(what: int) -> void:
 			elif menus:
 				_back()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
-			if OS.has_feature("mobile") and hud and hud.visible:
+			if not OS.has_feature("web") and hud and hud.visible and "--autoplay" not in _args:
 				_pause()

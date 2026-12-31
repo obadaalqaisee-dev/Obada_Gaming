@@ -133,7 +133,15 @@ func title() -> void:
 	v.add_child(sp2)
 	if Settings.best_score > 0:
 		v.add_child(UIKit.label("%s   %s" % [tr("BEST"), Hud._group(Settings.best_score)], 20, UIKit.PALE, 600, start))
-	v.add_child(UIKit.label("HOWTO", 16, UIKit.DIM, 500, start))
+	if Settings.desktop():
+		var q := UIKit.button("QUIT", false, 22)
+		q.custom_minimum_size = Vector2(174, 56)
+		q.pressed.connect(func() -> void: get_tree().quit())
+		row.add_child(q)
+		for k: String in ["HOWTO_PC", "HOWTO_PC2"]:
+			v.add_child(UIKit.label(k, 17, UIKit.DIM, 500, start))
+	else:
+		v.add_child(UIKit.label("HOWTO", 16, UIKit.DIM, 500, start))
 	_focus(b)
 
 
@@ -153,6 +161,9 @@ func settings(back: Callable) -> void:
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 10)
 	sc.add_child(list)
+	var pc_ui := Settings.desktop()
+	if pc_ui:
+		_choice(list, "S_FULL", [true, false], ["ON", "OFF"], "fullscreen")
 	_choice(list, "S_QUALITY", Settings.PRESETS, ["Q_low", "Q_medium", "Q_high", "Q_ultra"], "quality")
 	var hs := Settings.available_heights()
 	var names: Array = []
@@ -160,17 +171,22 @@ func settings(back: Callable) -> void:
 		names.append("RES_AUTO" if h == 0 else ("4K" if h == 2160 else "%dp" % h))
 	_choice(list, "S_RES", hs, names, "height")
 	if 2160 in hs:
-		var w := UIKit.label("S_4K_WARN", 16, UIKit.EMBER, 500)
+		var w := UIKit.label("S_4K_WARN_PC" if pc_ui else "S_4K_WARN", 16, UIKit.EMBER, 500)
 		w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		list.add_child(w)
-	_choice(list, "S_FPS", [30, 60, 90, 120], ["30", "60", "90", "120"], "fps_cap")
-	_choice(list, "S_ADAPT", [true, false], ["ON", "OFF"], "adaptive")
+	if pc_ui:
+		_choice(list, "S_FPS", [60, 120, 144, 240, 0], ["60", "120", "144", "240", "FPS_FREE"], "fps_cap")
+		_choice(list, "S_VSYNC", [true, false], ["ON", "OFF"], "vsync")
+	else:
+		_choice(list, "S_FPS", [30, 60, 90, 120], ["30", "60", "90", "120"], "fps_cap")
+	_choice(list, "S_ADAPT_PC" if pc_ui else "S_ADAPT", [true, false], ["ON", "OFF"], "adaptive")
 	_slider(list, "S_BRIGHT", 0.6, 1.8, "brightness")
 	_slider(list, "S_SENS", 0.3, 2.5, "sensitivity")
 	_choice(list, "S_ASSIST", [true, false], ["ON", "OFF"], "aim_assist")
 	_choice(list, "S_AUTO", [true, false], ["ON", "OFF"], "auto_fire")
 	_choice(list, "S_INV", [true, false], ["ON", "OFF"], "invert_y")
-	_choice(list, "S_VIB", [true, false], ["ON", "OFF"], "vibration")
+	if not pc_ui:
+		_choice(list, "S_VIB", [true, false], ["ON", "OFF"], "vibration")
 	_slider(list, "S_MUSIC", 0.0, 1.0, "music")
 	_slider(list, "S_SFX", 0.0, 1.0, "effects")
 	_choice(list, "S_SHOWFPS", [true, false], ["ON", "OFF"], "show_fps")
@@ -242,6 +258,9 @@ func pause() -> void:
 		v.add_child(b)
 		if a[2]:
 			_focus(b)
+	if Settings.desktop():
+		for k: String in ["HOWTO_PC", "HOWTO_PC2"]:
+			v.add_child(UIKit.label(k, 17, UIKit.DIM, 500))
 
 
 func perk(ids: Array[String]) -> void:
@@ -271,6 +290,16 @@ func perk(ids: Array[String]) -> void:
 		var d := UIKit.label("PERK_%s_D" % id, 18, UIKit.PALE, 500)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(d)
+		if Settings.desktop():
+			var n := UIKit.number(18, UIKit.DIM)
+			n.text = str(i + 1)
+			box.add_child(n)
+			var ev := InputEventKey.new()
+			ev.physical_keycode = (KEY_1 + i) as Key
+			var sc := Shortcut.new()
+			sc.events = [ev]
+			b.shortcut = sc
+			b.shortcut_in_tooltip = false
 		b.add_child(box)
 		h.add_child(b)
 		if i == 0:

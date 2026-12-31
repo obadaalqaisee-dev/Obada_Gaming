@@ -7,16 +7,19 @@ const PATH := "user://settings.cfg"
 const PRESETS := ["low", "medium", "high", "ultra"]
 ## Internal 3D heights (short side of the screen, in pixels). 2160 is only offered on 4K panels.
 const HEIGHTS := [540, 720, 900, 1080, 1440, 2160]
+## ssao, volumetric and ssr need the Forward+ renderer, so only desktop shows them.
 const TABLE := {
-	"low": {"height": 720, "shadow": 0, "msaa": 0, "glow": false, "particles": 0.35, "alive": 10, "lights": 3, "probe": false, "lod": 3.0, "beams": false},
-	"medium": {"height": 900, "shadow": 1024, "msaa": 0, "glow": true, "particles": 0.65, "alive": 13, "lights": 6, "probe": true, "lod": 2.0, "beams": true},
-	"high": {"height": 1080, "shadow": 2048, "msaa": 1, "glow": true, "particles": 1.0, "alive": 16, "lights": 12, "probe": true, "lod": 1.2, "beams": true},
-	"ultra": {"height": 1440, "shadow": 4096, "msaa": 2, "glow": true, "particles": 1.3, "alive": 20, "lights": 16, "probe": true, "lod": 0.8, "beams": true},
+	"low": {"height": 720, "shadow": 0, "msaa": 0, "glow": false, "particles": 0.35, "alive": 10, "lights": 3, "probe": false, "lod": 3.0, "beams": false, "ssao": false, "ssr": false, "volumetric": false},
+	"medium": {"height": 900, "shadow": 1024, "msaa": 0, "glow": true, "particles": 0.65, "alive": 13, "lights": 6, "probe": true, "lod": 2.0, "beams": true, "ssao": false, "ssr": false, "volumetric": false},
+	"high": {"height": 1080, "shadow": 2048, "msaa": 1, "glow": true, "particles": 1.0, "alive": 16, "lights": 12, "probe": true, "lod": 1.2, "beams": true, "ssao": true, "ssr": false, "volumetric": false},
+	"ultra": {"height": 1440, "shadow": 4096, "msaa": 2, "glow": true, "particles": 1.3, "alive": 20, "lights": 16, "probe": true, "lod": 0.8, "beams": true, "ssao": true, "ssr": true, "volumetric": true},
 }
 
 var quality := ""
 var height := 0              ## 0 follows the preset
-var fps_cap := 60
+var fps_cap := 60           ## 0 is unlimited (desktop only)
+var fullscreen := true       ## desktop only, like vsync
+var vsync := true
 var adaptive := true
 var sensitivity := 1.0
 var auto_fire := false
@@ -43,12 +46,29 @@ var _warm := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if desktop():
+		fps_cap = 0
+		aim_assist = false       # a mouse does not need it; gamepad players can switch it on
 	load_file()
+	if "--windowed" in OS.get_cmdline_user_args():
+		fullscreen = false
+		persist = false
+	if desktop():
+		get_window().min_size = Vector2i(960, 540)
+	get_window().size_changed.connect(_rescale)
 	if quality not in PRESETS:
 		quality = detect_quality()
 	if language == "":
 		language = "ar" if OS.get_locale_language() == "ar" else "en"
 	apply()
+
+
+func desktop() -> bool:
+	return not OS.has_feature("mobile") and not OS.has_feature("web")
+
+
+func forward_plus() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
 
 func preset() -> Dictionary:
@@ -75,7 +95,10 @@ func target_height() -> int:
 
 
 func detect_quality() -> String:
-	if not OS.has_feature("mobile"):
+	if desktop():
+		match RenderingServer.get_video_adapter_type():
+			RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU: return "medium"
+			RenderingDevice.DEVICE_TYPE_CPU: return "low"
 		return "high"
 	var gpu := RenderingServer.get_video_adapter_name().to_lower()
 	var ram_gb: float = float(OS.get_memory_info().get("physical", 0)) / 1073741824.0
@@ -101,15 +124,13 @@ func detect_quality() -> String:
 func apply() -> void:
 	Engine.max_fps = fps_cap
 	TranslationServer.set_locale(language)
-	scale_now = base_scale()
-	_ceiling = 1.0
-	_good = 0.0
-	_warm = 0.0
+	_apply_window()
+	_rescale()
 	var vp := get_viewport()
 	var p := preset()
 	vp.msaa_3d = p.msaa as Viewport.MSAA
 	vp.mesh_lod_threshold = p.lod
-	vp.scaling_3d_scale = scale_now
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if forward_plus() else Viewport.SCALING_3D_MODE_BILINEAR
 	RenderingServer.directional_shadow_atlas_set_size(maxi(256, p.shadow), true)
 	for b: Array in [["Music", music], ["Effects", effects]]:
 		var i := AudioServer.get_bus_index(b[0])
@@ -117,6 +138,40 @@ func apply() -> void:
 			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(0.0001, b[1])))
 			AudioServer.set_bus_mute(i, b[1] <= 0.01)
 	changed.emit()
+
+
+func _apply_window() -> void:
+	if not desktop() or DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor():
+		return
+	var w := get_window()
+	var full := w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+	if full != fullscreen:
+		w.mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+
+
+func toggle_fullscreen() -> void:
+	fullscreen = not fullscreen
+	_apply_window()
+	save_file()
+
+
+## The 3D scale is relative to the window, so it is worked out again whenever that changes.
+func _rescale() -> void:
+	scale_now = base_scale()
+	_ceiling = 1.0
+	_good = 0.0
+	_warm = 0.0
+	get_viewport().scaling_3d_scale = scale_now
+
+
+## Frame rate the governor defends. A cap the screen or a desktop user cannot need must not cost resolution.
+func _goal_fps() -> float:
+	var f := float(fps_cap if fps_cap > 0 else 60)
+	if desktop():
+		f = minf(f, 60.0)
+	var hz := DisplayServer.screen_get_refresh_rate()
+	return minf(f, hz) if hz > 1.0 else f
 
 
 func base_scale() -> float:
@@ -137,7 +192,7 @@ func _process(delta: float) -> void:
 	_warm += 1.0
 	if _warm < 4.0:
 		return
-	var goal := 1000.0 / float(fps_cap if fps_cap > 0 else 60)
+	var goal := 1000.0 / _goal_fps()
 	var base := base_scale()
 	var ratio := scale_now / base
 	if ms > goal * 1.15:
@@ -163,7 +218,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "fullscreen", "vsync", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 

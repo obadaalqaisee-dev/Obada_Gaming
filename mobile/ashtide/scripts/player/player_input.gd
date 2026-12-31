@@ -4,6 +4,8 @@ extends RefCounted
 
 var move := Vector2.ZERO        ## x right, y forward, length 0..1
 var look := Vector2.ZERO        ## radians this frame, consumed by the player
+var sprint := true             ## the keyboard clears this unless Shift is held
+var rush := false              ## Shift held: lower the weapon at once and run
 var fire := false
 var aim := false
 var reload := false             ## edge flags are cleared after use

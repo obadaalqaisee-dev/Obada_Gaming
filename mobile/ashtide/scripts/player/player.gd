@@ -170,9 +170,11 @@ func _physics_process(delta: float) -> void:
 	var firing := control and (input.fire or _auto)
 	if firing or input.aim:
 		_combat = 1.1
+	elif input.rush and mv.y > -0.2:
+		_combat = 0.0
 	if arsenal.reloading > 0.0:
 		_combat = maxf(_combat, 0.25)
-	var sprinting := mv.length() > 0.93 and _combat <= 0.0 and mv.y > -0.2
+	var sprinting := input.sprint and mv.length() > 0.93 and _combat <= 0.0 and mv.y > -0.2
 	var top := (SPRINT if sprinting else JOG * (0.72 if input.aim else 1.0)) * speed_mult
 	if mv.y < -0.3 and _combat > 0.0:
 		top *= 0.78

@@ -225,6 +225,7 @@ func test_ui() -> void:
 	send.call(1, c._at(c._btns[0]), false)
 	await _wait(0.2)
 	check(main.game.player.input.move == Vector2.ZERO and not main.game.player.input.fire, "lifting fingers stops input")
+	await _desktop_input(main, c)
 	main._pause()
 	check(get_tree().paused and main.menus.current() == "pause", "pause works")
 	main.menus.restart.emit()
@@ -232,3 +233,65 @@ func test_ui() -> void:
 	check(not get_tree().paused and main.game.kills == 0 and main.game.player.alive, "restart gives a fresh match")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Keyboard, mouse and gamepad as the operating system would deliver them.
+func _desktop_input(main: Node, c: TouchControls) -> void:
+	var p: Player = main.game.player
+	var key := func(k: Key, down: bool) -> void:
+		var e := InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+	c.visible_touch = false
+	p.health = p.max_health
+	await _wait(1.4)
+	key.call(KEY_D, true)
+	await _wait(0.3)
+	check(p.input.move.x > 0.9 and not p.input.sprint, "WASD walks without Shift")
+	key.call(KEY_SHIFT, true)
+	await _wait(0.1)
+	check(p.input.sprint, "Shift sprints")
+	p._combat = 1.0
+	await _wait(0.05)
+	check(p._combat <= 0.0, "Shift runs straight after a fight")
+	key.call(KEY_SHIFT, false)
+	key.call(KEY_D, false)
+	var y0 := p.input.look.x
+	c.set_process(false)
+	p.set_process(false)
+	for d: float in [10.0, 100.0]:
+		p.input.look = Vector2.ZERO
+		c._look_by(Vector2(d, 0) * TouchControls.MOUSE)
+		check(is_equal_approx(p.input.look.x, d * TouchControls.MOUSE * Settings.sensitivity), "mouse aim is linear")
+	p.input.look = Vector2(y0, 0)
+	c.set_process(true)
+	p.set_process(true)
+	var pad := func(b: JoyButton) -> void:
+		for down: bool in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = b
+			e.pressed = down
+			Input.parse_input_event(e)
+		await _wait(0.1)
+	await pad.call(JOY_BUTTON_B)
+	check(not get_tree().paused, "B dodges without pausing")
+	await pad.call(JOY_BUTTON_START)
+	check(get_tree().paused and main.menus.current() == "pause", "Start pauses")
+	await pad.call(JOY_BUTTON_B)
+	check(not get_tree().paused, "B leaves the pause menu")
+	key.call(KEY_ESCAPE, true)
+	key.call(KEY_ESCAPE, false)
+	await _wait(0.1)
+	check(get_tree().paused, "Esc pauses")
+	main._resume()
+	var got := [""]
+	main.menus.perk_chosen.connect(func(id: String) -> void: got[0] = id, CONNECT_ONE_SHOT)
+	main.menus.perk(["DAMAGE", "LEECH", "BLAST"] as Array[String])
+	await _wait(0.1)
+	key.call(KEY_2, true)
+	key.call(KEY_2, false)
+	await _wait(0.1)
+	check(got[0] == "LEECH", "number keys pick an upgrade")
+	main.menus.close()

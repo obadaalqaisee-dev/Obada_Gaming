@@ -186,7 +186,7 @@ func _process(delta: float) -> void:
 	var playing := m.player.control
 	for k: String in ["weapon", "ammo", "reserve", "wave", "left", "obj", "hp", "score"]:
 		_l[k].visible = playing
-	_pause.visible = playing
+	_pause.visible = playing and controls.visible_touch      # Esc and Start do this elsewhere
 	_pause.position = Vector2(size.x - s.z - 78, 18 + s.y)
 	var ac := Vector2(c.x, size.y - 58 - s.w * 0.5)
 	_place(_l.ammo, ac + Vector2(-46, 0), 200)
@@ -211,7 +211,7 @@ func _process(delta: float) -> void:
 	_sub.position = Vector2(c.x - _sub.size.x * 0.5, size.y - 168 - s.w)
 	var slot := m.player.arsenal.current()
 	var need := slot.rounds == 0 and m.player.arsenal.reloading <= 0.0 and playing
-	_l.hint.text = tr("NO_AMMO") if slot.reserve <= 0 and not slot.data.infinite_reserve else tr("RELOAD_HINT")
+	_l.hint.text = tr("NO_AMMO") if slot.reserve <= 0 and not slot.data.infinite_reserve else tr("RELOAD_HINT" if controls.visible_touch else "RELOAD_HINT_PC")
 	_l.hint.modulate.a = (0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.01)) if need else 0.0
 	if m.phase == Match.Phase.REST and m.wave >= -1 and not m._awaiting_perk:
 		_l.left.text = "%s  %d" % [tr("NEXT_IN"), ceili(m.rest_left)]

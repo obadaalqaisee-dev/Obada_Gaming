@@ -1,11 +1,13 @@
 class_name TouchControls
 extends Control
-## Floating stick on the left, look area on the right, and thumb-arc action buttons.
+## All player input. Touch: floating stick on the left, look area on the right, thumb-arc buttons.
+## Desktop: keyboard and mouse. Gamepads work everywhere.
 
 signal pause_pressed
 
 const LOOK := 0.0042
 const STICK := 92.0
+const MOUSE := 0.0015           ## radians per screen pixel; no acceleration, so aim is repeatable
 
 class Btn:
 	var id: String
@@ -39,7 +41,7 @@ var _last_cd := -1.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
-	visible_touch = OS.has_feature("mobile") or OS.has_feature("web") or "--touch" in OS.get_cmdline_user_args()
+	visible_touch = not Settings.desktop() or "--touch" in OS.get_cmdline_user_args()
 
 
 func reset() -> void:
@@ -76,7 +78,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_turn(e.relative * 0.55)
+		_look_by(e.screen_relative * MOUSE)
 	elif e is InputEventMouseButton:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			if e.pressed:
@@ -86,7 +88,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT: _mouse_fire = e.pressed
 			MOUSE_BUTTON_RIGHT: _mouse_aim = e.pressed
-			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN: input.swap = input.swap or e.pressed
+			MOUSE_BUTTON_WHEEL_DOWN: input.swap = input.swap or e.pressed
+			MOUSE_BUTTON_WHEEL_UP:
+				if e.pressed:
+					input.select = posmod(player.arsenal.index - 1, player.arsenal.slots.size())
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_R: input.reload = true
@@ -150,30 +155,46 @@ func _press(b: Btn) -> void:
 ## Finer steps for small movements, faster turns for flicks.
 func _turn(d: Vector2) -> void:
 	var gain := 0.75 + minf(d.length() * 0.022, 0.75)
-	var v := d * LOOK * Settings.sensitivity * gain * (0.62 if input.aim else 1.0)
+	_look_by(d * LOOK * gain)
+
+
+func _look_by(d: Vector2) -> void:
+	var v := d * Settings.sensitivity * (0.62 if input.aim else 1.0)
 	input.look += Vector2(v.x, v.y * (-1.0 if Settings.invert_y else 1.0))
+
+
+## Desktop play holds the pointer from the first frame; menus release it.
+func _grab_mouse() -> void:
+	if visible_touch or not is_visible_in_tree() or get_meta("bot", false) or not get_window().has_focus():
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _process(delta: float) -> void:
 	if input == null or player == null:
 		return
+	_grab_mouse()
 	if not player.control:
 		queue_redraw()
 		return
 	var m := Vector2(Input.get_axis(&"ui_left", &"ui_right"), Input.get_axis(&"ui_down", &"ui_up"))
 	var k := Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
-	if k != Vector2.ZERO:
+	var keys := k != Vector2.ZERO
+	if keys:
 		m = k
 	if _stick >= 0:
 		m = Vector2(_knob.x, -_knob.y) / STICK
 		m = Vector2.ZERO if m.length() < 0.14 else m
 	var pad := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 	if pad.length() > 0.16:
-		input.look += pad * pad.length() * delta * 3.0 * Settings.sensitivity
+		_look_by(pad * pad.length() * delta * 3.0)
 	if get_meta("bot", false):
 		return
 	input.move = m.limit_length(1.0)
+	input.rush = keys and _stick < 0 and Input.is_physical_key_pressed(KEY_SHIFT)
+	input.sprint = not keys or _stick >= 0 or Input.is_physical_key_pressed(KEY_SHIFT)
 	var firing := _mouse_fire or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.5
 	for b in _btns:
 		if b.id == "fire" and b.finger >= 0:
