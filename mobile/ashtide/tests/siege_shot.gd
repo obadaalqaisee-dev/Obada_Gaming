@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the survival mode: godot --fixed-fps 60 res://tests/siege_shot.tscn -- <out dir> [--lang=ar] [--quality=high] <what>...
-## what: menu hall shop fight yard power quay tug down tend result top. Frames in between run undrawn, which needs
+## what: menu hall shop fight yard power quay tug down tend result top; with --guard: menu post mend held lostpost. Frames in between run undrawn, which needs
 ## --fixed-fps and no GPU particles.
 
 var main: Node
@@ -45,6 +45,7 @@ func _ready() -> void:
 			Settings.language = x.get_slice("=", 1)
 		if x.begins_with("--quality="):
 			Settings.quality = x.get_slice("=", 1)
+	Settings.siege_mode = "defense" if "--guard" in a else "survival"
 	Settings.apply()
 	seed(5)
 	RenderingServer.render_loop_enabled = false
@@ -154,6 +155,33 @@ func _ready() -> void:
 					await _wait(3.0)
 				else:
 					await _wait(2.2)
+			"post":
+				p.arsenal.reset_kit(["pistol", "rifle"])
+				_place(p, Terminal.POWER + Vector3(3.2, 0.05, 4.6), 38)
+				m.wave = 2
+				m._start_wave(4)
+				for i in 5:
+					m._spawn(&"drifter" if i < 3 else &"sprinter", 0.0)
+					var e := m.alive[-1]
+					e.post = (m as DefenseMatch).post
+					e.global_position = Terminal.POWER + Vector3(-2.4 + i * 0.9, 0.05, -3.4 - (i % 2))
+				p.input.aim = false
+				await _wait(3.2)
+			"mend":
+				(m as DefenseMatch).post.health = 420.0
+				_place(p, Terminal.POWER + Vector3(1.9, 0.05, 1.0), 60, -0.2)
+				await _wait(0.5)
+				p.input.use = true
+				await _wait(2.0)
+			"held":
+				m.wave = 6
+				m.phase = Match.Phase.WAVE
+				(m as DefenseMatch)._held()
+				await _wait(3.0)
+				main.hud.visible = false
+			"lostpost":
+				(m as DefenseMatch).post.hurt(99999.0)
+				await _wait(8.0)
 			"result":
 				m.phase = Match.Phase.WAVE
 				m._leave(m.people.filter(func(q: Player) -> bool: return q.alive))
@@ -168,7 +196,7 @@ func _ready() -> void:
 				m._cine.look_at_from_position(Vector3(0, 60, -10), Vector3(0, 0, -10), Vector3(0, 0, -1))
 		await _snap(what)
 		p.input.use = false
-		if what != "result":
+		if what not in ["result", "held", "lostpost"]:
 			for e in m.alive.duplicate():
 				e.queue_free()
 			m.alive.clear()

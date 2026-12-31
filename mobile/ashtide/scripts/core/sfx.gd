@@ -12,7 +12,7 @@ var _i3 := 0
 var _i2 := 0
 var _music := {}
 var _last := {}
-var silent := false            ## sped-up tests: the engine's sound thread cannot keep up with 40x time and may crash
+var silent := false            ## sped-up tests: no placed sounds. Godot 4.7.2 frees their mix data too early, see docs/SURVIVAL.md
 
 
 func _enter_tree() -> void:

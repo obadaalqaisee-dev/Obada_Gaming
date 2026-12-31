@@ -89,7 +89,8 @@ func _ready() -> void:
 	_wait.value = 1.0
 	if "--autoplay" in _args:
 		await _start(true)
-	elif "--survival" in _args:
+	elif "--survival" in _args or "--defense" in _args:      # developer shortcuts
+		Settings.siege_mode = "defense" if "--defense" in _args else "survival"
 		await _survive()
 	elif "--room" in _args:                    # developer shortcut: --room [--mode=domination]
 		_quick()
@@ -263,7 +264,7 @@ func _survive() -> void:
 	_wait.visible = true
 	await _fade_to(1.0, 0.3)
 	menus.close()
-	var s := SurvivalMatch.new()
+	var s: SurvivalMatch = DefenseMatch.new() if Settings.siege_mode == "defense" else SurvivalMatch.new()
 	s.mates = Settings.mates
 	await _new_game(s)
 	hud.visible = true

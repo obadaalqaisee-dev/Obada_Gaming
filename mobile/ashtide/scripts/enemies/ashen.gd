@@ -28,6 +28,8 @@ var others: Array[Ashen] = []
 var seed_v := randf()
 var speed := 1.5
 var damage_scale := 1.0
+var post: GeneratorPost         ## a thing it would rather break than chase people; null for most
+var post_blow := 10.0           ## what one hit does to it
 
 var _model: Node3D
 var _anim: AnimationPlayer
@@ -68,6 +70,7 @@ const SHELF := 5                ## used bodies kept of each model
 
 var _from: PackedScene
 var _home := Vector3.ZERO
+var _at_post := false           ## going for the post right now
 
 
 static func _take(scene: PackedScene) -> Node3D:
@@ -206,7 +209,7 @@ func _play_walk(blend := 0.25) -> void:
 
 
 func _pace() -> float:
-	return 1.0 if alert or data.boss else 0.72
+	return 1.0 if alert or data.boss or _at_post else 0.72
 
 
 # ------------------------------------------------------------ senses
@@ -351,6 +354,14 @@ func _physics_process(delta: float) -> void:
 	to.y = 0.0
 	var dist := to.length()
 	_sense(delta, dist)
+	if post and state in [CHASE, SEARCH]:
+		_at_post = post.health > 0.0 and (dist > DefenseRules.NEAR or not target.alive)
+		if _at_post and state == SEARCH:
+			state = CHASE
+			_play_walk()
+	if _at_post:
+		to = (post.global_position - global_position) * Vector3(1, 0, 1)
+		dist = maxf(0.0, to.length() - GeneratorPost.RADIUS)
 	if data.ranged and state == ATTACK and not _did_hit:
 		_glow(data.heat + 1.6 * _t / (data.attack_time * data.attack_hit_at))
 	var want := Vector3.ZERO
@@ -380,7 +391,7 @@ func _physics_process(delta: float) -> void:
 		SEARCH:
 			want = _search_step(delta)
 		CHASE:
-			if not target.alive:
+			if not target.alive and not _at_post:
 				want = _steer(delta, target.global_position) * speed * 0.4 if dist > 2.2 else Vector3.ZERO
 				if dist <= 2.2:
 					_anim.play(&"idle", 0.4)
@@ -390,7 +401,7 @@ func _physics_process(delta: float) -> void:
 			_t += delta
 			var k := _t / data.attack_time
 			if k < data.attack_hit_at:
-				_face(target.global_position, delta, 7.0)
+				_face(global_position + to, delta, 7.0)
 				if dist > data.reach * 0.6 and not data.ranged:
 					want = to.normalized() * speed * 0.7
 			elif not _did_hit:
@@ -411,6 +422,15 @@ func _physics_process(delta: float) -> void:
 
 ## Walks the way its kind fights: straight in, around the side, or keeping its distance.
 func _hunt(delta: float, dist: float, to: Vector3) -> Vector3:
+	if _at_post:                                # each comes at it from its own side
+		if dist < data.reach * 0.85:
+			_stuck = 0.0
+			if _cool <= 0.0:
+				_begin_attack()
+			else:
+				_face(post.global_position, delta, 6.0)
+			return Vector3.ZERO
+		return _steer(delta, post.global_position - to.normalized() * GeneratorPost.RADIUS) * speed
 	if not alert:
 		if Vector2(known.x - global_position.x, known.z - global_position.z).length() < 1.4 or _stuck > 2.5:
 			_stuck = 0.0
@@ -533,6 +553,10 @@ func _begin_attack() -> void:
 
 func _strike(dist: float, to: Vector3) -> void:
 	var facing := Basis(Vector3.UP, _model.rotation.y) * Vector3(0, 0, 1)
+	if _at_post and dist < data.reach + 0.3:
+		post.hurt(post_blow)
+		if not data.boss:
+			return
 	if data.boss:
 		var p := global_position + facing * 1.5
 		fx.burst("dust", p + Vector3.UP * 0.2)
@@ -582,7 +606,7 @@ func _steer(delta: float, to: Vector3) -> Vector3:
 		sep += Vector3(d.z, 0, -d.x) * (1.0 if seed_v > 0.5 else -1.0)
 	var dir := (d + sep * 1.5).normalized()
 	_face(global_position + dir, delta, 7.0)
-	if alert and dist < data.reach * 0.75:
+	if alert and dist < data.reach * 0.75 and not _at_post:
 		return sep * 0.8
 	return dir
 

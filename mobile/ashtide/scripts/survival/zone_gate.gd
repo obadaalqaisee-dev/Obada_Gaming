@@ -81,18 +81,25 @@ func write(text: String) -> void:
 	_sign.text = text
 
 
-func open() -> void:
+## quietly: it was open before anyone came.
+func open(quietly := false) -> void:
 	if is_open:
 		return
 	is_open = true
 	_body.collision_layer = 0
 	_sign.visible = false
+	if quietly:
+		_door.position.y = HIGH - 0.25
+		_door.scale.y = 0.08
+		_lamp.light_energy = 0.0
+		return
 	Sfx.at(&"metal_1", global_position + Vector3.UP * 1.5, 6.0, 0.6)
 	Sfx.at(&"siren", global_position + Vector3.UP * 3.0, -4.0 if not Settings.calm_scares else -12.0, 1.3)
 	Sfx.at(&"creak", global_position + Vector3.UP * 2.0, 6.0, 0.8)
 	var t := create_tween()
 	t.tween_property(_door, "position:y", 0.12, 0.12)
 	t.tween_property(_door, "position:y", HIGH - 0.25, 2.4).set_trans(Tween.TRANS_SINE)
+	t.parallel().tween_property(_door, "scale:y", 0.08, 2.4).set_trans(Tween.TRANS_SINE)      # rolls up instead of standing above the wall
 	t.tween_callback(func() -> void: Sfx.at(&"metal_0", global_position + Vector3.UP * 3.0, 4.0, 0.7))
 	t.tween_interval(4.0)
 	t.tween_property(_lamp, "light_energy", 0.0, 1.0)

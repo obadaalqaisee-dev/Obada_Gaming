@@ -505,7 +505,7 @@ func _sound_at(n: StringName, p: Vector3, size: float, reach: float, db: float) 
 	a.max_distance = reach
 	a.volume_db = db
 	a.position = p
-	a.autoplay = true
+	a.autoplay = not Sfx.silent
 	add_child(a)
 
 
@@ -581,7 +581,7 @@ func _lamps() -> void:
 	g.volume_db = -8.0
 	g.max_distance = 14.0
 	g.position = Vector3(1.3, 0.4, 3.4)
-	g.autoplay = true
+	g.autoplay = not Sfx.silent
 	add_child(g)
 	_bed(&"wind_loop", -17.0)
 	_bed(&"sea_loop", -15.0)

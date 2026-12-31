@@ -13,6 +13,7 @@ var kills := 0
 var headshots := 0
 var revives := 0
 var downs := 0
+var mended := 0                 ## health given back to the generator
 
 
 func _init(start := 0) -> void:
@@ -38,4 +39,4 @@ func pay(n: int) -> bool:
 
 
 func to_dict() -> Dictionary:
-	return {"cash": cash, "earned": earned, "spent": spent, "given": given, "kills": kills, "headshots": headshots, "revives": revives, "downs": downs}
+	return {"cash": cash, "earned": earned, "spent": spent, "given": given, "kills": kills, "headshots": headshots, "revives": revives, "downs": downs, "mended": mended}

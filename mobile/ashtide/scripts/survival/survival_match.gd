@@ -27,6 +27,9 @@ var paid := 0                            ## put into the first gate so far
 var power := 0.0                         ## 0..1 of the generator's start
 var power_begun := false
 var calling := false
+var extracts := true                     ## ends with the tug; other modes end their own way
+var gate_index := 0                      ## the gate that is paid for
+var gate_price := SurvivalRules.GATE
 var tug_left := 0.0
 var boarding_left := 0.0
 var patching := {}                       ## person bandaging themselves -> seconds done
@@ -169,11 +172,15 @@ func _physics_process(delta: float) -> void:
 	_update_target()
 
 
+func _wave_of(i: int) -> Dictionary:
+	return SurvivalRules.wave(i, people.size())
+
+
 func _start_wave(i: int) -> void:
 	wave = i
 	phase = Phase.WAVE
 	_since_kill = 0.0
-	var w := SurvivalRules.wave(i, people.size())
+	var w := _wave_of(i)
 	while plan.size() <= i:
 		plan.append(w)
 	plan[i] = w
@@ -320,6 +327,10 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 	remaining_changed.emit(queue.size() + alive.size())
 
 
+func _lost_way(a: Ashen) -> bool:
+	return standing().all(func(p: Player) -> bool: return p.global_position.distance_to(a.global_position) > 14.0)
+
+
 ## The last few may lose their way. After a while without a kill the far ones come in again closer to the crew.
 func _stragglers(delta: float) -> void:
 	_since_kill += delta
@@ -327,7 +338,7 @@ func _stragglers(delta: float) -> void:
 		return
 	_since_kill = 20.0
 	for a in alive:
-		if standing().all(func(p: Player) -> bool: return p.global_position.distance_to(a.global_position) > 14.0):
+		if _lost_way(a):
 			a.enter(pick_way(), false)
 
 
@@ -387,16 +398,16 @@ func offer_for(p: Player) -> Dictionary:
 		var kit := p.bandages > 0 or who.bandages > 0
 		return {"kind": "tend", "who": who, "at": who.global_position, "key": "DO_TEND" if kit else "DO_TEND_BARE", "cost": 0, "ok": true, "why": "", "hold": true}
 	var w: Wallet = wallets[p]
-	var g := map.gates[0]
+	var g := map.gates[gate_index]
 	if not g.is_open and p.global_position.distance_to(g.global_position) < 3.4:
-		var part := mini(SurvivalRules.INSTALMENT, SurvivalRules.GATE - paid)
+		var part := mini(SurvivalRules.INSTALMENT, gate_price - paid)
 		return {"kind": "gate", "at": g.global_position, "key": "DO_GATE", "cost": part, "ok": w.cash >= part, "why": "NO_CASH", "hold": false}
 	for s in map.shops:
 		if s.zone < map.open_zones and s.stand().distance_to(p.global_position) < BuyPoint.REACH * 0.8:
 			return _shop_offer(p, s, w)
 	if map.open_zones >= 2 and not power_begun and p.global_position.distance_to(Terminal.POWER) < 2.8:
 		return {"kind": "power", "at": Terminal.POWER, "key": "DO_POWER", "cost": 0, "ok": true, "why": "", "hold": false}
-	if map.open_zones >= 3 and not calling and p.global_position.distance_to(Terminal.RADIO) < 2.6:
+	if extracts and map.open_zones >= 3 and not calling and p.global_position.distance_to(Terminal.RADIO) < 2.6:
 		return {"kind": "radio", "at": Terminal.RADIO, "key": "DO_RADIO", "cost": 0, "ok": true, "why": "", "hold": false}
 	return {}
 
@@ -462,10 +473,10 @@ func use(p: Player) -> bool:
 				return false
 			w.given += o.cost
 			paid += o.cost
-			map.gates[0].write(_gate_text())
+			map.gates[gate_index].write(_gate_text())
 			Sfx.at(&"latch", o.at + Vector3.UP, 4.0, 0.8)
-			if paid >= SurvivalRules.GATE:
-				_open(1)
+			if paid >= gate_price:
+				_open(gate_index + 1)
 		"buy":
 			if not w.pay(o.cost):
 				return false
@@ -501,7 +512,7 @@ func _hand_over(p: Player, o: Dictionary) -> void:
 
 
 func _gate_text() -> String:
-	return "%s\n\u200e%d$ / %d$" % [tr("GATE_PAY"), paid, SurvivalRules.GATE]
+	return "%s\n\u200e%d$ / %d$" % [tr("GATE_PAY"), paid, gate_price]
 
 
 func _open(i: int) -> void:
@@ -510,7 +521,7 @@ func _open(i: int) -> void:
 	Sfx.play(&"drum_hit", -4.0)
 	radio.hush(1.0)
 	radio.drop("ask")
-	radio.say("gate" if i == 1 else "poweron")
+	radio.say("gate" if i == gate_index + 1 else "poweron")
 	zone_opened.emit(i)
 
 
@@ -803,15 +814,24 @@ func _leave(on: Array) -> void:
 
 
 func _finish(won: bool, wait: float) -> void:
+	var stats := _stats(won)
+	stats.best = _is_best(won)
+	Settings.wins += int(won)
+	Settings.save_file()
+	get_tree().create_timer(wait, true, false, true).timeout.connect(func() -> void: finished.emit(won, stats))
+
+
+func _stats(won: bool) -> Dictionary:
 	var rows: Array = []
 	for p in people:
 		rows.append((wallets[p] as Wallet).to_dict().merged({"name": name_of(p), "me": p == player, "alive": p.alive}))
+	return {"survival": true, "crew": rows, "kills": kills, "time": time, "wave": wave + 1, "zones": map.open_zones, "crew_left": not won and people.any(func(p: Player) -> bool: return p.alive)}
+
+
+func _is_best(_won: bool) -> bool:
 	var best := wave + 1 > Settings.best_survival
 	Settings.best_survival = maxi(Settings.best_survival, wave + 1)
-	Settings.wins += int(won)
-	Settings.save_file()
-	var stats := {"survival": true, "crew": rows, "kills": kills, "time": time, "wave": wave + 1, "best": best, "zones": map.open_zones, "crew_left": phase == Phase.OVER and not won and people.any(func(p: Player) -> bool: return p.alive)}
-	get_tree().create_timer(wait, true, false, true).timeout.connect(func() -> void: finished.emit(won, stats))
+	return best
 
 
 ## While the player is lost, the camera walks behind a friend.
@@ -847,7 +867,7 @@ func brief() -> Array:
 	if calling:
 		return ["%s  %s" % [tr("M_TUG"), ArenaHud.clock(tug_left)], Vector3.INF]
 	if not map.gates[0].is_open:
-		return ["%s  \u200e%d$ / %d$" % [tr("M_GATE"), paid, SurvivalRules.GATE], map.gates[0].global_position]
+		return ["%s  \u200e%d$ / %d$" % [tr("M_GATE"), paid, gate_price], map.gates[0].global_position]
 	if not map.powered:
 		return ["%s  %d%%" % [tr("M_STAY"), int(power * 100)] if power_begun else tr("M_POWER"), Terminal.POWER]
 	return [tr("M_RADIO"), Terminal.RADIO]

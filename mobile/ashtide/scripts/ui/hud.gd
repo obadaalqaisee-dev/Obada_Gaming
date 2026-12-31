@@ -142,7 +142,7 @@ func bind(mm: GameWorld) -> void:
 	if night:
 		night.wave_started.connect(func(i: int, final: bool) -> void:
 			_rest = false
-			_l.wave.text = "%s %d" % [tr("WAVE"), i + 1] if siege else "%s %d / %d" % [tr("WAVE"), i + 1, night.plan.size()]
+			_l.wave.text = "%s %d" % [tr("WAVE"), i + 1] if siege and siege.extracts else "%s %d / %d" % [tr("WAVE"), i + 1, DefenseRules.WAVES if siege else night.plan.size()]
 			banner(tr("FINAL_WAVE") if final else "%s %d" % [tr("WAVE"), i + 1], "", 2.6))
 		night.wave_cleared.connect(func(_r: float) -> void:
 			_rest = true
@@ -164,7 +164,7 @@ func bind(mm: GameWorld) -> void:
 	_job.visible = false
 	m.objective.connect(func(k: String) -> void: _l.obj.text = tr(k))
 	m.toast.connect(toast)
-	_l.wave.text = tr("SURVIVAL" if siege else "TITLE") if night else ""
+	_l.wave.text = tr(("SURVIVAL" if siege.extracts else "DEFENSE") if siege else "TITLE") if night else ""
 	_l.left.text = ""
 	_l.obj.text = ""
 	_ammo()

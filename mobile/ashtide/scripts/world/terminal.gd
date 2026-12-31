@@ -100,8 +100,12 @@ func power_on() -> void:
 		t.tween_property(l, "light_energy", d[1], 0.25)
 
 
-func shut() -> void:
-	open_zones = 1
+## The generator is gone, and every lamp it fed.
+func black_out() -> void:
+	powered = false
+	_tubes.emission_energy_multiplier = 0.05
+	for d: Array in _dark_lamps:
+		create_tween().tween_property(d[0], "light_energy", 0.0, randf_range(0.1, 0.9))
 
 
 # ------------------------------------------------------------ weather

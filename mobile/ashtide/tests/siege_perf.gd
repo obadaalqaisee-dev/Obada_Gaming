@@ -1,5 +1,6 @@
 extends Node
-## Stress and soak for survival: godot --headless --fixed-fps 60 res://tests/siege_perf.tscn [-- <waves>]
+## Stress and soak for survival: godot --headless --fixed-fps 60 res://tests/siege_perf.tscn [-- <waves> [guard]]
+## guard: the defence of the generator instead of survival.
 ## Part one: a full crowd while a gate opens, someone buys and someone is bandaged. Part two: many waves in a row,
 ## counting objects and memory after each. Times are this machine's processor without drawing: they find stalls and
 ## leaks, and say nothing about a phone's frame rate.
@@ -36,7 +37,7 @@ func _ready() -> void:
 	Sfx.silent = true
 	seed(3)
 	var t := Time.get_ticks_usec()
-	m = SurvivalMatch.new()
+	m = DefenseMatch.new() if "guard" in OS.get_cmdline_user_args() else SurvivalMatch.new()
 	m.mates = 3
 	add_child(m)
 	print("build %d ms" % ((Time.get_ticks_usec() - t) / 1000))
@@ -51,6 +52,8 @@ func _ready() -> void:
 		for p in m.people:
 			if p.alive and not m.bleed.has(p):
 				p.health = p.max_health
+		if m is DefenseMatch:
+			(m as DefenseMatch).post.health = 900.0
 	m._start_wave(9)
 	await _frames(60 * 14, god)
 	_report("crowd of %d" % m.alive.size())
@@ -87,7 +90,7 @@ func _ready() -> void:
 		var n := 0
 		if m.phase == Match.Phase.REST:
 			m.rest_left = 0.1
-		m._start_wave(6 + w % 6)
+		m._start_wave((2 if m is DefenseMatch else 6) + w % (4 if m is DefenseMatch else 6))
 		while m.phase == Match.Phase.WAVE and n < 150:
 			await _frames(60, god)
 			n += 1

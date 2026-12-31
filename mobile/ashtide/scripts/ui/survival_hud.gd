@@ -86,6 +86,8 @@ func _draw() -> void:
 		var by := Vector2(c.x, 122 + s.y)
 		_text(by, "%s  %d%%" % [tr("M_STAY"), int(m.power * 100)], 19, UIKit.PALE)
 		_bar(by + Vector2(0, 16), m.power, UIKit.EMBER)
+	if m is DefenseMatch:
+		_generator(m as DefenseMatch, Vector2(c.x, 116 + s.y))
 	if _note_t > 0.0:
 		_text(Vector2(c.x, 176 + s.y), _note, 27, Color(_note_col, minf(1.0, _note_t * 2.0)))
 	if m.bleed.has(me):
@@ -129,6 +131,29 @@ func _crew(at: Vector2) -> void:
 		y += 25
 
 
+## The generator: how full the batteries are, how it is doing, and where it is while it is being hit.
+func _generator(d: DefenseMatch, at: Vector2) -> void:
+	var k := d.post.share()
+	var hot := d.post.quiet < 1.2 and fmod(d.post.quiet, 0.3) < 0.15
+	var col := UIKit.BAD if k < 0.35 or hot else Color(0.45, 0.85, 1.0)
+	_text(at + Vector2(0, 2), "%s  \u2066%d%%\u2069     %s  \u2066%d%%\u2069" % [tr("DF_CHARGE"), int(d.charge() * 100.0), tr("DF_POST"), ceili(k * 100.0)], 17, UIKit.PALE)
+	_bar(at + Vector2(0, 16), d.charge(), UIKit.GOOD, 320)
+	_bar(at + Vector2(0, 29), k, col, 320)
+	if d.mending.has(d.player):
+		_text(Vector2(size.x * 0.5, size.y * 0.76), "%s  \u2066%d%%\u2069" % [tr("MENDING"), ceili(k * 100.0)], 18, UIKit.GOOD)
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or d.post.quiet > 2.5 or d.player.global_position.distance_to(d.post.global_position) < 4.0:
+		return
+	var top := d.post.global_position + Vector3.UP * 1.7
+	var q := cam.unproject_position(top)
+	if cam.is_position_behind(top):
+		q = Vector2(size.x - q.x, size.y)
+	q = q.clamp(Vector2(230, 200), Vector2(size.x - 130, size.y * 0.52))
+	draw_circle(q, 24, Color(0.02, 0.03, 0.045, 0.85), true, -1, true)
+	draw_arc(q, 22, -PI * 0.5, -PI * 0.5 + TAU * k, 36, col, 4.0, true)
+	draw_colored_polygon(PackedVector2Array([q + Vector2(3, -13), q + Vector2(-8, 2), q + Vector2(-1, 2), q + Vector2(-3, 13), q + Vector2(8, -2), q + Vector2(1, -2)]), UIKit.PALE)
+
+
 ## Bandages in the pocket.
 func _kit(at: Vector2) -> void:
 	for i in SurvivalRules.MOST_BANDAGES:
@@ -165,6 +190,8 @@ func _offer(at: Vector2) -> void:
 		under = tr("SWAPS") % tr(o.swap)
 	elif o.has("gun"):
 		pass
+	elif o.kind == "mend":
+		under = tr("MEND_COST") % [DefenseRules.MEND_COST, int(DefenseRules.MEND_STEP * 100.0 / DefenseRules.HEALTH + 0.5)]
 	elif o.kind == "tend":
 		under = tr("HOLD_BTN")
 	if o.has("gun"):

@@ -74,8 +74,10 @@ func _mind_giant(delta: float) -> void:
 
 
 func _leader() -> Player:
-	if captain or m.player.alive:
-		return me if captain else m.player
+	if captain or m is DefenseMatch:                 # there everyone minds the generator, not the player
+		return me
+	if m.player.alive:
+		return m.player
 	for p in m.people:
 		if p != me and p.alive:
 			return p
@@ -152,13 +154,26 @@ func _errand() -> Dictionary:
 		var b := _shop("bandage")
 		if b:
 			return _to_shop(b)
-	if not m.map.gates[0].is_open and cash >= SurvivalRules.INSTALMENT and (m.paid > 0 or captain) and (gun or cash >= 900):
+	if m.extracts and not m.map.gates[0].is_open and cash >= SurvivalRules.INSTALMENT and (m.paid > 0 or captain) and (gun or cash >= 900):
 		return {"at": m.map.gates[0].global_position + Vector3(0.9 * lean, 0, -1.6), "near": 0.9, "press": true}
 	if captain and m.map.open_zones >= 2 and not m.map.powered:
 		return {"at": Terminal.POWER + Vector3(1.6, 0, 1.0), "near": 0.8, "press": not m.power_begun, "stay": true}
+	var d := m as DefenseMatch
+	if d:
+		return _guard(d, cash)
 	if captain and m.map.open_zones >= 3 and not m.calling and gun and m.wave >= (4 if me.arsenal.has(StringName(wish)) else 6):
 		return {"at": Terminal.RADIO + Vector3(0, 0, -1.3), "near": 0.8, "press": true}
 	return {}
+
+
+## The generator's guard: mend it when there is room to, help pay for the quay once the player has begun, else stay by it.
+func _guard(d: DefenseMatch, cash: int) -> Dictionary:
+	if d.post.share() < (0.6 if d.phase == Match.Phase.WAVE else 0.95) and cash >= 150 and not d.mending.keys().any(func(p: Player) -> bool: return p != me):
+		var off := (me.global_position - d.post.global_position) * Vector3(1, 0, 1)
+		return {"at": d.post.global_position + off.normalized() * 2.0, "near": 0.6, "press": false, "hold": true}
+	if not d.map.gates[1].is_open and d.paid > 0 and cash >= 700 and d.phase == Match.Phase.REST:
+		return {"at": d.map.gates[1].global_position + Vector3(0.9 * lean, 0, -1.6), "near": 0.9, "press": true}
+	return {"at": Terminal.POWER + d.guard_spot(d.people.find(me)), "near": 1.6, "press": false}
 
 
 func _best_gun(cash: int) -> BuyPoint:
@@ -178,6 +193,9 @@ func _go(delta: float, close: float) -> void:
 	var to := (at - me.global_position) * Vector3(1, 0, 1)
 	if to.length() > float(_job.near):
 		_move(_step_to(at, delta), 1.0)
+	elif _job.get("hold", false) and close > 4.0:
+		me.input.use = true
+		return
 	elif _job.press and _press <= 0.0:
 		_press = 0.45
 		me.input.grab = true

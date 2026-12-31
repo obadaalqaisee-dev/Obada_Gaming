@@ -22,7 +22,7 @@ func _ready() -> void:
 	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "money", "terminal", "wounded", "siege", "siege_ui", "balance", "arena_balance", "siege_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "money", "terminal", "wounded", "siege", "siege_ui", "generator", "defense", "balance", "arena_balance", "siege_balance", "defense_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -988,8 +988,8 @@ func test_guns() -> void:
 
 
 # ------------------------------------------------------------ survival
-func _siege(mates := 2) -> SurvivalMatch:
-	var m := SurvivalMatch.new()
+func _siege(mates := 2, defend := false) -> SurvivalMatch:
+	var m: SurvivalMatch = DefenseMatch.new() if defend else SurvivalMatch.new()
 	m.mates = mates
 	add_child(m)
 	for i in 60:
@@ -1208,8 +1208,8 @@ func test_wounded() -> void:
 
 
 ## A whole match by bots. god: the crew cannot be hurt, so the flow is tested and not the balance.
-func _siege_run(god: bool, limit: float, mates := 2) -> Dictionary:
-	var m := await _siege(mates)
+func _siege_run(god: bool, limit: float, mates := 2, defend := false) -> Dictionary:
+	var m := await _siege(mates, defend)
 	m.add_brain(m.player, "rifle", true)
 	var o := {"done": false, "peak": 0, "least": INF, "zones": {}, "owed": false}
 	m.finished.connect(func(won: bool, st: Dictionary) -> void: o.merge({"done": true, "won": won, "stats": st}, true))
@@ -1227,6 +1227,10 @@ func _siege_run(god: bool, limit: float, mates := 2) -> Dictionary:
 			o.owed = o.owed or m.wallets[p].cash < 0
 			if god and p.alive:
 				p.health = p.max_health
+		if m is DefenseMatch:
+			o.lowest = minf(o.get("lowest", 1.0), m.post.share())
+			if god:
+				m.post.health = maxf(m.post.health, m.post.full * 0.5)
 		for a in m.alive:                       # inside a wall means off the floor plan
 			if a.state != Ashen.SPAWN:
 				var c := NavigationServer3D.map_get_closest_point(m.get_world_3d().navigation_map, a.global_position)
@@ -1306,3 +1310,133 @@ func test_siege_balance() -> void:
 	var o := await _siege_run(false, 1500.0, a[3].to_int() if a.size() > 3 else 2)
 	o.erase("said")
 	print("BALANCE won=%s wave=%d time=%d zones=%s crew=%s" % [o.get("won", "timeout"), o.end.wave + 1, o.time, o.zones, o.end.crew.map(func(c: Dictionary) -> Array: return [c.look, c.kills, c.earned, c.spent, c.downs, c.revives])])
+
+
+# ------------------------------------------------------------ defending the generator
+## Who attacks the generator and when, mending it, paying for that, and both ways to lose.
+func test_generator() -> void:
+	var m: DefenseMatch = await _siege(2, true)
+	_calm(m)
+	var p := m.player
+	var w: Wallet = m.wallets[p]
+	check(m.map.open_zones == 2 and m.map.powered and m.map.gates[0].is_open and not m.map.gates[1].is_open, "it starts in the yard with the lights on")
+	check(m.phase == Match.Phase.REST and m.charge() == 0.0 and m.post.share() == 1.0, "a whole generator and empty batteries")
+	for i in m.people.size():                    # out of the way
+		_put(m.people[i], Vector3(-8.0 + i * 8.0, 0, -28.0))
+		m.people[i].shield = INF
+	m._spawn(&"drifter", 0.0)
+	var a := m.alive[0]
+	a.post = m.post
+	a.post_blow = 14.0
+	a.global_position = Terminal.POWER + Vector3(4.0, 0.05, 1.0)
+	await _wait(6.0)
+	check(m.post.health < m.post.full, "a walker sent for the generator hits it")
+	check(a.global_position.distance_to(m.post.global_position) < 3.0, "and stays at it")
+	var h := m.post.health
+	_put(p, a.global_position + Vector3(1.2, 0, 0.6))
+	await _wait(1.6)
+	var hit := m.post.health
+	await _wait(2.5)
+	check(not a._at_post and m.post.health >= hit - 14.0, "someone right beside it turns it away")
+	_put(p, Vector3(-8.0, 0, -28.0))
+	await _wait(5.0)
+	check(m.post.health < h, "when they leave it goes back")
+	a.take_hit(9999.0, Vector3.FORWARD, a.chest_position(), false, 0.0, p)
+	m._spawn(&"drifter", 0.0)
+	var b := m.alive[0]
+	b.post = null
+	b.global_position = Terminal.POWER + Vector3(3.0, 0.05, 1.0)
+	h = m.post.health
+	await _wait(5.0)
+	check(m.post.health == h, "one that hunts people leaves it alone")
+	b.take_hit(9999.0, Vector3.FORWARD, b.chest_position(), false, 0.0, p)
+	# mending
+	m.post.health = 500.0
+	_put(p, Terminal.POWER + Vector3(1.9, 0, 0.8))
+	await _wait(0.2)
+	check(p.offer.get("kind") == "mend" and p.offer.ok, "repair is offered")
+	var cash := w.cash
+	p.input.use = true
+	await _wait(2.0)
+	check(m.mending.has(p) and p.busy and m.post.health > 560.0, "holding the button repairs it")
+	var paid := cash - w.cash
+	check(paid > 0 and absf(paid - (m.post.health - 500.0) / DefenseRules.MEND_STEP * DefenseRules.MEND_COST) <= DefenseRules.MEND_COST, "and is paid by the one who holds it (%d$)" % paid)
+	p.shield = 0.0
+	p.hurt(5.0, Vector3.ZERO)
+	check(not m.mending.has(p) and not p.busy, "a blow interrupts it")
+	p.shield = INF
+	w.pay(w.cash)
+	h = m.post.health
+	await _wait(1.5)
+	check(m.post.health == h and w.cash == 0 and not p.busy, "no money, no repair")
+	p.input.use = false
+	# the quay is an extra
+	w.earn(DefenseRules.QUAY)
+	_put(p, m.map.gates[1].global_position + Vector3(0, 0, -1.6))
+	await _wait(0.1)
+	check(p.offer.get("kind") == "gate", "the quay can be paid for")
+	for i in 20:
+		m.use(p)
+	check(m.map.open_zones == 3 and w.cash == 0 and m.paid == DefenseRules.QUAY, "and opens at its price")
+	_put(p, Terminal.RADIO + Vector3(0, 0, -1.3))
+	await _wait(0.1)
+	check(p.offer.is_empty(), "nobody calls a tug here")
+	check(is_equal_approx(DefenseRules.charge(DefenseRules.WAVES, 0.0), 1.0) and DefenseRules.charge(2, 0.5) > DefenseRules.charge(2, 0.0), "the batteries fill with every attack")
+	# lost with the generator, not with the crew
+	var end := {"done": false}
+	m.finished.connect(func(won: bool, st: Dictionary) -> void: end.merge({"done": true, "won": won, "st": st}, true))
+	m.post.hurt(99999.0)
+	check(m.phase == Match.Phase.OVER and p.alive, "without a generator it is over")
+	await get_tree().create_timer(3.0, true, false, true).timeout
+	check(end.done and not end.won and end.st.why == "post" and end.st.post == 0 and end.st.charge == 0, "and the result says why")
+	Engine.time_scale = 1.0
+	m.queue_free()
+	await get_tree().process_frame
+	m = await _siege(1, true)
+	_calm(m)
+	for x: Player in m.people:
+		x.hurt(9999.0, Vector3.ZERO)
+	check(m.phase == Match.Phase.OVER and m.why == "", "with the crew down it is over too")
+	Engine.time_scale = 1.0
+	m.queue_free()
+	await get_tree().process_frame
+
+
+func test_defense() -> void:
+	var o := await _siege_run(true, 1100.0, 2, true)
+	print(o)
+	check(o.done and o.won, "a whole defence can be won")
+	check(o.done and o.stats.wave == DefenseRules.WAVES and o.stats.charge == 100, "all seven attacks were fought")
+	check(o.get("lowest", 1.0) < 1.0, "the generator was really attacked")
+	check(not o.owed and o.peak <= int(Settings.preset().alive) + 1, "wallets and crowd stay within limits (%d)" % o.peak)
+	check(o.get("off", 0.0) < 1.6, "none of them ends up in a wall")
+	for topic: String in ["SV_DEFEND", "SV_HALF", "SV_LAST", "SV_DONE"]:
+		check(topic in o.said or topic == "SV_DONE", "the radio said " + topic)
+	# the same through the menu, and again
+	Settings.siege_mode = "defense"
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await _boot(main)
+	main.menus.survival()
+	main.menus.survive.emit()
+	await _wait(2.5)
+	check(main.game is DefenseMatch and main.hud.siege == main.game, "the menu starts the defence")
+	var first: Node = main.game
+	first.post.hurt(99999.0)
+	await get_tree().create_timer(4.0, true, false, true).timeout
+	check(main.menus.current() == "result", "the result is shown")
+	main.menus.restart.emit()
+	await _wait(2.5)
+	check(main.game is DefenseMatch and main.game != first, "play again stays in the defence")
+	Settings.siege_mode = "survival"
+	Engine.time_scale = 1.0
+	main.queue_free()
+	await get_tree().process_frame
+
+
+## Not part of the default run. -- defense_balance <seed> [difficulty] [mates]
+func test_defense_balance() -> void:
+	var a := OS.get_cmdline_user_args()
+	Settings.difficulty = a[2] if a.size() > 2 else "easy"
+	var o := await _siege_run(false, 1500.0, a[3].to_int() if a.size() > 3 else 2, true)
+	print("BALANCE won=%s wave=%d time=%d why=%s lowest=%.2f end=%.2f crew=%s" % [o.get("won", "timeout"), o.end.wave + 1, o.time, o.stats.why if o.done else "", o.get("lowest", 1.0), o.end.post / DefenseRules.HEALTH, o.end.crew.map(func(c: Dictionary) -> Array: return [c.look, c.kills, c.earned, c.spent, c.downs, c.revives, c.mended])])
