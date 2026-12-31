@@ -19,7 +19,8 @@ const LOOK_BACK := 0.40       ## oldest view the host will honour, seconds
 const TOP_SPEED := 13.0       ## metres a second, dodge included, with a margin
 const PATIENCE := 14.0        ## seconds to wait for slow phones before starting anyway
 
-var world: ArenaMatch
+var world: GameWorld                 ## an ArenaMatch here, a SurvivalMatch for SiegeSync
+var tells_ready := true
 var host := false
 var ready_peers := {}
 var started := false
@@ -42,7 +43,7 @@ func _ready() -> void:
 	Net.told.connect(_on_told)
 	Net.streamed.connect(_on_stream)
 	world.session.seat_lost.connect(_on_seat_lost)
-	if not host:
+	if not host and tells_ready:
 		Net.tell(1, "ready")
 
 
@@ -146,9 +147,23 @@ func _guest_moved(from: int, d: PackedFloat32Array) -> void:
 
 
 # ------------------------------------------------------------ shots
+## Whose places are kept for looking back.
+func _tracked() -> Array:
+	return world.people
+
+
+func _playing() -> bool:
+	return world.phase == ArenaMatch.Phase.LIVE
+
+
+## May this shot be fired as far as ammunition goes? Rooms leave that to the guest.
+func _spend_round(_p: Player, _gun: WeaponData) -> bool:
+	return true
+
+
 func _remember() -> void:
 	var now := NetTrack.clock()
-	for p in world.people:
+	for p: Node3D in _tracked():
 		var h: Array = _past.get_or_add(p, [])
 		h.append([now, p.global_position])
 		if h.size() > 45:
@@ -183,7 +198,7 @@ func fired(p: Player, gun: WeaponData, from: Vector3, dirs: PackedVector3Array, 
 
 func _guest_shot(from: int, d: Array) -> void:
 	var p := _by_peer(from)
-	if p == null or not p.alive or world.phase != ArenaMatch.Phase.LIVE or d.size() != 4 or d[0] is not int or d[1] is not Vector3 or d[2] is not PackedVector3Array or d[3] is not float:
+	if p == null or not p.alive or not _playing() or d.size() != 4 or d[0] is not int or d[1] is not Vector3 or d[2] is not PackedVector3Array or d[3] is not float:
 		return
 	if int(d[0]) < 0 or int(d[0]) >= Arsenal.ALL.size() or not (d[1] as Vector3).is_finite():
 		return
@@ -191,6 +206,8 @@ func _guest_shot(from: int, d: Array) -> void:
 	var dirs: PackedVector3Array = d[2]
 	var cost := 60.0 / gun.rounds_per_minute * 16.0 * 0.85        # what one shot of this gun may cost of the credit
 	if not p.arsenal.has(gun.id) or dirs.size() != gun.pellets or float(_credit.get(from, 6.0)) < cost or (d[1] as Vector3).distance_to(p.global_position) > 7.0:
+		return
+	if not _spend_round(p, gun):
 		return
 	_credit[from] = float(_credit.get(from, 6.0)) - cost
 	p.shield = 0.0
@@ -418,7 +435,7 @@ func _show_supply(i: int, on: bool) -> void:
 func _on_seat_lost(m: RoomMember) -> void:
 	if not host:
 		return
-	if world.mode.duel:                    # nobody left to fight: the one who stayed wins
+	if (world as ArenaMatch).mode.duel:                    # nobody left to fight: the one who stayed wins
 		world.rules.forfeit(m.team)
 		return
 	for p in world.people:

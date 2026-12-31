@@ -92,6 +92,8 @@ func _draw() -> void:
 		_mission(m as MissionMatch, Vector2(c.x, 116 + s.y))
 	if _note_t > 0.0:
 		_text(Vector2(c.x, 176 + s.y), _note, 27, Color(_note_col, minf(1.0, _note_t * 2.0)))
+	if m.waiting:
+		_text(Vector2(c.x, size.y * 0.36), tr("WAIT_LOAD"), 26, UIKit.PALE)
 	if m.bleed.has(me):
 		_fallen(c)
 	elif m.out.has(me):

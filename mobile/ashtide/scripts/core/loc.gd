@@ -284,6 +284,9 @@ const T := {
 	"SV_MDROP": ["سقطت الحقيبة! التقطوها!", "The case is on the ground! Pick it up!"],
 	"SV_MHURRY": ["القاطرة ستغادر! أسرعوا!", "The tug won't wait much longer! Hurry!"],
 	"SV_MWIN": ["أحسنتم! الدواء في أمان!", "Well done! The medicine is safe!"],
+	# sieges between phones
+	"MAP_TERMINAL": ["محطة العبّارات", "Ferry terminal"], "SV_CREW": ["حجم الفريق (البوتات تكمل العدد)", "Crew size (bots fill it up)"],
+	"NET_CREW": ["الفريق مكتمل: أربعة لاعبين في هذا الطور.", "The crew is full: this mode takes four players."],
 }
 
 

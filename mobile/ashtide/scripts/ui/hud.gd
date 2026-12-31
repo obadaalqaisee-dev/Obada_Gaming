@@ -161,7 +161,7 @@ func bind(mm: GameWorld) -> void:
 			if siege == null:
 				subtitle(key, 2.0, Heroes.name_key(hero))
 			elif not _voice.playing:             # the match placed the voice in the world; only the words are shown
-				subtitle(key, 1.8, SurvivalMatch.NAMES.get(hero, "BOT")))
+				subtitle(key, 1.8, hero))
 	m.say.connect(subtitle)
 	m.order.connect(func(k: String, who: String) -> void: subtitle(k, 3.0, who))
 	m.mission.connect(_on_mission)
@@ -169,7 +169,7 @@ func bind(mm: GameWorld) -> void:
 	_job.visible = false
 	m.objective.connect(func(k: String) -> void: _l.obj.text = tr(k))
 	m.toast.connect(toast)
-	_l.wave.text = tr({"survival": "SURVIVAL", "defense": "DEFENSE", "mission": "MISSION"}[Settings.siege_mode] if siege else "TITLE") if night else ""
+	_l.wave.text = tr(siege.title_key() if siege else "TITLE") if night else ""
 	_l.left.text = ""
 	_l.obj.text = ""
 	_ammo()

@@ -32,6 +32,7 @@ var regen_rate := 6.0             ## ...at this many points a second
 var dodge_window := 0.08          ## a dodge stops protecting when this much of it is left
 var killer: Player                ## who landed the last blow
 var killed_by_head := false
+var struck_from := Vector3.ZERO   ## where the last blow came from
 var near_drop: WeaponDrop         ## a gun within reach
 var bandages := 0
 var offer := {}                   ## what the world lets this person do here, see SurvivalMatch.offer_for
@@ -438,6 +439,7 @@ func hurt(amount: float, from: Vector3, by: Player = null, head := false) -> voi
 		return
 	_regen = 0.0
 	health -= amount
+	struck_from = from
 	killer = by
 	killed_by_head = head
 	struck.emit(amount, by, head)

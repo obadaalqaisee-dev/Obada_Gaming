@@ -23,7 +23,7 @@ const HELP_AFTER := 40.0                 ## bots start the work themselves when 
 
 ## How many may be about: more people, more stages and more dawdling bring more of them.
 static func crowd(stage: int, standing: int, stage_time: float) -> int:
-	return 2 + int(Difficulty.now().siege) + 2 * standing + stage + mini(4, int(stage_time / 35.0))
+	return 2 + int(Difficulty.foes().siege) + 2 * standing + stage + mini(4, int(stage_time / 35.0))
 
 
 static func gap(stage: int) -> float:
@@ -43,4 +43,4 @@ static func kind(stage: int, dice: float) -> StringName:
 
 ## The stage that brings a giant, once.
 static func giant(stage: int) -> bool:
-	return stage == POWER or stage == ESCAPE and Settings.difficulty != "easy"
+	return stage == POWER or stage == ESCAPE and Difficulty.level() != "easy"

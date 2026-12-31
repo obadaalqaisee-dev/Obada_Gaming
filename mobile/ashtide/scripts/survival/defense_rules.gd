@@ -17,7 +17,7 @@ const REST_MEND := 0.12                  ## share it recovers by itself between 
 
 
 static func blow(kind: StringName) -> float:
-	return float(BLOW.get(kind, 10.0)) * float({"easy": 0.7, "normal": 1.0, "hard": 1.3}[Settings.difficulty])
+	return float(BLOW.get(kind, 10.0)) * float({"easy": 0.7, "normal": 1.0, "hard": 1.3}[Difficulty.level()])
 
 
 ## The same waves as survival, with a giant always in the last one.

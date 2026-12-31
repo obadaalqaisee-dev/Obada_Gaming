@@ -22,12 +22,13 @@ var _wait: Array[Dictionary] = []        ## {topic, left}
 var _last := {}                          ## topic -> time it was last spoken
 var _pick := {}                          ## topic -> last variant
 var _quiet := 1.0
+var mute := false                         ## a guest hears the host's lines instead
 var _loud := 0.0
 var _now := 0.0
 
 
 func say(topic: String) -> void:
-	if _now - float(_last.get(topic, -999.0)) < float(LINES[topic][2]) or _wait.any(func(w: Dictionary) -> bool: return w.topic == topic):
+	if mute or _now - float(_last.get(topic, -999.0)) < float(LINES[topic][2]) or _wait.any(func(w: Dictionary) -> bool: return w.topic == topic):
 		return
 	_wait.append({"topic": topic, "left": LINES[topic][3]})
 	_wait.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return LINES[a.topic][1] > LINES[b.topic][1])

@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 signal killed(who: Ashen, head: bool)
 signal called(who: Ashen)
+signal threw(e: EmberShot)
 
 enum { SPAWN, CHASE, ATTACK, STAGGER, ROAR, DEAD, SEARCH, CHARGE, CALL }
 
@@ -29,6 +30,7 @@ var seed_v := randf()
 var speed := 1.5
 var damage_scale := 1.0
 var post: GeneratorPost         ## a thing it would rather break than chase people; null for most
+var fell_to := Vector3.ZERO     ## the way the last blow pushed
 var post_blow := 10.0           ## what one hit does to it
 
 var _model: Node3D
@@ -70,6 +72,11 @@ const SHELF := 5                ## used bodies kept of each model
 
 var _from: PackedScene
 var _home := Vector3.ZERO
+var look_index := -1            ## which of the kind's models; -1 picks one
+var puppet := false             ## lives on the host's phone: follows track
+var track := NetTrack.new()
+var _code := -1                 ## animation the host last named
+var _shown_rate := 1.0
 var _at_post := false           ## going for the post right now
 
 
@@ -126,7 +133,9 @@ func _ready() -> void:
 	c.position.y = data.height * 0.5
 	add_child(c)
 	health = data.health
-	_from = data.models.pick_random()
+	if look_index < 0 or look_index >= data.models.size():
+		look_index = randi() % data.models.size()
+	_from = data.models[look_index]
 	_model = _take(_from)
 	add_child(_model)
 	_anim = _model.find_child("AnimationPlayer", true, false)
@@ -338,6 +347,9 @@ func _face(p: Vector3, delta: float, rate := 6.0) -> void:
 func _physics_process(delta: float) -> void:
 	if state == DEAD:
 		return
+	if puppet:
+		_puppet_step(delta)
+		return
 	_cool -= delta
 	_charge_cd -= delta
 	_call_cd -= delta
@@ -495,6 +507,7 @@ func _throw() -> void:
 	var there := known + target.velocity * Vector3(1, 0, 1) * 0.35       # leads a little; changing direction beats it
 	e.velocity = EmberShot.aim(from, there + Vector3.UP * 0.3, data.throw_speed)
 	Sfx.at(&"spit_throw", from, 2.0, randf_range(0.9, 1.1))
+	threw.emit(e)
 	_glow(data.heat)
 
 
@@ -611,6 +624,90 @@ func _steer(delta: float, to: Vector3) -> Vector3:
 	return dir
 
 
+# ------------------------------------------------------------ on a guest's phone
+## Comes in where the host says, without looking for anyone.
+func appear(pos: Vector3, rise: bool) -> void:
+	global_position = pos
+	track.clear()
+	reset_physics_interpolation()
+	if rise:
+		state = SPAWN
+		_t = _anim.get_animation(&"rise").length
+		_anim.play(&"rise")
+		_code = SiegeSync.ANIMS.find(&"rise")
+		fx.burst("rise", pos + Vector3.UP * 0.1)
+		Sfx.at(Sfx.variant("zombie", 5), pos, -2.0, randf_range(0.7, 0.9), 0.3)
+	else:
+		state = CHASE
+		_anim.play(_walk)
+		if data.boss:
+			Sfx.at(&"roar_2", pos, 8.0, 0.65)
+
+
+func told(at: float, pos: Vector3, yaw: float, code: int, rate: float, hp: float) -> void:
+	track.push(at, pos, yaw, rate, code, 0)
+	if absf(hp - health) > 0.5:
+		health = hp
+		_glow(data.heat + (1.0 - clampf(health / full_health, 0.0, 1.0)) * 0.7)
+
+
+func _puppet_step(delta: float) -> void:
+	_t -= delta
+	if state == SPAWN and _t <= 0.0:
+		state = CHASE
+	_voice -= delta
+	if _voice <= 0.0:
+		_voice = randf_range(3.5, 9.0)
+		if data.boss:
+			Sfx.at(Sfx.variant("roar", 5), global_position, 5.0, randf_range(0.6, 0.75))
+		else:
+			Sfx.at(Sfx.variant("zombie", 5), chest_position(), -3.0, randf_range(0.85, 1.15), 0.35)
+	var s := track.sample()
+	if s.is_empty():
+		return
+	velocity = s[5]
+	global_position = Vector3(s[0].x, 0.0, s[0].z)
+	_model.rotation.y = s[1]
+	alert = true
+	var code: int = s[3]
+	if code == _code:
+		return
+	_code = code
+	if code < 0 or code >= SiegeSync.ANIMS.size():
+		return                                       # the last movement has ended; its pose stays
+	var a := SiegeSync.ANIMS[code]
+	if not _anim.has_animation(a):
+		return
+	_anim.play(a, 0.12, clampf(track._b[-1][3], 0.1, 4.0))
+	state = ATTACK if a in data.attack_anims else (ROAR if a == &"roar" else (STAGGER if a in [&"stagger", &"hit_l", &"hit_r"] else CHASE))
+	if state == ATTACK:
+		if data.boss:
+			Sfx.at(&"roar_4", global_position, 6.0, 0.7)
+			get_tree().create_timer(data.attack_time * data.attack_hit_at, false).timeout.connect(_puppet_slam)
+		else:
+			Sfx.at(&"spit_charge" if data.ranged else Sfx.variant("zombie", 5), chest_position(), 1.0, randf_range(1.0, 1.25), 0.2)
+	elif state == ROAR:
+		Sfx.at(&"roar_4", global_position, 8.0, 0.6)
+
+
+func _puppet_slam() -> void:
+	if state != ATTACK or not is_inside_tree():
+		return
+	var p := global_position + Basis(Vector3.UP, _model.rotation.y) * Vector3(0, 0, 1.5)
+	fx.burst("dust", p + Vector3.UP * 0.2)
+	fx.burst("rise", p)
+	fx.scorch(p, 2.6)
+	if fx.camera:
+		fx.add_shake(clampf(1.0 - fx.camera.global_position.distance_to(p) / 14.0, 0.0, 0.8))
+	Sfx.at(&"explosion_b", p, 2.0, 0.7)
+
+
+## A bullet struck it on this screen. The host decides what that did.
+func show_hit(dir: Vector3, at: Vector3) -> void:
+	fx.burst("ash", at, -dir)
+	fx.burst("ember", at, -dir)
+
+
 ## Applies damage; returns true when this hit kills.
 func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float, by: Player) -> bool:
 	if state == DEAD:
@@ -644,6 +741,7 @@ func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, knock: float
 
 func _die(dir: Vector3, head: bool) -> void:
 	state = DEAD
+	fell_to = dir
 	collision_layer = 0
 	remove_from_group("ashen")
 	var facing := Basis(Vector3.UP, _model.rotation.y) * Vector3(0, 0, 1)

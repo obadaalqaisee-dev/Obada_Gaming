@@ -4,6 +4,9 @@ extends RefCounted
 
 const MODES: Array[String] = ["tdm", "domination", "duel"]
 const MAPS: Array[String] = ["quay7", "souk", "tunnels"]
+const SIEGES: Array[String] = ["survival", "defense", "mission"]      ## one crew against the Ashen; shared rooms only
+const SIEGE_MAP := "terminal"
+const CREW := 4                          ## people and bots in a siege
 const SKILLS: Array[String] = ["easy", "normal", "hard"]
 const MAX_MATES := 3
 const MAX_FOES := 4
@@ -24,8 +27,15 @@ func mode_data() -> ModeData:
 	return load("res://data/modes/%s.tres" % mode)
 
 
+## Everyone on one side.
+func siege() -> bool:
+	return mode in SIEGES
+
+
 ## Seats on a crew before anyone extra joins.
 func crew_size(t: int) -> int:
+	if siege():
+		return mates + 1 if t == 0 else 0
 	if mode_data().duel:
 		return 1
 	return mates + 1 if t == team else foes
@@ -41,15 +51,23 @@ func skill_data() -> BotSkill:
 
 func set_mode(id: String) -> void:
 	mode = id
+	if siege():
+		map = SIEGE_MAP
+		team = 0
+	elif map == SIEGE_MAP:
+		map = MAPS[0]
 	limit = mode_data().default_limit
 	minutes = mode_data().default_minutes
 
 
 ## Anything out of range is pulled back to a playable value. Never trust a saved file or a remote peer.
 func sanitize() -> RoomConfig:
-	if mode not in MODES:
+	if mode not in MODES + SIEGES:
 		mode = MODES[0]
-	if map not in MAPS:
+	if siege():
+		map = SIEGE_MAP
+		team = 0
+	elif map not in MAPS:
 		map = MAPS[0]
 	if skill not in SKILLS:
 		skill = "easy"

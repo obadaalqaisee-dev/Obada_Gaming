@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="ModeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/modes/mode_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"mission"
+name_key = "SV_MODE_mission"
+brief_key = "MISSION_D"

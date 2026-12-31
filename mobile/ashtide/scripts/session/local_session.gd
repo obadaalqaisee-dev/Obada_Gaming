@@ -21,6 +21,8 @@ func create_room(c: RoomConfig) -> Error:
 func update_config(c: RoomConfig) -> Error:
 	if status == Status.IDLE or status == Status.LIVE:
 		return ERR_UNAVAILABLE
+	if c.siege():                                # those start from their own screen on one phone
+		c.set_mode(RoomConfig.MODES[0])
 	config = c.sanitize()
 	status = Status.ROOM
 	_seat()

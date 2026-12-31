@@ -18,5 +18,17 @@ static var shared := false
 const FAIR := {"seek": 0.3}
 
 
+## How strong the Ashen are. In a shared siege the room says, whatever each phone is set to.
+static var room := ""
+
+
+static func level() -> String:
+	return room if room in LEVELS else Settings.difficulty
+
+
+static func foes() -> Dictionary:
+	return TABLE[level()]
+
+
 static func now() -> Dictionary:
 	return TABLE.easy.merged(FAIR, true) if shared else TABLE[Settings.difficulty]

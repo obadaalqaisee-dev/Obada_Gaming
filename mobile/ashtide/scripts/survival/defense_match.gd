@@ -51,7 +51,7 @@ func begin() -> void:
 
 
 func charge() -> float:
-	if phase == Phase.OVER:
+	if phase == Phase.OVER or not referee:
 		return _charged
 	var left := queue.size() + alive.size()
 	return DefenseRules.charge(maxi(0, wave) + int(phase == Phase.REST and wave >= 0), 1.0 - float(left) / _whole if phase == Phase.WAVE else 0.0)
@@ -65,9 +65,12 @@ func _start_wave(i: int) -> void:
 	super(i)
 	_whole = maxi(1, queue.size())
 	if i == DefenseRules.WAVES - 1:
-		wave_started.emit(i, true)
 		radio.drop("wave")
 		radio.say("last")
+
+
+func _is_final(i: int) -> bool:
+	return i == DefenseRules.WAVES - 1
 
 
 func _end_wave() -> void:
@@ -114,10 +117,52 @@ func _on_post_broken() -> void:
 	if phase == Phase.OVER:
 		return
 	why = "post"
-	map.black_out()
-	fx.add_shake(0.8)
+	_go_dark()
 	radio.say("gendead")
 	_lose()
+
+
+func _go_dark() -> void:
+	map.black_out()
+	fx.add_shake(0.8)
+
+
+func _why() -> String:
+	return why
+
+
+func show_end(how: String, on: Array, reason: String) -> void:
+	if how == "held":
+		_held()
+		return
+	if reason == "post":
+		why = reason
+		fx.explode(post.global_position + Vector3.UP * 0.5, 2.0)
+		post.health = 0.0
+		_go_dark()
+	super(how, on, reason)
+
+
+func extra_state() -> Array:
+	return [snappedf(post.health, 1.0), snappedf(charge(), 0.001)]
+
+
+func take_extra(a: Array) -> void:
+	if float(a[0]) < post.health - 0.5:
+		post.show_blow()
+	post.health = a[0]
+	_charged = a[1]
+
+
+func show_work(p: Player, what: String, whom: Player, on: bool, well: bool) -> void:
+	if what != "mend":
+		super(p, what, whom, on, well)
+		return
+	if on:
+		mending[p] = 0.0
+	else:
+		mending.erase(p)
+	p.tend(on, post.global_position)
 
 
 func offer_for(p: Player) -> Dictionary:
@@ -150,6 +195,7 @@ func _mend_step(p: Player, delta: float) -> void:
 	if not mending.has(p):
 		mending[p] = 0.0
 		p.tend(true, post.global_position)
+		_tell_work(p, "mend", null, true)
 	mending[p] -= DefenseRules.MEND * delta
 	if mending[p] <= 0.0:
 		if not (wallets[p] as Wallet).pay(DefenseRules.MEND_COST):
@@ -164,6 +210,7 @@ func _mend_step(p: Player, delta: float) -> void:
 func _stop_mending(p: Player) -> void:
 	if mending.erase(p):
 		p.tend(false)
+		_tell_work(p, "mend", null, false)
 
 
 func _on_struck(amount: float, by: Player, head: bool, p: Player) -> void:
@@ -174,13 +221,16 @@ func _on_struck(amount: float, by: Player, head: bool, p: Player) -> void:
 
 
 func _on_fallen(p: Player) -> void:
-	_stop_mending(p)
+	if referee:
+		_stop_mending(p)
 	super(p)
 
 
 # ------------------------------------------------------------ the end
 func _held() -> void:
 	phase = Phase.OVER
+	home = people
+	_tell_end("held", people)
 	for p: Player in bleed.keys():
 		_raise(p)
 	for p: Player in out.keys():
@@ -230,6 +280,10 @@ func _is_best(won: bool) -> bool:
 	var best := n > Settings.best_defense
 	Settings.best_defense = maxi(Settings.best_defense, n)
 	return best
+
+
+func title_key() -> String:
+	return "DEFENSE"
 
 
 func title_of(i: int) -> String:

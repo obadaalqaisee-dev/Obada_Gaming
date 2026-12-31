@@ -46,15 +46,19 @@ func hurt(amount: float) -> void:
 	if health <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
-	quiet = 0.0
-	Sfx.at(Sfx.variant("metal", 3, 0), global_position + Vector3.UP * 0.6, 1.0, randf_range(0.8, 1.1), 0.15)
-	if fx:
-		fx.burst("spark", global_position + Vector3(randf_range(-0.4, 0.4), 0.8, randf_range(-0.4, 0.4)))
+	show_blow()
 	struck.emit(health)
 	if health <= 0.0:
 		if fx:
 			fx.explode(global_position + Vector3.UP * 0.5, 2.0)
 		broken.emit()
+
+
+func show_blow() -> void:
+	quiet = 0.0
+	Sfx.at(Sfx.variant("metal", 3, 0), global_position + Vector3.UP * 0.6, 1.0, randf_range(0.8, 1.1), 0.15)
+	if fx:
+		fx.burst("spark", global_position + Vector3(randf_range(-0.4, 0.4), 0.8, randf_range(-0.4, 0.4)))
 
 
 func mend(amount: float) -> void:

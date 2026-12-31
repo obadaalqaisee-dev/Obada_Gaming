@@ -289,6 +289,10 @@ func _start(quick: bool) -> void:
 	_busy = false
 
 
+func _siege_of(mode: String) -> SurvivalMatch:
+	return {"survival": SurvivalMatch, "defense": DefenseMatch, "mission": MissionMatch}[mode].new()
+
+
 ## The crew against the waves.
 func _survive() -> void:
 	if _busy:
@@ -301,7 +305,8 @@ func _survive() -> void:
 	_wait.visible = true
 	await _fade_to(1.0, 0.3)
 	menus.close()
-	var s: SurvivalMatch = {"survival": SurvivalMatch, "defense": DefenseMatch, "mission": MissionMatch}[Settings.siege_mode].new()
+	Difficulty.room = ""
+	var s := _siege_of(Settings.siege_mode)
 	s.mates = Settings.mates
 	await _new_game(s)
 	hud.visible = true
@@ -553,7 +558,13 @@ func _start_arena() -> void:
 	_wait.visible = true
 	await _fade_to(1.0, 0.3)
 	menus.close()
-	var a := ArenaMatch.create(session)
+	var a: GameWorld
+	Difficulty.room = session.config.skill if session.config.siege() else ""
+	if session.config.siege():
+		a = _siege_of(session.config.mode)
+		(a as SurvivalMatch).session = session
+	else:
+		a = ArenaMatch.create(session)
 	await _new_game(a)
 	hud.visible = true
 	a.begin()
@@ -561,7 +572,10 @@ func _start_arena() -> void:
 		a.say.emit(Campaign.CHAPTERS[_chapter].say, 6.0)
 	if "--bot" in _args:                        # lets a bot play the local seat, for captures and soak runs
 		hud.controls.set_meta("bot", true)
-		a.add_brain(a.player)
+		if a is SurvivalMatch:
+			(a as SurvivalMatch).add_brain(a.player, "rifle", session.is_authority())
+		else:
+			(a as ArenaMatch).add_brain(a.player)
 	await _fade_to(0.0, 0.6)
 	_busy = false
 
@@ -572,13 +586,23 @@ func _arena_result(r: Dictionary) -> void:
 	hud.visible = false
 	if _chapter >= 0:                          # the crews' war has no winner; the story goes on either way
 		_unlock(_chapter + 1)
+	if r.has("siege"):                         # the same table on every phone, seen from its own seat
+		var st: Dictionary = (r.stats as Dictionary).duplicate(true)
+		for c: Dictionary in st.crew:
+			c.me = c.id == session.me
+		var won: bool = session.me in r.home
+		st.crew_left = not won and not (r.home as Array).is_empty()
+		Settings.wins += int(won)
+		Settings.save_file()
+		menus.survival_result(won, st)
+		return
 	menus.arena_result(r, _chapter >= 0)
 
 
 func _pause() -> void:
 	if get_tree().paused or _busy or game == null or not hud.visible or menus.current() != "" or game.in_intro():
 		return
-	if _in_room and (game as ArenaMatch).phase == ArenaMatch.Phase.OVER:
+	if _in_room and game is ArenaMatch and (game as ArenaMatch).phase == ArenaMatch.Phase.OVER or game is Match and (game as Match).phase == Match.Phase.OVER:
 		return
 	if _in_room and not session.can_pause():    # a shared match goes on behind the menu
 		hud.controls.reset()

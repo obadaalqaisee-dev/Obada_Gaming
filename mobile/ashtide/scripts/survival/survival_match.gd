@@ -17,6 +17,11 @@ const NAMES := {"faris": "HERO_FARIS", "ziad": "HERO_ZIAD", "layth": "LAYTH", "k
 const WISHES := ["rifle", "smg", "shotgun"]
 
 var mates := 2                           ## set before the scene enters the tree
+var session: MatchSession                ## only in a room shared between phones; null when alone with bots
+var sync: SiegeSync
+var waiting := false                     ## for slow phones, before anything starts
+var began := false
+var home: Array = []                     ## seats that made it
 var map: Terminal
 var radio: Radio
 var wallets := {}                        ## Player -> Wallet
@@ -48,43 +53,56 @@ func _ready() -> void:
 	for k: String in ["drifter", "sprinter", "spitter", "hulk"]:
 		_data[StringName(k)] = load("res://data/enemies/%s.tres" % k)
 	coop = true
+	referee = session == null or session.is_authority()
+	if session:
+		mates = session.members.size() - 1
 	plan = [SurvivalRules.wave(0, mates + 1)]
 	_build(false, Terminal)
 	map = harbor as Terminal
 	radio = Radio.new()
 	radio.world = self
+	radio.mute = not referee
 	add_child(radio)
 	var first := Heroes.valid(Settings.hero)
-	var looks: Array = [first] + LOOKS.filter(func(l: String) -> bool: return l != first)
+	var looks: Array = session.members.map(func(r: RoomMember) -> String: return r.look) if session else [first] + LOOKS.filter(func(l: String) -> bool: return l != first)
 	for i in mates + 1:
-		_seat(looks[i], i)
+		_seat(looks[i], i, session.members[i] if session else null)
+	if session:
+		sync = SiegeSync.new()
+		sync.world = self
+		sync.name = "Sync"
+		add_child(sync)
 	fx.camera = player.camera
 	map.gates[0].write(_gate_text())
 	map.gates[1].write(tr("GATE_POWER"))
 
 
-func _seat(look: String, i: int) -> void:
+## member: the seat in a shared room; its number is the place in people on every phone.
+func _seat(look: String, i: int, member: RoomMember = null) -> void:
 	var p := Player.new()
 	p.look = look
 	p.fx = fx
 	p.match_ref = self
-	p.local = i == 0
+	p.member = member
+	p.local = member.id == session.me if member else i == 0
 	p.position = Terminal.RALLY[0] + Vector3([0.0, -1.8, 1.8, 0.4][i], 0, [0.0, 0.9, 1.1, 2.2][i])
 	p.control = false
 	add_child(p)
 	people.append(p)
 	p.arsenal.reset_kit(["pistol"])
 	p.bandages = SurvivalRules.START_BANDAGES
-	p.regen_cap = Difficulty.now().regen
+	p.regen_cap = Difficulty.foes().regen
 	var w := Wallet.new(SurvivalRules.START_CASH)
 	wallets[p] = w
 	w.changed.connect(func(now: int, by: int) -> void: cash_changed.emit(p, now, by))
 	p.died.connect(_on_fallen.bind(p))
 	p.struck.connect(_on_struck.bind(p))
-	if i == 0:
+	if p.local:
 		player = p
-		return
-	add_brain(p, WISHES[(i - 1) % 3])
+	elif member and not (member.bot and referee):
+		p.puppet = true
+	else:
+		add_brain(p, WISHES[(i - 1) % 3])
 
 
 ## captain: plays the whole match, for tests and captures.
@@ -102,6 +120,8 @@ func add_brain(p: Player, wish: String, captain := false) -> MateBrain:
 
 
 func name_of(p: Player) -> String:
+	if p.member:
+		return p.member.name_key
 	return NAMES.get(p.look, "BOT")
 
 
@@ -138,10 +158,21 @@ func begin() -> void:
 	Sfx.score({&"music_menu": 0.5})
 	radio.say("start")
 	radio.say("ask")
+	began = true
+	if sync:
+		waiting = true
+		sync.im_ready()
 
 
 # ------------------------------------------------------------ the loop
 func _physics_process(delta: float) -> void:
+	if not referee:
+		_guest_step(delta)
+		return
+	if waiting:
+		waiting = not sync.everyone_here(delta)
+		_update_target()
+		return
 	if phase in [Phase.REST, Phase.WAVE, Phase.BOARDING]:
 		time += delta
 		_wounded_step(delta)
@@ -198,20 +229,18 @@ func _start_wave(i: int) -> void:
 	while plan.size() <= i:
 		plan.append(w)
 	plan[i] = w
-	queue = Waves.order(0, [w], Difficulty.now().crowd)
+	queue = Waves.order(0, [w], Difficulty.foes().crowd)
 	_spawn_t = 2.5
-	wave_started.emit(i, calling)
-	Sfx.play(&"wave_start", -3.0)
-	_war_cry(mini(i, 5))
-	Sfx.score({&"music_menu": 0.2, &"music_combat": minf(1.0, 0.5 + 0.07 * i)}, 3.0)
+	show_wave(i, _is_final(i))
 	radio.say("wave")
 	remaining_changed.emit(queue.size())
 
 
+func _is_final(_i: int) -> bool:
+	return calling
+
+
 func _end_wave() -> void:
-	Sfx.play(&"wave_clear", -4.0)
-	phase = Phase.REST
-	rest_left = SurvivalRules.REST
 	for p in standing():
 		(wallets[p] as Wallet).earn(SurvivalRules.wave_bonus(wave))
 		p.heal(maxf(0.0, p.max_health * SurvivalRules.BREATH - p.health))
@@ -219,9 +248,10 @@ func _end_wave() -> void:
 		_return(p)
 	for b: ExplosiveBarrel in harbor.barrels:
 		if people.all(func(p: Player) -> bool: return p.global_position.distance_to(b.global_position) > 3.0):
+			if b.dead and sync:
+				sync.barrel_back(harbor.barrels.find(b))
 			b.respawn()
-	wave_cleared.emit(rest_left)
-	Sfx.score({&"music_menu": 0.7}, 3.5)
+	show_rest(SurvivalRules.REST)
 	radio.say("clear")
 	if not map.gates[0].is_open:
 		radio.say("ask")
@@ -305,7 +335,7 @@ func pick_ground() -> Vector3:
 
 
 func _spawn_step(delta: float) -> void:
-	if calling and alive.size() >= int(Difficulty.now().siege) + 2 * standing().size():      # endless, but never more than the crew can turn to
+	if calling and alive.size() >= int(Difficulty.foes().siege) + 2 * standing().size():      # endless, but never more than the crew can turn to
 		return
 	super(delta)
 	if calling:
@@ -322,9 +352,12 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 	a.fx = fx
 	a.others = alive
 	add_child(a)
-	a.health *= float(plan[maxi(0, wave)].health) * Difficulty.now().enemy_health * ((0.4 + 0.1 * people.size()) if a.data.boss else 1.0)
+	a.health *= float(plan[maxi(0, wave)].health) * Difficulty.foes().enemy_health * ((0.4 + 0.1 * people.size()) if a.data.boss else 1.0)
 	a.full_health = a.health
-	a.damage_scale = Difficulty.now().enemy_damage
+	a.damage_scale = Difficulty.foes().enemy_damage
+	a.threw.connect(func(e: EmberShot) -> void:
+		if sync:
+			sync.ember(e.global_position, e.velocity, e.burn))
 	var at := pick_ground() if kind != &"hulk" and randf() < rise_chance else Vector3.ZERO
 	var rise := at != Vector3.ZERO
 	if not rise:
@@ -332,6 +365,8 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 	a.killed.connect(_on_killed)
 	alive.append(a)
 	a.enter(at, rise)
+	if sync:
+		sync.spawned(a, rise)
 	if a.data.boss:
 		boss_spawned.emit(a)
 		radio.hush(2.0)
@@ -345,6 +380,12 @@ func _lost_way(a: Ashen) -> bool:
 	return standing().all(func(p: Player) -> bool: return p.global_position.distance_to(a.global_position) > 14.0)
 
 
+func come_again(a: Ashen) -> void:
+	a.enter(pick_way(), false)
+	if sync:
+		sync.moved(a)
+
+
 ## The last few may lose their way. After a while without a kill the far ones come in again closer to the crew.
 func _stragglers(delta: float) -> void:
 	_since_kill += delta
@@ -353,13 +394,17 @@ func _stragglers(delta: float) -> void:
 	_since_kill = 20.0
 	for a in alive:
 		if _lost_way(a):
-			a.enter(pick_way(), false)
+			come_again(a)
 
 
 func _on_killed(who: Ashen, head: bool) -> void:
 	alive.erase(who)
 	_since_kill = 0.0
 	kills += 1
+	if not referee:                              # the host counts and pays
+		return
+	if sync:
+		sync.slain(who, head, who.fell_to)
 	var by := who.last_by
 	if by:
 		(wallets[by] as Wallet).kills += 1
@@ -387,6 +432,8 @@ func _drop(kind: String, pos: Vector3) -> void:
 	add_child(p)
 	p.global_position = Vector3(c.x, 0.05, c.z)
 	p.taken.connect(func(k: String) -> void: _found(p.taker, k))
+	if sync:
+		sync.dropped_item(p)
 
 
 func _found(p: Player, kind: String) -> void:
@@ -395,8 +442,9 @@ func _found(p: Player, kind: String) -> void:
 	else:
 		p.bandages = mini(SurvivalRules.MOST_BANDAGES, p.bandages + 1)
 	if p == player:
-		Sfx.play(&"pickup", -4.0)
-		toast.emit("PICK_AMMO" if kind == "ammo" else "BANDAGE")
+		show_found(kind)
+	elif sync:
+		sync.to_one(p, "got", [kind])
 
 
 # ------------------------------------------------------------ what people can do
@@ -475,6 +523,8 @@ func use(p: Player) -> bool:
 		return false
 	if not o.ok:
 		refused.emit(p, o.why)
+		if sync:
+			sync.to_one(p, "no", [o.why])
 		if p == player:
 			Sfx.play(&"denied", -7.0)
 		return false
@@ -523,6 +573,8 @@ func _hand_over(p: Player, o: Dictionary) -> void:
 		p.arsenal.take(d.id, p.arsenal.magazine_of(d), d.reserve)
 		if s.stock > 0:
 			s.stock -= 1
+			if sync:
+				sync.to_all("stock", [map.shops.find(s), s.stock])
 	s.refresh()
 	Sfx.at(&"pickup", s.global_position + Vector3.UP, 4.0)
 	if s.is_gun():
@@ -534,13 +586,11 @@ func _gate_text() -> String:
 
 
 func _open(i: int) -> void:
-	map.open_zone(i)
-	fx.add_shake(0.35)
-	Sfx.play(&"drum_hit", -4.0)
-	radio.hush(1.0)
+	if sync:
+		sync.to_all("open", [i, i - 1])
+	show_open(i, i - 1)
 	radio.drop("ask")
 	radio.say("gate" if i == gate_index + 1 else "poweron")
-	zone_opened.emit(i)
 
 
 ## One press or a held button, for everyone, every tick.
@@ -579,14 +629,16 @@ func _patch_step(p: Player, delta: float) -> void:
 
 
 # ------------------------------------------------------------ the wounded
-func _on_struck(_amount: float, _by: Player, _head: bool, p: Player) -> void:
+func _on_struck(amount: float, by: Player, _head: bool, p: Player) -> void:
+	if sync:
+		sync.hurt(p, amount, by.global_position if by else p.struck_from)
 	patching.erase(p)
 	if tending.has(p):
 		_stop_tending(p, true)
 
 
 func _on_fallen(p: Player) -> void:
-	if phase == Phase.OVER:
+	if phase == Phase.OVER or not referee:       # a guest is told, see SiegeSync
 		return
 	if tending.has(p):
 		_stop_tending(p, false)
@@ -599,10 +651,10 @@ func _on_fallen(p: Player) -> void:
 	bleed_full[p] = bleed[p]
 	lift[p] = 0.0
 	w.downs += 1
-	p.collapse()
 	_cry[p] = 1.0
-	Sfx.play(&"sting", -10.0)
-	fallen.emit(p)
+	show_fallen(p)
+	if sync:
+		sync.fell(p)
 	radio.say("you" if p == player else "down")
 
 
@@ -612,11 +664,17 @@ func _shout(p: Player) -> void:
 		return
 	_cry[p] = randf_range(6.0, 8.5)
 	var line := "SV_MEDIC%d" % randi_range(1, 2)
+	if sync:
+		sync.to_all("cry", [sync.id_of(p), line])
+	show_cry(p, line)
+
+
+func show_cry(p: Player, line: String) -> void:
 	var who := p.look if p.look in ["faris", "ziad"] else "faris"
 	var n := Sfx.voice_name("%s_%s" % [line, who])
 	if n != &"":
 		Sfx.at(n, p.global_position + Vector3.UP, 5.0, 1.0 if p.look == who else (1.22 if p.look == "keeper_b" else 0.93))
-	bark.emit(line, p.look)
+	bark.emit(line, name_of(p))
 
 
 func _wounded_step(delta: float) -> void:
@@ -631,10 +689,10 @@ func _wounded_step(delta: float) -> void:
 		if bleed[p] <= 0.0:
 			bleed.erase(p)
 			lift.erase(p)
-			out[p] = true
-			p.bleed_out()
+			show_lost(p)
+			if sync:
+				sync.to_all("lost", [sync.id_of(p)])
 			radio.say("dead")
-			lost.emit(p)
 
 
 func _nearest_wounded(p: Player) -> Player:
@@ -668,17 +726,27 @@ func _tend_step(p: Player, delta: float) -> void:
 			return
 		tending[p] = q
 		_need[p] = SurvivalRules.TEND if p.bandages > 0 or q.bandages > 0 else SurvivalRules.TEND_BARE
-		p.tend(true, q.global_position)
-		var who := p.look if p.look in ["faris", "ziad"] else "ziad"
-		var n := Sfx.voice_name("SV_HOLD_" + who)
-		if n != &"":
-			Sfx.at(n, p.global_position + Vector3.UP, 2.0, 1.0 if p.look == who else (1.22 if p.look == "keeper_b" else 0.94), 4.0)
-		bark.emit("SV_HOLD", p.look)
+		_tell_work(p, "tend", q, true)
+		show_hold(p, q)
 		return
 	var who: Player = tending[p]
 	if not held or not bleed.has(who) or who.global_position.distance_to(p.global_position) > SurvivalRules.REACH + 0.3:
 		_stop_tending(p, false)
 		return
+	_lift_step(p, who, delta)
+
+
+## Hands on someone: the pose and the words, on every phone.
+func show_hold(p: Player, q: Player) -> void:
+	p.tend(true, q.global_position)
+	var who := p.look if p.look in ["faris", "ziad"] else "ziad"
+	var n := Sfx.voice_name("SV_HOLD_" + who)
+	if n != &"":
+		Sfx.at(n, p.global_position + Vector3.UP, 2.0, 1.0 if p.look == who else (1.22 if p.look == "keeper_b" else 0.94), 4.0)
+	bark.emit("SV_HOLD", name_of(p))
+
+
+func _lift_step(p: Player, who: Player, delta: float) -> void:
 	lift[who] += delta / float(_need[p])
 	if lift[who] < 1.0:
 		return
@@ -690,11 +758,14 @@ func _tend_step(p: Player, delta: float) -> void:
 			who.bandages = maxi(0, who.bandages - 1)
 	tending.erase(p)
 	p.tend(false)
+	_tell_work(p, "tend", who, false, true)
 	(wallets[p] as Wallet).revives += 1
 	(wallets[p] as Wallet).earn(SurvivalRules.REVIVE)
 	_raise(who)
 	who.health = who.max_health * (SurvivalRules.RISE if kit else SurvivalRules.RISE_BARE)
 	who.health_changed.emit(who.health, who.max_health)
+	if sync:
+		sync.rose(who, false)
 	tended.emit(p, who, true)
 
 
@@ -703,6 +774,7 @@ func _stop_tending(p: Player, hit: bool) -> void:
 	var q: Player = tending[p]
 	tending.erase(p)
 	p.tend(false)
+	_tell_work(p, "tend", q, false)
 	if lift.has(q):
 		lift[q] = 0.0
 	if hit:
@@ -718,6 +790,8 @@ func _return(p: Player) -> void:
 	p.arsenal.reset_kit(["pistol"])
 	if p == player:
 		player.camera.current = true
+	if sync and referee:
+		sync.rose(p, true)
 	raised.emit(p)
 
 
@@ -759,18 +833,21 @@ func can_start_power() -> bool:
 
 func _powered_up() -> void:
 	map.power_on()
+	if sync:
+		sync.to_all("power")
 	_open(2)
 
 
 func _call_tug() -> void:
 	calling = true
 	tug_left = SurvivalRules.TUG_TIME
-	Sfx.play(&"ship_horn", -8.0, 0.8)
 	radio.say("radio")
 	if phase == Phase.REST:
 		_start_wave(wave + 1)
 	else:
-		wave_started.emit(wave, true)
+		show_call()
+		if sync:
+			sync.to_all("call")
 
 
 func _tug_step(delta: float) -> void:
@@ -781,17 +858,24 @@ func _tug_step(delta: float) -> void:
 		more.spitter = mini(2, more.spitter)
 		queue.append_array(Waves.order(0, [more], 0.4))
 	if tug_left < 13.0 and not _docking:
-		_docking = true
-		harbor.dock_tug()
-		Sfx.play(&"ship_horn", 0.0)
+		_dock()
 	if tug_left <= 0.0:
-		phase = Phase.BOARDING
-		boarding_left = SurvivalRules.TUG_WAITS
 		queue.clear()
-		harbor.zone.visible = true
-		objective.emit("OBJ_BOARD")
+		_begin_boarding(SurvivalRules.TUG_WAITS)
 		remaining_changed.emit(0)
-		radio.say("boat")
+
+
+func _dock() -> void:
+	show_dock()
+	if sync:
+		sync.to_all("dock")
+
+
+func _begin_boarding(stays: float) -> void:
+	show_boarding(stays)
+	if sync:
+		sync.to_all("board", [stays])
+	radio.say("boat")
 
 
 func aboard(p: Player) -> bool:
@@ -815,6 +899,8 @@ func _boarding_step(delta: float) -> void:
 
 func _leave(on: Array) -> void:
 	phase = Phase.OVER
+	home = on
+	_tell_end("leave", on)
 	harbor.zone.visible = false
 	for p in people:
 		p.control = false
@@ -839,7 +925,38 @@ func _leave(on: Array) -> void:
 	_finish(player in on, 4.5)
 
 
+func _tell_end(how: String, on: Array, reason := "") -> void:
+	if sync and referee:
+		sync.to_all("fin", [how, on.map(func(p: Player) -> int: return sync.id_of(p)), reason])
+
+
+func _lose() -> void:
+	if phase != Phase.OVER:
+		_tell_end("lose", [], _why())
+	super()
+
+
+func _why() -> String:
+	return ""
+
+
+## The end as a guest is told it.
+func show_end(how: String, on: Array, reason: String) -> void:
+	match how:
+		"leave": _leave(on.filter(func(p: Player) -> bool: return p != null))
+		_: _lose()
+
+
 func _finish(won: bool, wait: float) -> void:
+	if session:                                  # one result for the whole room, from the host
+		if referee:
+			var all := _stats(not home.is_empty())
+			for i in people.size():
+				all.crew[i].id = people[i].member.id
+			all.best = false
+			var r := {"siege": true, "winner": 0, "stats": all, "home": home.map(func(p: Player) -> int: return p.member.id)}
+			get_tree().create_timer(wait, true, false, true).timeout.connect(func() -> void: session.publish_result(r))
+		return
 	var stats := _stats(won)
 	stats.best = _is_best(won)
 	Settings.wins += int(won)
@@ -877,6 +994,175 @@ func _cinematic() -> void:
 	var goal := o + b.z * l + Vector3.UP * 0.3
 	_cine.global_position = goal if _cine.global_position.distance_to(goal) > 12.0 else _cine.global_position.lerp(goal, 0.12)
 	_cine.look_at(o - b.z * 4.0)
+
+
+# ------------------------------------------------------------ what is seen and heard, on the host and on guests alike
+func show_wave(i: int, final: bool) -> void:
+	if sync and referee:
+		sync.to_all("wave", [i, final])
+	wave = i
+	phase = Phase.WAVE
+	wave_started.emit(i, final)
+	Sfx.play(&"wave_start", -3.0)
+	_war_cry(mini(i, 5))
+	Sfx.score({&"music_menu": 0.2, &"music_combat": minf(1.0, 0.5 + 0.07 * i)}, 3.0)
+
+
+func show_rest(seconds: float) -> void:
+	if sync and referee:
+		sync.to_all("rest", [seconds])
+	phase = Phase.REST
+	rest_left = seconds
+	Sfx.play(&"wave_clear", -4.0)
+	wave_cleared.emit(rest_left)
+	Sfx.score({&"music_menu": 0.7}, 3.5)
+
+
+func show_open(zone: int, gate: int) -> void:
+	map.open_zone(zone, gate)
+	fx.add_shake(0.35)
+	Sfx.play(&"drum_hit", -4.0)
+	radio.hush(1.0)
+	zone_opened.emit(zone)
+
+
+func show_call() -> void:
+	Sfx.play(&"ship_horn", -8.0, 0.8)
+	wave_started.emit(wave, true)
+
+
+func show_dock() -> void:
+	_docking = true
+	harbor.dock_tug()
+	Sfx.play(&"ship_horn", 0.0)
+
+
+func show_boarding(stays: float) -> void:
+	phase = Phase.BOARDING
+	boarding_left = stays
+	harbor.zone.visible = true
+	objective.emit("OBJ_BOARD")
+
+
+func show_found(kind: String) -> void:
+	Sfx.play(&"pickup", -4.0)
+	toast.emit("PICK_AMMO" if kind == "ammo" else "BANDAGE")
+
+
+func show_fallen(p: Player) -> void:
+	p.collapse()
+	Sfx.play(&"sting", -10.0)
+	fallen.emit(p)
+
+
+func show_lost(p: Player) -> void:
+	bleed.erase(p)
+	lift.erase(p)
+	out[p] = true
+	p.bleed_out()
+	lost.emit(p)
+
+
+## Someone begins or ends work that keeps both hands busy. well: it was finished, not broken off.
+func _tell_work(p: Player, what: String, whom: Player, on: bool, well := false) -> void:
+	if sync:
+		sync.to_all("work", [sync.id_of(p), what, sync.id_of(whom), on, well])
+
+
+func show_work(p: Player, what: String, whom: Player, on: bool, well: bool) -> void:
+	if what != "tend":
+		return
+	if on and whom:
+		tending[p] = whom
+		show_hold(p, whom)
+	else:
+		tending.erase(p)
+		p.tend(false)
+		if whom and lift.has(whom) and not well:
+			lift[whom] = 0.0
+		tended.emit(p, whom, well)
+
+
+## Which gate is opened with a zone, for phones that were told late.
+func gate_of(zone: int) -> int:
+	return maxi(0, zone - 1)
+
+
+# ------------------------------------------------------------ a guest's phone
+## Nothing is decided here: clocks run on between two messages, and pressing a button asks the host.
+func _guest_step(delta: float) -> void:
+	if phase in [Phase.OVER, Phase.INTRO]:
+		return
+	if not waiting:
+		time += delta
+		rest_left = maxf(0.0, rest_left - delta)
+		tug_left = maxf(0.0, tug_left - delta)
+		boarding_left = maxf(0.0, boarding_left - delta)
+	for p: Player in bleed:
+		if tending.values().has(p):
+			lift[p] = minf(1.0, lift[p] + delta / SurvivalRules.TEND)
+		else:
+			bleed[p] = maxf(0.0, bleed[p] - delta)
+	for p: Player in patching:
+		patching[p] += delta
+	player.offer = offer_for(player)
+	var i := player.input
+	if i.grab:
+		i.grab = false
+		var o := player.offer
+		if not o.is_empty() and not o.hold:
+			if o.ok:
+				sync.ask_use(o)
+			else:
+				refused.emit(player, o.why)
+				Sfx.play(&"denied", -7.0)
+	if i.heal:
+		i.heal = false
+		if player.bandages > 0 and player.alive:
+			sync.ask_heal()
+	if phase != Phase.REST:
+		_terror_step(delta)
+	_update_target()
+
+
+## What a mode adds to the numbers sent several times a second, and to the picture for a phone that was slow to load.
+func extra_state() -> Array:
+	return []
+
+
+func take_extra(_a: Array) -> void:
+	pass
+
+
+func full_extra() -> Array:
+	return []
+
+
+func take_full_extra(_a: Array) -> void:
+	pass
+
+
+func shot_fired(by: Player, gun: WeaponData, from: Vector3, dirs: PackedVector3Array, point: Vector3) -> void:
+	if sync:
+		sync.fired(by, gun, from, dirs, point)
+
+
+func _stood(who: Node3D, view: float) -> Vector3:
+	return sync.look_back(who, view) if sync and view >= 0.0 else Vector3.ZERO
+
+
+func _blast(at: Vector3, radius: float, by: Player) -> void:
+	if not referee:
+		return
+	if sync:
+		for i in harbor.barrels.size():
+			if harbor.barrels[i].global_position.distance_to(at) < 0.2:
+				sync.boom(i)
+	super(at, radius, by)
+
+
+func title_key() -> String:
+	return "SURVIVAL"
 
 
 func _process(delta: float) -> void:

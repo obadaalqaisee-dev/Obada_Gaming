@@ -332,6 +332,18 @@ func survival() -> void:
 		Settings.save_file()
 		survive.emit())
 	row.add_child(go)
+	var fr := UIKit.button("FRIENDS", false, 24)       # the same mode, in a room for friends
+	fr.custom_minimum_size = Vector2(240, 62)
+	fr.add_theme_stylebox_override("normal", UIKit.box(Color(0.20, 0.09, 0.03, 0.88), 8, UIKit.EMBER, 2))
+	fr.pressed.connect(func() -> void:
+		var c := RoomConfig.from_dict(Settings.room)
+		c.set_mode(mode)
+		c.mates = Settings.mates
+		c.skill = Settings.difficulty
+		Settings.room = c.to_dict()
+		Settings.save_file()
+		friends())
+	row.add_child(fr)
 	var b := UIKit.button("BACK", false, 22)
 	b.custom_minimum_size = Vector2(180, 62)
 	b.pressed.connect(title)
@@ -381,8 +393,14 @@ func survival_result(won: bool, st: Dictionary) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
-	for a: Array in [["RESTART", restart, true], ["MENU", to_menu, false]]:
-		var b := UIKit.button(a[0], a[2])
+	var ways: Array = [["RESTART", restart, true], ["MENU", to_menu, false]]
+	if session.is_online():
+		ways = [["RESTART", restart, true], ["ROOM_BACK", rooms, false], ["MENU", to_menu, false]] if session.is_authority() else [["LEAVE", to_menu, false]]
+		if not session.is_authority():
+			row.add_child(UIKit.label("WAIT_HOST", 18, UIKit.EMBER, 600))
+	for a: Array in ways:
+		var b := UIKit.button(a[0], a[2], 24)
+		b.custom_minimum_size = Vector2(240, 60)
 		b.pressed.connect(func() -> void: (a[1] as Signal).emit())
 		row.add_child(b)
 		if a[2]:
@@ -774,28 +792,30 @@ func room() -> void:
 	var d := c.mode_data()
 	# the match: what, where and how long
 	var list := _panel(h, "R_MATCH", 630)
-	var modes: Array = RoomConfig.MODES
-	_room_choice(list, "", modes, modes.map(func(m: String) -> String: return (load("res://data/modes/%s.tres" % m) as ModeData).name_key), "mode", 200)
+	for modes: Array in ([RoomConfig.SIEGES, RoomConfig.MODES] if shared else [RoomConfig.MODES]):      # with friends: together first, then against each other
+		_room_choice(list, "", modes, modes.map(func(m: String) -> String: return (load("res://data/modes/%s.tres" % m) as ModeData).name_key), "mode", 200)
 	list.add_child(UIKit.label(d.brief_key, 15, UIKit.EMBER, 500))
-	_map_cards(list)
-	if not d.duel:
-		var crowd := _room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 54)
-		_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 48, crowd)
-	if not (d.duel and shared):
-		_room_choice(list, "R_SKILL", RoomConfig.SKILLS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "skill", 120)
-	var goal := _room_choice(list, "R_TIME", d.minute_choices, d.minute_choices.map(func(n: int) -> String: return str(n)), "minutes", 54)
-	_room_choice(list, "R_LIMIT", d.limit_choices, d.limit_choices.map(func(n: int) -> String: return str(n)), "limit", 54, goal)
+	if c.siege():
+		for i in 5:
+			var line := UIKit.label("%s_HOW_%d" % [{"survival": "SV", "defense": "DF", "mission": "MS"}[c.mode], i + 1], 15, UIKit.PALE, 500, HORIZONTAL_ALIGNMENT_LEFT)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			list.add_child(line)
+		_room_choice(list, "SV_CREW", range(1, RoomConfig.CREW), ["2", "3", "4"], "mates", 72)
+		_room_choice(list, "S_DIFF", RoomConfig.SKILLS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "skill", 120)
+	else:
+		_room_details(list, c, d, shared)
 	# the people: you, then who sits where
 	var seats := _panel(h, "R_YOU", 510)
 	_room_choice(seats, "R_HERO", Heroes.ALL.keys(), Heroes.ALL.values(), "hero", 112)
-	_room_choice(seats, "", Arsenal.PRIMARIES, Arsenal.PRIMARIES.map(func(g: String) -> String: return "G_" + g), "gun", 92)
-	if not d.duel:
+	if not c.siege():                            # there everyone starts with a pistol
+		_room_choice(seats, "", Arsenal.PRIMARIES, Arsenal.PRIMARIES.map(func(g: String) -> String: return "G_" + g), "gun", 92)
+	if not d.duel and not c.siege():
 		_room_choice(seats, "R_TEAM", [0, 1], ["TEAM_0", "TEAM_1"], "team", 170)
 	var sides := HBoxContainer.new()
 	sides.add_theme_constant_override("separation", 22)
 	sides.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	seats.add_child(sides)
-	for t in 2:
+	for t in (1 if c.siege() else 2):
 		var side := VBoxContainer.new()
 		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		side.add_theme_constant_override("separation", 2)
@@ -831,6 +851,18 @@ func room() -> void:
 	out.pressed.connect(func() -> void: leave_room.emit())
 	row.add_child(out)
 	_focus(go if runs else out)
+
+
+## Map, sizes and length of a match between two crews.
+func _room_details(list: Control, _c: RoomConfig, d: ModeData, shared: bool) -> void:
+	_map_cards(list)
+	if not d.duel:
+		var crowd := _room_choice(list, "R_MATES", range(RoomConfig.MAX_MATES + 1), ["R_SOLO", "1", "2", "3"], "mates", 54)
+		_room_choice(list, "R_FOES", range(1, RoomConfig.MAX_FOES + 1), ["1", "2", "3", "4"], "foes", 48, crowd)
+	if not (d.duel and shared):
+		_room_choice(list, "R_SKILL", RoomConfig.SKILLS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "skill", 120)
+	var goal := _room_choice(list, "R_TIME", d.minute_choices, d.minute_choices.map(func(n: int) -> String: return str(n)), "minutes", 54)
+	_room_choice(list, "R_LIMIT", d.limit_choices, d.limit_choices.map(func(n: int) -> String: return str(n)), "limit", 54, goal)
 
 
 func _panel(h: Control, title_key: String, width: int) -> VBoxContainer:
@@ -907,7 +939,7 @@ func _room_choice(list: Control, key: String, values: Array, names: Array, prop:
 			var m := session.member(session.me)
 			mine = {"hero": (session as LanSession).hero, "gun": (session as LanSession).gun, "team": m.team if m else 0}[prop]
 		b.disabled = not own and not session.is_authority()
-		if values[i] is String and values[i] == "duel" and session.is_online() and (session as LanSession).humans() > 2:
+		if values[i] is String and session.is_online() and (values[i] == "duel" and (session as LanSession).humans() > 2 or values[i] in RoomConfig.SIEGES and (session as LanSession).humans() > RoomConfig.CREW):
 			b.disabled = true
 		b.set_pressed_no_signal(mine == values[i])
 		b.pressed.connect(func() -> void:

@@ -38,5 +38,16 @@ func pay(n: int) -> bool:
 	return true
 
 
+## A guest's copy of what the host says.
+func mirror(now: int, k: int, r: int, d: int) -> void:
+	kills = k
+	revives = r
+	downs = d
+	if now != cash:
+		var by := now - cash
+		cash = now
+		changed.emit(cash, by)
+
+
 func to_dict() -> Dictionary:
 	return {"cash": cash, "earned": earned, "spent": spent, "given": given, "kills": kills, "headshots": headshots, "revives": revives, "downs": downs, "mended": mended}

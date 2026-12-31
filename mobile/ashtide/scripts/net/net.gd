@@ -14,7 +14,7 @@ signal rooms_changed
 const PORT := 47717
 const FIND := 47718
 const NEWS := 47719                 ## where searchers hear rooms announce themselves
-const VERSION := 2                 ## raise when messages change; different versions refuse each other politely
+const VERSION := 3                 ## raise when messages change; different versions refuse each other politely
 const HELLO := "WRATH?"
 const MAX_GUESTS := 7
 const FLOOD := 240                 ## messages a second from one guest before it is dropped
@@ -423,7 +423,7 @@ func _note(raw: PackedByteArray, ip: String) -> void:
 	if d is not Dictionary or int(d.get("v", 0)) != VERSION:
 		return
 	var card := {"ip": ip, "host": clean_name(str(d.get("host", ""))), "mode": str(d.get("mode", "")), "map": str(d.get("map", "")), "people": clampi(int(d.get("people", 1)), 1, 8), "open": bool(d.get("open", false))}
-	if card.mode not in RoomConfig.MODES or card.map not in RoomConfig.MAPS:
+	if card.mode not in RoomConfig.MODES + RoomConfig.SIEGES or card.map not in RoomConfig.MAPS + [RoomConfig.SIEGE_MAP]:
 		return
 	if ip in _doors:
 		_heard = true

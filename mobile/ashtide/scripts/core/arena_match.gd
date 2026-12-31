@@ -543,14 +543,6 @@ func show_supply_taken(kind: String) -> void:
 	toast.emit("PICK_HEALTH" if kind == "health" else "PICK_AMMO")
 
 
-func show_boom(i: int) -> void:
-	if i < 0 or i >= harbor.barrels.size():
-		return
-	var b: ExplosiveBarrel = harbor.barrels[i]
-	b.burst()
-	fx.explode(b.global_position, 4.6)
-
-
 ## Music follows the gunfire, and the harbour answers from the dark when it goes quiet.
 func _mood(delta: float) -> void:
 	var was := _heat > 0.45

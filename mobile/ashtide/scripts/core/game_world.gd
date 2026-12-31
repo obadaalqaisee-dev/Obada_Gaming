@@ -229,6 +229,8 @@ func shoot(from: Vector3, dir: Vector3, d: WeaponData, mult: float, effects := t
 		var fall := 1.0 - 0.65 * smoothstep(d.falloff_start, d.range_m, best)
 		if referee:
 			out.killed = who.take_hit(d.damage * mult * fall * (d.head_multiplier if head else 1.0), dir, out.point, head, d.knockback, who_shot)
+		elif who is Ashen:
+			(who as Ashen).show_hit(dir, out.point)
 	elif h:
 		if referee and h.collider is ExplosiveBarrel:
 			(h.collider as ExplosiveBarrel).hurt(d.damage * mult, who_shot)
@@ -307,6 +309,15 @@ func _update_target() -> void:
 	var near: float = Difficulty.now().trigger       # close enough for the assist to land the shot
 	if near > 0.0 and Settings.aim_assist and pull_view(o, d, near, reach) != Vector2.ZERO:
 		is_on_target = true
+
+
+## A guest hears from the host that a barrel went up.
+func show_boom(i: int) -> void:
+	if i < 0 or i >= harbor.barrels.size():
+		return
+	var b: ExplosiveBarrel = harbor.barrels[i]
+	b.burst()
+	fx.explode(b.global_position, 4.6)
 
 
 func _on_barrel(at: Vector3, barrel: ExplosiveBarrel) -> void:

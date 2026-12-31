@@ -81,6 +81,8 @@ func update_config(c: RoomConfig) -> Error:
 	c.sanitize()
 	if c.mode_data().duel and _guests.size() > 1:     # a duel has no seat for a third
 		return ERR_UNAVAILABLE
+	if c.siege() and _guests.size() >= RoomConfig.CREW:
+		return ERR_UNAVAILABLE
 	config = c
 	hero = config.hero
 	gun = config.gun
@@ -122,8 +124,11 @@ func _on_guest(from: int, d: Array) -> void:
 	if config.mode_data().duel and not _guests.is_empty():
 		Net.tell(from, "no", ["NET_FULL"])
 		return
+	if config.siege() and _guests.size() >= RoomConfig.CREW - 1:
+		Net.tell(from, "no", ["NET_CREW"])
+		return
 	_guests[from] = {"nick": Net.clean_name(str(d[1])), "hero": Heroes.valid(str(d[2])), "gun": str(d[3]) if str(d[3]) in Arsenal.PRIMARIES else "rifle", "team": config.team, "device": str(d[4]).left(24)}
-	if _people_in(config.team) > 4:                 # friends sit together while there is room
+	if _people_in(config.team) > 4 and not config.siege():                 # friends sit together while there is room
 		_guests[from].team = 1 - config.team
 	_seat()
 	_share()
@@ -159,6 +164,9 @@ func _seat() -> void:
 	if duel:
 		for g: Dictionary in _guests.values():
 			g.team = 1 - config.team
+	if config.siege():
+		for g: Dictionary in _guests.values():
+			g.team = 0
 	for t in 2:
 		var seats: Array[RoomMember] = []
 		if t == config.team:
@@ -264,7 +272,7 @@ func publish_result(r: Dictionary) -> void:
 
 # ------------------------------------------------------------ what arrives
 func _on_news(n: Array) -> void:
-	if not hosting and status == Status.LIVE:
+	if not hosting and status == Status.LIVE and not config.siege():
 		state = _unfold(n)
 		state_changed.emit(state)
 
@@ -355,7 +363,7 @@ func _on_told(from: int, kind: String, d: Array) -> void:
 				result = d[0]
 				var mine := member(me)
 				result.team = mine.team if mine else 0
-				result.won = result.winner == result.team
+				result.won = me in result.home if result.has("home") else result.winner == result.team
 				ended.emit(result)
 
 

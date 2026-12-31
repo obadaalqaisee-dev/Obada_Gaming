@@ -34,6 +34,19 @@ func push(t: float, pos: Vector3, yaw: float, pitch: float, flags: int, gun: int
 		_b.pop_front()
 
 
+func has_any() -> bool:
+	return not _b.is_empty()
+
+
+## The last thing heard, without waiting for it to be shown.
+func newest() -> Vector3:
+	return _b[-1][1]
+
+
+func flags() -> int:
+	return 0 if _b.is_empty() else int(_b[-1][4])
+
+
 ## The sender's time that is on screen right now.
 func shown() -> float:
 	return clock() + _off - LATE

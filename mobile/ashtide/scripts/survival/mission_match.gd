@@ -78,15 +78,11 @@ func _start_wave(_i: int) -> void:
 
 
 func _go_to(s: int) -> void:
-	stage = s
-	stage_time = 0.0
 	led = false
 	_giant = MissionRules.giant(s)
-	wave = s
 	while plan.size() <= s:
 		plan.append({})
 	plan[s] = {"health": MissionRules.health(s), "rise": 0.12 + 0.08 * s, "gap": MissionRules.gap(s)}
-	phase = Phase.WAVE
 	if s > 0:
 		_lull = MissionRules.LULL
 		for p in standing():
@@ -94,13 +90,27 @@ func _go_to(s: int) -> void:
 			p.heal(maxf(0.0, p.max_health * SurvivalRules.BREATH - p.health))
 		for p: Player in out.keys():
 			_return(p)
-		Sfx.play(&"wave_clear", -4.0)
-	wave_started.emit(s, false)
-	Sfx.score({&"music_menu": 0.2, &"music_combat": 0.45 + 0.15 * s}, 3.0)
+	if sync:
+		sync.to_all("stage", [s])
+	show_stage(s)
 	match s:
-		MissionRules.FUEL: _war_cry(0)
 		MissionRules.POWER: radio.say("mpower")
 		MissionRules.ESCAPE: radio.say("mcase")
+
+
+func show_stage(s: int) -> void:
+	stage = s
+	stage_time = 0.0
+	wave = s
+	phase = Phase.WAVE
+	if s == MissionRules.ESCAPE:
+		tug_left = MissionRules.TUG_IN
+	if s > 0:
+		Sfx.play(&"wave_clear", -4.0)
+	else:
+		_war_cry(0)
+	wave_started.emit(s, false)
+	Sfx.score({&"music_menu": 0.2, &"music_combat": 0.45 + 0.15 * s}, 3.0)
 	staged.emit(s)
 
 
@@ -113,15 +123,9 @@ func _live_step(delta: float) -> void:
 	if stage == MissionRules.ESCAPE:
 		tug_left -= delta
 		if tug_left < 13.0 and not _docking:
-			_docking = true
-			harbor.dock_tug()
-			Sfx.play(&"ship_horn", 0.0)
+			_dock()
 		if tug_left <= 0.0:
-			phase = Phase.BOARDING
-			boarding_left = MissionRules.TUG_STAYS
-			harbor.zone.visible = true
-			objective.emit("OBJ_BOARD")
-			radio.say("boat")
+			_begin_boarding(MissionRules.TUG_STAYS)
 
 
 func _hunt_step(delta: float) -> void:
@@ -144,7 +148,7 @@ func _gather_strays(delta: float) -> void:
 	_strays = 2.0
 	for a in alive:
 		if standing().all(func(p: Player) -> bool: return p.global_position.distance_to(a.global_position) > 27.0):
-			a.enter(pick_way(), false)
+			come_again(a)
 			return
 
 
@@ -154,11 +158,11 @@ func can_start_power() -> bool:
 
 func _powered_up() -> void:
 	map.power_on()
-	map.open_zone(0, 0)
-	fx.add_shake(0.35)
-	Sfx.play(&"drum_hit", -4.0)
+	if sync:
+		sync.to_all("power")
+		sync.to_all("open", [0, 0])
+	show_open(0, 0)
 	radio.say("mhall")
-	zone_opened.emit(0)
 	_go_to(MissionRules.SAFE)
 
 
@@ -210,6 +214,7 @@ func _do(p: Player, o: Dictionary) -> bool:
 			c.put(Terminal.POWER)
 			c.visible = false
 			p.speed_mult = 1.0
+			_tell_cargo(c)
 			poured += 1
 			(wallets[p] as Wallet).given += 1
 			(wallets[p] as Wallet).earn(MissionRules.CAN_PAY)
@@ -225,11 +230,96 @@ func _do(p: Player, o: Dictionary) -> bool:
 func _lift(p: Player, c: Cargo) -> void:
 	c.lift(p)
 	p.speed_mult = MissionRules.LOAD
-	if p == player:
+	_tell_cargo(c)
+	if not p.has_node("Bot"):
 		led = true
 	Sfx.at(&"pickup", p.global_position + Vector3.UP, 2.0, 0.8)
 	if c.kind == "fuel":
 		radio.say("mfuel")
+
+
+func _things() -> Array[Cargo]:
+	var all := cans.duplicate()
+	if case:
+		all.append(case)
+	return all
+
+
+func _tell_cargo(c: Cargo) -> void:
+	if sync:
+		sync.to_all("cargo", [_things().find(c), sync.id_of(c.holder), c.global_position, c.used])
+
+
+## The case is the thing after the last can.
+func show_cargo(i: int, by: Player, at: Vector3, used: bool) -> void:
+	if i == cans.size() and case == null:
+		case = Cargo.create("case")
+		add_child(case)
+	var all := _things()
+	if i < 0 or i >= all.size():
+		return
+	var c := all[i]
+	if c.holder and c.holder != by:
+		c.holder.speed_mult = 1.0
+	c.used = used
+	c.visible = not used
+	if by:
+		c.lift(by)
+		by.speed_mult = MissionRules.LOAD
+		Sfx.at(&"pickup", by.global_position + Vector3.UP, 2.0, 0.8)
+	else:
+		c.put(at)
+		if used:
+			Sfx.at(&"spit_burn", at + Vector3.UP, 2.0, 1.4)
+
+
+func extra_state() -> Array:
+	return [poured, snappedf(crack, 0.001), led, snappedf(stage_time, 0.1)]
+
+
+func take_extra(a: Array) -> void:
+	poured = a[0]
+	crack = a[1]
+	led = a[2]
+	stage_time = a[3]
+
+
+func full_extra() -> Array:
+	return [stage, _things().map(func(c: Cargo) -> Array: return [c.global_position, sync.id_of(c.holder), c.used])]
+
+
+func take_full_extra(a: Array) -> void:
+	for i in (a[1] as Array).size():
+		show_cargo(i, sync.player(a[1][i][1]), a[1][i][0], a[1][i][2])
+	if a[0] != stage:
+		show_stage(a[0])
+	if stage == MissionRules.ESCAPE:
+		safe.open()
+
+
+func show_work(p: Player, what: String, whom: Player, on: bool, well: bool) -> void:
+	if what != "crack":
+		super(p, what, whom, on, well)
+		return
+	cracking = p if on else null
+	p.tend(on, safe.global_position)
+
+
+func gate_of(zone: int) -> int:
+	return 0 if zone == 0 else 1
+
+
+func title_key() -> String:
+	return "MISSION"
+
+
+func _why() -> String:
+	return why
+
+
+func show_end(how: String, on: Array, reason: String) -> void:
+	why = reason
+	super(how, on, reason)
 
 
 func _let_go(p: Player) -> void:
@@ -238,6 +328,7 @@ func _let_go(p: Player) -> void:
 		return
 	p.speed_mult = 1.0
 	c.put(on_floor(p.global_position) + Vector3.UP * 0.02)
+	_tell_cargo(c)
 	if c == case:
 		radio.say("mdrop")
 
@@ -251,7 +342,8 @@ func _work_step(delta: float) -> void:
 		if on and cracking == null and offer_for(p).get("kind", "") == "crack":
 			cracking = p
 			p.tend(true, safe.global_position)
-			if p == player:
+			_tell_work(p, "crack", null, true)
+			if not p.has_node("Bot"):
 				led = true
 		elif cracking == p and not on:
 			_stop_cracking()
@@ -265,6 +357,8 @@ func _work_step(delta: float) -> void:
 		_stop_cracking()
 		(wallets[by] as Wallet).earn(MissionRules.SAFE_PAY)
 		safe.open()
+		if sync:
+			sync.to_all("safe")
 		case = Cargo.create("case")
 		add_child(case)
 		tug_left = MissionRules.TUG_IN
@@ -272,6 +366,7 @@ func _work_step(delta: float) -> void:
 			_lift(by, case)
 		else:
 			case.put(safe.global_position + Vector3(0, 0, 1.2))
+			_tell_cargo(case)
 		_go_to(MissionRules.ESCAPE)
 
 
@@ -281,6 +376,7 @@ func _stop_cracking() -> void:
 		var p := cracking
 		cracking = null
 		p.tend(false)
+		_tell_work(p, "crack", null, false)
 
 
 func _on_struck(amount: float, by: Player, head: bool, p: Player) -> void:
@@ -291,9 +387,10 @@ func _on_struck(amount: float, by: Player, head: bool, p: Player) -> void:
 
 
 func _on_fallen(p: Player) -> void:
-	if cracking == p:
-		_stop_cracking()
-	_let_go(p)
+	if referee:
+		if cracking == p:
+			_stop_cracking()
+		_let_go(p)
 	super(p)
 
 
