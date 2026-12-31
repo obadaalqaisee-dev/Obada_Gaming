@@ -16,6 +16,7 @@ const RUN := 32
 const RATE := 1.0 / 30.0      ## guest reports
 const BEAT := 1.0 / 20.0      ## host snapshots
 const LOOK_BACK := 0.40       ## oldest view the host will honour, seconds
+const PURSE := 16.0           ## most credit a guest can hold; one shot of the slowest gun costs 15.7
 const TOP_SPEED := 13.0       ## metres a second, dodge included, with a margin
 const PATIENCE := 14.0        ## seconds to wait for slow phones before starting anyway
 
@@ -72,7 +73,7 @@ func _physics_process(delta: float) -> void:
 	if host:
 		_remember()
 		for k: int in _credit:
-			_credit[k] = minf(6.0, float(_credit[k]) + delta * 16.0)
+			_credit[k] = minf(PURSE, float(_credit[k]) + delta * 16.0)
 		if _t <= 0.0:
 			_t = BEAT
 			_send_all()
@@ -135,11 +136,11 @@ func _guest_moved(from: int, d: PackedFloat32Array) -> void:
 	var p := _by_peer(from)
 	if p == null or not p.alive or int(d[8]) != int(_epoch.get(p.member.id, 0)):
 		return
-	var at := Vector3(d[1], clampf(d[2], -0.6, 1.2), d[3])
+	var at := Vector3(d[1], clampf(d[2], -3.4, 1.2), d[3])
 	var now := NetTrack.clock()
 	var seen: Array = p.get_meta("seen", [now, at])
 	var far := Vector2(at.x - seen[1].x, at.z - seen[1].z).length()
-	if far > TOP_SPEED * (now - float(seen[0])) + 1.6 or not world.harbor.bounds.grow(2.5).has_point(Vector2(at.x, at.z)):
+	if far > TOP_SPEED * (now - float(seen[0])) + 1.6 or not world.harbor.reach.has_point(Vector2(at.x, at.z)):
 		Net.tell(from, "place", [seen[1], _epoch.get(p.member.id, 0)])
 		return
 	p.set_meta("seen", [now, at])
@@ -205,11 +206,11 @@ func _guest_shot(from: int, d: Array) -> void:
 	var gun: WeaponData = load("res://data/weapons/%s.tres" % Arsenal.ALL[d[0]])
 	var dirs: PackedVector3Array = d[2]
 	var cost := 60.0 / gun.rounds_per_minute * 16.0 * 0.85        # what one shot of this gun may cost of the credit
-	if not p.arsenal.has(gun.id) or dirs.size() != gun.pellets or float(_credit.get(from, 6.0)) < cost or (d[1] as Vector3).distance_to(p.global_position) > 7.0:
+	if not p.arsenal.has(gun.id) or dirs.size() != gun.pellets or float(_credit.get(from, PURSE)) < cost or (d[1] as Vector3).distance_to(p.global_position) > 7.0:
 		return
 	if not _spend_round(p, gun):
 		return
-	_credit[from] = float(_credit.get(from, 6.0)) - cost
+	_credit[from] = float(_credit.get(from, PURSE)) - cost
 	p.shield = 0.0
 	p.shots += 1
 	var hit := false

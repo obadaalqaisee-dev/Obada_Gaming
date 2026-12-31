@@ -23,7 +23,7 @@ func _ready() -> void:
 	Settings.difficulty = "normal"
 	var only := OS.get_cmdline_user_args()
 	seed(only[1].to_int() if only.size() > 1 else 4)
-	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "money", "terminal", "wounded", "siege", "siege_ui", "generator", "defense", "mission", "extraction", "balance", "arena_balance", "siege_balance", "defense_balance", "mission_balance"]:
+	for t: String in ["units", "rules", "session", "combat", "aim", "senses", "tdm", "duel", "map", "domination", "souk", "tunnels", "guns", "opening", "story", "rooms", "coop", "finale", "scenes", "campaign", "win", "lose", "ui", "money", "terminal", "wounded", "siege", "siege_ui", "generator", "defense", "mission", "extraction", "roam", "sea", "balance", "arena_balance", "siege_balance", "defense_balance", "mission_balance"]:
 		if (only.is_empty() and not t.ends_with("balance")) or (not only.is_empty() and only[0] == t):
 			print("--- ", t)
 			await call("test_" + t)
@@ -958,6 +958,9 @@ func test_tunnels() -> void:
 
 ## Every gun fires, reloads and can be taken from the one who carried it.
 func test_guns() -> void:
+	for id in Arsenal.ALL:                      # what the host asks of a guest for one shot must be payable, see ArenaSync
+		var g: WeaponData = load("res://data/weapons/%s.tres" % id)
+		check(60.0 / g.rounds_per_minute * 16.0 * 0.85 <= ArenaSync.PURSE, "a guest can fire the %s" % id)
 	for id in Arsenal.ALL:
 		var d: WeaponData = load("res://data/weapons/%s.tres" % id)
 		check(d.id == StringName(id) and d.model != null and Loc.T.has(d.name_key) and Sfx.stream(d.fire_sound) != null, "%s is complete" % id)
@@ -1089,7 +1092,7 @@ func test_terminal() -> void:
 	p.input.move = Vector2(0, 1)
 	await _wait(1.5)
 	check(p.global_position.z < -18.6, "a closed gate stops people")
-	check(m._open_ways().size() == 3, "only the open zone lets them in")
+	check(m._open_ways().size() == Terminal.WAYS.filter(func(w: Array) -> bool: return w[1] == 0).size(), "only the open zone lets them in")
 	m._open(1)
 	await _wait(1.2)
 	check(p.global_position.z > -18.0, "an open gate lets them through")
@@ -1485,7 +1488,7 @@ func test_mission() -> void:
 			check(Vector2(end.x - at.x, end.z - at.z).length() < 0.9, "a can at %s can be reached (%s)" % [at, end])
 			check(m.map.shops.all(func(s: BuyPoint) -> bool: return s.stand().distance_to(at) > BuyPoint.REACH * 0.8 + 0.3), "and is not lost behind a locker's button %s" % at)
 			check(Terminal.zone_at(at) == 2 - z, "and lies in an open zone")
-	check(m.map.opened == [false, true, true] and m._open_ways().size() == 4 and not m.map.gates[0].is_open and m.map.gates[1].is_open, "it starts on the quay with the hall shut")
+	check(m.map.opened == [false, true, true] and not m._open_ways().any(func(w: Array) -> bool: return w[1] == 0) and not m.map.gates[0].is_open and m.map.gates[1].is_open, "it starts on the quay with the hall shut")
 	check(m.map._sets[0].all(func(n: Node3D) -> bool: return not n.visible) and m.map._borders[0].all(func(n: Node3D) -> bool: return n.visible), "the hall is hidden, its wall is not")
 	for x: Player in m.people:
 		x.shield = INF
@@ -1612,3 +1615,138 @@ func test_mission_balance() -> void:
 	Settings.difficulty = a[2] if a.size() > 2 else "easy"
 	var o := await _siege_run(false, 1500.0, a[3].to_int() if a.size() > 3 else 2, "mission")
 	print("BALANCE won=%s stage=%d time=%d why=%s crew=%s" % [o.get("won", "timeout"), o.end.stage + 1, o.time, o.stats.why if o.done else "", o.end.crew.map(func(c: Dictionary) -> Array: return [c.look, c.kills, c.earned, c.spent, c.downs, c.revives, c.given])])
+
+
+# ------------------------------------------------------------ moving about
+## The whole ground is one place: no doorway is a lie, only a paid gate is shut, and nobody can be locked in.
+func test_roam() -> void:
+	var m := await _siege(1)
+	_calm(m)
+	var p := m.player
+	p.shield = INF
+	_put(m.people[1], Vector3(0, 0, -31))
+	var through := func(from: Vector3, to: Vector3, what: String) -> void:      # really walks it
+		_put(p, from)
+		var t := 0.0
+		while t < 9.0 and Vector2(p.global_position.x - to.x, p.global_position.z - to.z).length() > 0.7:
+			var path := NavigationServer3D.map_get_path(m.get_world_3d().navigation_map, p.global_position, to, true)
+			var d := (path[1] if path.size() > 1 else to) - p.global_position
+			p.yaw = atan2(-d.x, -d.z)
+			p.input.move = Vector2(0, 1)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		p.input.move = Vector2.ZERO
+		check(Vector2(p.global_position.x - to.x, p.global_position.z - to.z).length() < 0.8, "walks %s (ends at %s)" % [what, p.global_position])
+	await through.call(Vector3(-10, 0, -30), Vector3(-15, 0, -30), "out of the hall to the west")
+	await through.call(Vector3(15, 0, -24), Vector3(10, 0, -24), "into the hall from the east")
+	await through.call(Vector3(5, 0, -32), Vector3(5, 0, -37), "out of the hall to the north")
+	await through.call(Vector3(-27, 0, -36), Vector3(-25, 0, -27), "into the store")
+	await through.call(Vector3(-25, 0, -27), Vector3(-20, 0, -28.6), "and out of its other door")
+	_put(p, Vector3(0, 0, -20.5))
+	await _wait(0.5)
+	check(not m.map.gates[0].is_open, "the paid gate waits for its price")
+	m._open(1)
+	await through.call(Vector3(-16, 0, -14), Vector3(-21, 0, -14), "out of the yard to the west")
+	await through.call(Vector3(21, 0, -4.6), Vector3(16, 0, -4.6), "into the yard from the east")
+	await through.call(Vector3(20.5, 0, -8.0), Vector3(26, 0, -9.0), "into the workshop")
+	await through.call(Vector3(26, 0, -12.0), Vector3(25, 0, -16.6), "and out of its other door")
+	_put(p, Vector3(-10, 0, -8.5))
+	await _wait(0.3)
+	check(not m.map.gates[1].is_open, "the other gate is still down from afar")
+	await through.call(Vector3(-10, 0, -5.4 + 3.0), Vector3(-10, 0, 3.0), "through the free gate, which opens by itself")
+	check(m.map.gates[1].is_open and m.map.is_open(2), "and stays open")
+	await through.call(Vector3(-18, 0, 6), Vector3(-23, 0, 6), "out of the quay to the west")
+	await through.call(Vector3(23, 0, 3), Vector3(18, 0, 3), "into the quay from the east")
+	# everywhere a person fits belongs to the one ground, or they are helped out of it
+	var space := m.get_world_3d().direct_space_state
+	var body := CapsuleShape3D.new()
+	body.radius = 0.34
+	body.height = 1.6
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = body
+	q.collision_mask = 1
+	var spots := 0
+	var shut: Array[Vector3] = []
+	for ix in range(-33, 34):
+		for iz in range(-45, 16):
+			var at := Vector3(ix, 0.95, iz)
+			q.transform.origin = at
+			if space.intersect_shape(q, 1).is_empty():
+				spots += 1
+				var c := m.on_floor(Vector3(ix, 0.05, iz))
+				if c.distance_to(Vector3(ix, 0.05, iz)) > 0.9 or not m.walkable(m.heart(), c):
+					shut.append(Vector3(ix, 0.05, iz))
+	print("places to stand: %d, of them closed in: %d %s" % [spots, shut.size(), shut.slice(0, 6)])
+	check(spots > 2500, "there is room to roam (%d square metres)" % spots)
+	check(shut.size() < spots * 0.05, "hardly a place is closed in")
+	for at: Vector3 in shut.slice(0, 5) + [m.map.nav.get_children().filter(func(n: Node) -> bool: return n is Node3D and (n as Node3D).position.distance_to(Vector3(7.4, 0, -13.6)) < 0.1)[0].position]:
+		_put(p, at)
+		for i in 360:                             # pushes about like someone who is stuck
+			p.yaw = i * 0.01 + (i / 90) * 1.5
+			p.input.move = Vector2(0, 1)
+			await get_tree().physics_frame
+		p.input.move = Vector2.ZERO
+		check(m.walkable(m.heart(), m.on_floor(p.global_position)), "someone put at %s gets out (now %s)" % [at, p.global_position])
+	for i in Terminal.SUPPLIES.size():
+		var x: Array = Terminal.SUPPLIES[i]
+		check(is_instance_valid(m._lying.get(i)) == m.map.is_open(x[2]) or x[2] > 0, "supplies lie in open zones")
+		if x[1].z < 17.0:
+			check(m.walkable(m.heart(), Vector3(x[1].x, 0.05, x[1].z)), "supplies at %s can be reached" % x[1])
+	m.queue_free()
+	await get_tree().process_frame
+
+
+## Into the water, about in it, onto the barge and out again.
+func test_sea() -> void:
+	var m: MissionMatch = await _siege(1, "mission")
+	_calm(m)
+	var p := m.player
+	p.shield = INF
+	_put(p, Vector3(-24.0, 0, 15.6))
+	p.yaw = PI
+	p.input.move = Vector2(0, 1)
+	await _wait(1.6)
+	check(p.swimming and p.global_position.y < -2.0 and p.global_position.z > 17.0, "one can step off the quay and swim (%s)" % p.global_position)
+	check(not p._socket.visible, "the gun is put away")
+	var shots := p.shots
+	p.input.fire = true
+	await _wait(0.5)
+	p.input.fire = false
+	check(p.shots == shots, "and does not fire")
+	var t := 0.0
+	while p.swimming and t < 8.0:
+		await _wait(0.1)
+		t += 0.1
+	p.input.move = Vector2.ZERO
+	await _wait(0.4)
+	check(not p.swimming and p.global_position.y > -0.4 and p.global_position.distance_to(Vector3(-24, -0.2, 26)) < 4.0, "swims to the barge and climbs up (%s)" % p.global_position)
+	p.yaw = 0.0
+	p.input.move = Vector2(0, 1)
+	await _wait(7.5)
+	p.input.move = Vector2.ZERO
+	check(not p.swimming and p.global_position.y > -0.1 and p.global_position.z < 17.0, "swims back and climbs onto the quay (%s)" % p.global_position)
+	check(p._socket.visible and p.control, "gun in hand again")
+	for x: float in [-33.0, -12.0, 0.0, 14.0, 33.0]:      # everywhere along the edge
+		_put(p, Vector3(x, 0, 18.5))
+		p.global_position.y = -2.7
+		p.input.move = Vector2(0, 1)
+		await _wait(2.6)
+		check(not p.swimming and p.global_position.z < 17.0, "climbs out at x %d" % x)
+	p.input.move = Vector2.ZERO
+	p.shield = INF
+	_put(p, Vector3(5.0, 0, 30.0))
+	p.global_position.y = -2.7
+	await _wait(0.5)
+	p.health = p.max_health
+	p.in_water = Player.COLD_AFTER - 0.5
+	await _wait(4.0)
+	check(p.health < p.max_health - 8.0, "the cold bites after a while")
+	p.in_water = 60.0
+	p.health = p.max_health * 0.18
+	await _wait(3.0)
+	check(p.alive and p.health >= p.max_health * Player.COLD_LEAST - 0.1, "but does not kill")
+	p.shield = 0.0
+	p.hurt(999.0, Vector3.ZERO)
+	check(m.bleed.has(p) and p.global_position.z < 16.6, "someone who falls in the water ends up where friends can reach")
+	m.queue_free()
+	await get_tree().process_frame

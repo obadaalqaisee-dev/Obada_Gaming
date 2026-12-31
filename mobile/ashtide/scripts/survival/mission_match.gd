@@ -28,7 +28,7 @@ func _ready() -> void:
 	extracts = false
 	map.opened = [false, true, true]
 	map.gates[1].open(true)
-	map.gates[0].write_back(tr("GATE_POWER"))
+	map.gates[0].free = true
 	safe = SafeBox.new()
 	safe.position = MissionRules.SAFE_AT
 	add_child(safe)
@@ -90,6 +90,7 @@ func _go_to(s: int) -> void:
 			p.heal(maxf(0.0, p.max_health * SurvivalRules.BREATH - p.health))
 		for p: Player in out.keys():
 			_return(p)
+		_restock_spots()
 	if sync:
 		sync.to_all("stage", [s])
 	show_stage(s)
@@ -147,7 +148,7 @@ func _gather_strays(delta: float) -> void:
 		return
 	_strays = 2.0
 	for a in alive:
-		if standing().all(func(p: Player) -> bool: return p.global_position.distance_to(a.global_position) > 27.0):
+		if standing().all(func(p: Player) -> bool: return p.global_position.distance_to(a.global_position) > 42.0):
 			come_again(a)
 			return
 
@@ -160,8 +161,10 @@ func _powered_up() -> void:
 	map.power_on()
 	if sync:
 		sync.to_all("power")
-		sync.to_all("open", [0, 0])
-	show_open(0, 0)
+		if not map.is_open(0):
+			sync.to_all("open", [0, 0])
+	if not map.is_open(0):
+		show_open(0, 0)
 	radio.say("mhall")
 	_go_to(MissionRules.SAFE)
 

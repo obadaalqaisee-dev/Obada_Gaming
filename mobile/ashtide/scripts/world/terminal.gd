@@ -1,8 +1,9 @@
 class_name Terminal
 extends Harbor
-## The ferry terminal of Marsa Nour in the rain: a dark customs hall, a container yard, and the quay where the tug
-## comes in. Three zones in a row, each behind a shutter. Everything is built at the start; a closed zone is only
-## hidden and unlit, so opening it reads no file and bakes nothing.
+## The ferry terminal of Marsa Nour in the rain: a dark customs hall, a container yard and the quay where the tug
+## comes in, with the streets around them, two more buildings and the sea. Every doorway can be walked through.
+## A wall from side to side divides it into three zones; only the shutters in it can be shut, see ZoneGate.
+## Everything is built at the start; a closed zone is only hidden and unlit, so opening it reads no file.
 
 const TOP := 4.7                        ## ceiling of the hall
 const WALL := 4.0                       ## height of the yard walls
@@ -12,10 +13,17 @@ const POWER := Vector3(-3.0, 0, -9.4)   ## the generator
 const RADIO := Vector3(8.4, 0, 12.6)
 ## Where they come in: [spot in the dark behind the opening, zone]
 const WAYS := [
-	[Vector3(-16.6, 0.05, -30.0), 0], [Vector3(16.6, 0.05, -24.0), 0], [Vector3(5.0, 0.05, -38.0), 0],
-	[Vector3(-22.6, 0.05, -14.0), 1], [Vector3(22.6, 0.05, -4.6), 1],
-	[Vector3(-24.6, 0.05, 6.0), 2], [Vector3(24.6, 0.05, 3.0), 2],
+	[Vector3(-8.0, 0.05, -50.2), 0], [Vector3(16.0, 0.05, -50.2), 0], [Vector3(-38.2, 0.05, -38.0), 0], [Vector3(38.2, 0.05, -26.0), 0],
+	[Vector3(-38.2, 0.05, -11.0), 1], [Vector3(38.2, 0.05, -4.6), 1],
+	[Vector3(-38.2, 0.05, 6.0), 2], [Vector3(38.2, 0.05, 9.0), 2],
 ]
+const WIDE := 34.0                      ## the outer walls stand at this x either way
+const NORTH := -46.0
+## Roofs: no rain and nothing clawing out of the ground under them. [x, z, width, depth]
+const ROOFS := [Rect2(-12.6, -34.6, 25.2, 16.6), Rect2(-32.0, -31.0, 10.0, 8.0), Rect2(23.0, -14.6, 9.0, 8.0)]
+## Where supplies turn up between attacks: [kind, spot, zone]. The last two lie on the barge.
+const SUPPLIES := [["ammo", Vector3(-29.6, 0.05, -28.8), 0], ["bandage", Vector3(-24.4, 0.05, -24.6), 0], ["ammo", Vector3(29.4, 0.05, -12.6), 1],
+	["bandage", Vector3(25.0, 0.05, -8.4), 1], ["bandage", Vector3(-26.0, -0.2, 27.0), 2], ["ammo", Vector3(-22.4, -0.2, 27.0), 2]]
 ## What is for sale: [kind, spot, facing in degrees, zone]
 const SHOPS := [
 	["ammo", Vector3(-11.3, 0, -24.4), 90.0, 0], ["shotgun", Vector3(11.3, 0, -29.6), -90.0, 0], ["bandage", Vector3(-6.4, 0, -19.55), 180.0, 0],
@@ -40,13 +48,19 @@ var _moon := 1.9
 var _rain: MultiMeshInstance3D
 
 
+static func under_roof(p: Vector3) -> bool:
+	return ROOFS.any(func(r: Rect2) -> bool: return r.has_point(Vector2(p.x, p.z)))
+
+
 static func zone_at(p: Vector3) -> int:
 	return 0 if p.z < BORDERS[0] else (1 if p.z < BORDERS[1] else 2)
 
 
 func _ready() -> void:
-	nav_box = AABB(Vector3(-27, -0.6, -40), Vector3(54, 2.4, 57))
-	bounds = Rect2(-19.0, -33.2, 38.0, 48.8)
+	nav_box = AABB(Vector3(-41, -0.6, -53), Vector3(82, 2.4, 70))
+	bounds = Rect2(-33.4, -45.4, 66.8, 61.0)
+	reach = Rect2(-41.5, -53.5, 83.0, 95.0)
+	sea_from = 17.0
 	super()
 	for w: Array in WAYS:
 		spawns.append(w[0])
@@ -61,7 +75,7 @@ func _sort_zones() -> void:
 		var n := c as Node3D
 		if n == null or n is StaticBody3D or n is DirectionalLight3D or n is ZoneGate or n is ReflectionProbe or n in [nav, _ash, _beam, tug, zone, _rain] or n.has_meta("always"):
 			continue
-		if absf(n.position.x) > 27.0 or n.position.z > 16.0 or n.position.z < -40.0:
+		if absf(n.position.x) > 41.5 or n.position.z > 16.4 or n.position.z < -53.0:
 			continue
 		var b := BORDERS.find_custom(func(z: float) -> bool: return absf(n.position.z - z) < 0.7)
 		if b >= 0:
@@ -164,6 +178,7 @@ func _raining() -> void:
 	_rain.multimesh = mm
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/rain.gdshader")
+	m.set_shader_parameter("roofs", ROOFS.map(func(r: Rect2) -> Vector4: return Vector4(r.position.x, r.position.y, r.end.x, r.end.y)))
 	_rain.material_override = m
 	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_rain)
@@ -206,24 +221,53 @@ func _mouth(at: Vector3, dir: Vector3, wide: float, m: Material) -> void:
 	_block(c + Vector3.UP * 3.3, dir.abs() * deep + along * (wide + 0.6) + Vector3.UP * 0.2, m, false)
 	var l := _omni(at - dir * 2.6 + Vector3.UP * 2.6, Color(1.0, 0.10, 0.05), 3.2, 7.0)
 	_flicker.append([l, 3.2, at.x + at.z])
-	# people stop here; the Ashen walk through
-	var s := BoxShape3D.new()
-	s.size = dir.abs() * 0.3 + along * wide + Vector3.UP * 5.0
-	_collider(self, s, at + Vector3.UP * 2.0).collision_layer = 1 << 4
 
 
 ## A wall along x or z from a to b with openings [centre, width] left in it, closed above 3.2 m.
-func _wall_run(a: Vector3, b: Vector3, h: float, thick: float, m: Material, gaps: Array = []) -> void:
+func _wall_run(a: Vector3, b: Vector3, h: float, thick: float, m: Material, gaps: Array = [], solid := true) -> void:
 	var dir := (b - a).normalized()
 	var size := func(l: float, y: float) -> Vector3: return dir.abs() * l + dir.cross(Vector3.UP).abs() * thick + Vector3.UP * y
 	var at := 0.0
 	for g: Array in gaps:
 		var g0: float = g[0] - g[1] * 0.5
-		_block(a + dir * (at + g0) * 0.5 + Vector3.UP * h * 0.5, size.call(g0 - at, h), m)
-		_block(a + dir * g[0] + Vector3.UP * (3.2 + h) * 0.5, size.call(g[1], h - 3.2), m)
+		_block(a + dir * (at + g0) * 0.5 + Vector3.UP * h * 0.5, size.call(g0 - at, h), m, solid)
+		_block(a + dir * g[0] + Vector3.UP * (3.2 + h) * 0.5, size.call(g[1], h - 3.2), m, solid)
 		at = g[0] + g[1] * 0.5
 	var l := a.distance_to(b)
-	_block(a + dir * (at + l) * 0.5 + Vector3.UP * h * 0.5, size.call(l - at, h), m)
+	_block(a + dir * (at + l) * 0.5 + Vector3.UP * h * 0.5, size.call(l - at, h), m, solid)
+
+
+func _ground() -> void:
+	super()
+	var tile := (get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and (n as MeshInstance3D).mesh is PlaneMesh)[0] as MeshInstance3D).mesh as PlaneMesh
+	for ix in range(-5, 6):                                    # the streets north of the hall
+		for iz in [-6, -5]:
+			var t := MeshInstance3D.new()
+			t.mesh = tile
+			t.position = Vector3(ix * 9.0, 0, iz * 9.0 + 3.5)
+			t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			t.set_meta("always", true)
+			add_child(t)
+	_box_collider(Vector3(0, -0.5, -46.0), Vector3(100, 1, 18.2))
+
+
+func _quay_wall(_stones: int) -> void:
+	super(36)
+
+
+## A building one can walk into: four walls with a doorway in two of them, a floor and a roof.
+func _shed(r: Rect2, h: float, inside: Material, outside: Material, doors: Array) -> void:
+	var a := Vector3(r.position.x, 0, r.position.y)
+	var b := Vector3(r.end.x, 0, r.end.y)
+	var from := get_child_count()
+	var sides := [[a, Vector3(b.x, 0, a.z), Vector3.FORWARD], [Vector3(a.x, 0, b.z), b, Vector3.BACK], [a, Vector3(a.x, 0, b.z), Vector3.LEFT], [Vector3(b.x, 0, a.z), b, Vector3.RIGHT]]
+	for i in 4:
+		_wall_run(sides[i][0], sides[i][1], h, 0.3, inside, doors[i])
+	_block((a + b) * 0.5 + Vector3.UP * (h + 0.1), Vector3(r.size.x + 0.5, 0.2, r.size.y + 0.5), outside, false)
+	_block((a + b) * 0.5 + Vector3.UP * 0.012, Vector3(r.size.x, 0.02, r.size.y), _surface("slab", 0.34, Color(0.6, 0.6, 0.6)), false)
+	_in(from)
+	for i in 4:                                                # the outer face, which the moon does reach
+		_wall_run(sides[i][0] + sides[i][2] * 0.19, sides[i][1] + sides[i][2] * 0.19, h, 0.08, outside, doors[i], false)
 
 
 func _buildings() -> void:
@@ -250,23 +294,34 @@ func _buildings() -> void:
 	for c: Array in [[-3.6, -27.6, 3.4], [2.8, -25.4, 3.0], [-9.0, -28.4, 2.2], [8.8, -22.2, 2.4]]:
 		_block(Vector3(c[0], 0.5, c[1]), Vector3(c[2], 1.0, 0.8), tile)
 		_block(Vector3(c[0], 1.03, c[1]), Vector3(float(c[2]) + 0.2, 0.07, 1.0), _surface("plate", 0.8, Color(0.5, 0.52, 0.54)), false)
-	_mouth(Vector3(-12.6, 0, -30.0), Vector3.RIGHT, 2.8, tunnel)
-	_mouth(Vector3(12.6, 0, -24.0), Vector3.LEFT, 2.8, tunnel)
-	_mouth(Vector3(5.0, 0, -34.6), Vector3.BACK, 2.8, tunnel)
-	_block(Vector3(5.0, -0.25, -38.5), Vector3(4.0, 0.5, 5.0), slab)      # the ground ends before this way in does
 	_in(from)
+	var brick := _surface("blocks", 0.75, Color(0.50, 0.47, 0.46))
+	_wall_run(Vector3(-12.66, 0, -34.6), Vector3(-12.66, 0, -18), TOP, 0.1, brick, [[4.6, 2.8]], false)
+	_wall_run(Vector3(12.66, 0, -34.6), Vector3(12.66, 0, -18), TOP, 0.1, brick, [[10.6, 2.8]], false)
+	_wall_run(Vector3(-12.7, 0, -34.66), Vector3(12.7, 0, -34.66), TOP, 0.1, brick, [[17.7, 2.8]], false)
+	# --- the outer walls, with the dark ways in
+	_wall_run(Vector3(-WIDE - 0.3, 0, NORTH), Vector3(-WIDE - 0.3, 0, 17), WALL, 0.6, concrete, [[NORTH * -1.0 - 38.0, 3.0], [NORTH * -1.0 - 11.0, 3.0], [NORTH * -1.0 + 6.0, 3.0]])
+	_wall_run(Vector3(WIDE + 0.3, 0, NORTH), Vector3(WIDE + 0.3, 0, 17), WALL, 0.6, concrete, [[NORTH * -1.0 - 26.0, 3.0], [NORTH * -1.0 - 4.6, 3.0], [NORTH * -1.0 + 9.0, 3.0]])
+	_wall_run(Vector3(-WIDE - 0.6, 0, NORTH - 0.3), Vector3(WIDE + 0.6, 0, NORTH - 0.3), WALL, 0.6, concrete, [[WIDE + 0.6 - 8.0, 3.0], [WIDE + 0.6 + 16.0, 3.0]])
+	for z: float in [-38.0, -11.0, 6.0]:
+		_mouth(Vector3(-WIDE - 0.6, 0, z), Vector3.RIGHT, 3.0, tunnel)
+	for z: float in [-26.0, -4.6, 9.0]:
+		_mouth(Vector3(WIDE + 0.6, 0, z), Vector3.LEFT, 3.0, tunnel)
+	for x: float in [-8.0, 16.0]:
+		_mouth(Vector3(x, 0, NORTH - 0.6), Vector3.BACK, 3.0, tunnel)
+	# --- the store west of the hall and the workshop east of the yard
+	_shed(ROOFS[1], 3.6, wall, brick, [[], [[7.2, 2.4]], [], [[2.4, 2.4]]])
+	_shed(ROOFS[2], 3.6, wall, _surface("plaster", 0.3, Color(0.42, 0.50, 0.55)), [[[2.0, 2.4]], [], [[5.6, 2.4]], []])
 	# --- the yard, x -18..18, z -18..-1
-	_wall_run(Vector3(-20.6, 0, BORDERS[0]), Vector3(20.6, 0, BORDERS[0]), TOP, 1.0, wall, [[20.6, 5.0]])
+	_wall_run(Vector3(-WIDE - 0.6, 0, BORDERS[0]), Vector3(WIDE + 0.6, 0, BORDERS[0]), TOP, 1.0, wall, [[WIDE + 0.6, 5.0]])
 	_wall_run(Vector3(-18.3, 0, -18), Vector3(-18.3, 0, 0), WALL, 0.6, concrete, [[4.0, 3.0]])
 	_wall_run(Vector3(18.3, 0, -18), Vector3(18.3, 0, 0), WALL, 0.6, concrete, [[13.4, 3.0]])
-	_mouth(Vector3(-18.6, 0, -14.0), Vector3.RIGHT, 3.0, tunnel)
-	_mouth(Vector3(18.6, 0, -4.6), Vector3.LEFT, 3.0, tunnel)
 	# --- the quay, x -20..20, z 0..16.5
-	_wall_run(Vector3(-20.6, 0, BORDERS[1]), Vector3(20.6, 0, BORDERS[1]), WALL, 1.0, concrete, [[10.6, 5.0]])
+	_wall_run(Vector3(-WIDE - 0.6, 0, BORDERS[1]), Vector3(WIDE + 0.6, 0, BORDERS[1]), WALL, 1.0, concrete, [[WIDE + 0.6 - 10.0, 5.0]])
 	_wall_run(Vector3(-20.3, 0, 0), Vector3(-20.3, 0, 16.6), WALL, 0.6, concrete, [[6.0, 3.0]])
 	_wall_run(Vector3(20.3, 0, 0), Vector3(20.3, 0, 16.6), WALL, 0.6, concrete, [[3.0, 3.0]])
-	_mouth(Vector3(-20.6, 0, 6.0), Vector3.RIGHT, 3.0, tunnel)
-	_mouth(Vector3(20.6, 0, 3.0), Vector3.LEFT, 3.0, tunnel)
+	# a barge moored off the quay, to swim to
+	_block(Vector3(-24.0, -0.95, 27.0), Vector3(8.0, 1.5, 3.8), _surface("rust", 0.5, Color(0.62, 0.52, 0.46)))
 	# the ticket booth
 	_block(Vector3(9.6, 1.4, 6.6), Vector3(4.2, 2.8, 2.6), _surface("plaster", 0.3, Color(0.42, 0.55, 0.58)))
 	_block(Vector3(9.6, 2.9, 6.6), Vector3(4.8, 0.2, 3.2), _surface("rust", 0.5, Color(0.6, 0.5, 0.45)), false)
@@ -298,9 +353,28 @@ func _props() -> void:
 	_container(Vector3(9.8, 0, -6.0), 8, blue)
 	_container(Vector3(-11.4, 0, -9.2), 82, teal)
 	_container(Vector3(-6.6, 0, -4.4), 0, pale)
-	for c: Array in [[-24.0, -8.0, 90, blue], [-24.0, -1.6, 88, rust], [24.0, -12.0, 90, pale], [24.0, -18.0, 92, teal], [-24.0, 12.8, 90, pale], [24.4, 10.0, 90, rust]]:
+	for c: Array in [[-31.6, -16.0, 4, blue], [-30.6, -4.4, 90, rust], [30.4, -40.6, 90, pale], [-22.0, -42.6, 3, teal], [-31.0, 12.4, 90, pale], [24.0, 14.0, 2, rust]]:
 		_container(Vector3(c[0], 0, c[1]), c[2], c[3])
 		_container(Vector3(c[0], 2.6, c[1]), float(c[2]) + 2.0, blue if c[3] != blue else rust)
+	# the streets outside
+	for p: Array in [[-17.6, -40.4, 84], [22.6, -34.6, 12], [28.4, -21.4, 96], [-25.6, -8.8, 8], [26.4, 3.6, 170], [6.0, -41.6, 92]]:
+		prop("covered_car", Vector3(p[0], 0, p[1]), p[2])
+	for p: Array in [[-3.4, -39.2, 6], [-1.2, -39.6, -8], [20.4, -28.4, 86], [-18.2, -26.6, 92], [-28.4, -20.8, 20], [21.6, -9.6, 84], [-23.0, 2.6, 80], [27.8, 9.2, 30], [10.6, -44.0, 0], [30.4, -31.0, 70]]:
+		prop("road_barrier", Vector3(p[0], 0, p[1]), p[2])
+	for p: Array in [[-31.0, -34.6, 10], [21.0, -43.6, 60], [32.0, -17.0, 0], [-32.4, 1.4, 90], [30.6, 14.6, 30]]:
+		prop("trash_can", Vector3(p[0], 0, p[1]), p[2])
+		prop("trashbag", Vector3(float(p[0]) + 0.8, 0, float(p[1]) + 0.3), p[2], false)
+	for p: Array in [[-31.2, -26.6, 90], [-31.0, -24.4, 90]]:
+		prop("shelves", Vector3(p[0], 0, p[1]), p[2], true, 1.15)
+	prop("crate_a", Vector3(-26.4, 0, -29.8), 20, true, 1.3)
+	prop("crate_b", Vector3(-28.4, 0, -24.4), -14, true, 1.3)
+	prop("tool_chest", Vector3(31.2, 0, -10.4), -90, true, 1.25)
+	prop("welding_cart", Vector3(27.6, 0, -7.6), 160)
+	prop("metal_rack", Vector3(31.3, 0, -13.2), -90)
+	for p: Array in [[-26.6, 26.2, 20], [-21.4, 28.0, 60]]:
+		prop("barrel_blue", Vector3(p[0], -0.2, p[1]), p[2])
+	for b: Vector3 in [Vector3(-20.4, 0, -36.8), Vector3(25.4, 0, -28.6), Vector3(-22.4, 0, -13.2), Vector3(21.8, 0, -1.8 - 1.2), Vector3(-25.6, 0, 8.6)]:
+		_fuel(b)
 	prop("generator", POWER, 24, true, 1.25)
 	for p: Array in [[-0.4, -13.8, 10], [1.4, -14.0, -6], [2.6, -5.6, 88], [-15.4, -11.0, 20], [14.6, -9.0, 100]]:
 		prop("road_barrier", Vector3(p[0], 0, p[1]), p[2])
@@ -366,6 +440,22 @@ func _lamps() -> void:
 	_fire_drum(Vector3(-17.6, 0, 14.6))
 	for p: Array in [[-10.6, 15.3], [4.0, 15.3], [16.4, 15.3], [-17.0, 2.0]]:
 		_post(Vector3(p[0], 0, p[1]), warm)
+	# streets: fire where nobody has power, lamps where there is
+	for p: Vector3 in [Vector3(-16.0, 0, -36.6), Vector3(18.6, 0, -38.4), Vector3(30.8, 0, -24.0), Vector3(-30.0, 0, -13.4)]:
+		_fire_drum(p)
+	for p: Array in [[-22.0, -33.8], [6.0, -36.4], [18.0, -20.6], [-19.0, -20.6]]:
+		var pole := Vector3(p[0], 0, p[1])
+		prop("street_lamp", pole, 0, false)
+		_box_collider(pole + Vector3.UP * 1.5, Vector3(0.3, 3, 0.3))
+		_omni(pole + Vector3.UP * 3.5, warm, 4.2, 14.0)
+	for p: Array in [[-24.4, -3.0], [22.6, -16.4], [26.0, 1.4], [-28.0, 3.6]]:
+		_post(Vector3(p[0], 0, p[1]), warm)
+	_strip(Vector3(-27.0, 3.5, -27.0), tube, 1.6)
+	_omni(Vector3(-27.0, 2.9, -27.0), cold, 3.6, 8.5)
+	_strip(Vector3(27.5, 3.5, -10.6), tube, 1.6)
+	_omni(Vector3(27.5, 2.9, -10.6), cold, 3.6, 8.5)
+	var beacon := _omni(Vector3(-24.0, 1.6, 27.0), Color(1.0, 0.55, 0.2), 2.4, 8.0)
+	_flicker.append([beacon, 2.4, 3.0])
 	_strip(Vector3(9.6, 2.3, 7.93), _tubes, 2.4)
 	_wired(_omni(Vector3(9.6, 2.0, 9.0), cold, 2.6, 7.0))
 	_sound_at(&"fire_loop", Vector3(3.2, 0, -16.2), 1.8, 12.0, -4.0)
@@ -391,5 +481,12 @@ func _strip(at: Vector3, m: Material, long := 1.3) -> void:
 	add_child(mi)
 
 
+## The edge of the quay is open: one can drop into the water, swim, and climb out anywhere.
 func _boundary() -> void:
-	_box_collider(Vector3(0, 2, 16.7), Vector3(46, 4, 0.6))
+	_box_collider(Vector3(0, -3.08, 16.7), Vector3(84, 6, 0.6))
+	_box_collider(Vector3(0, -5.5, 29.0), Vector3(84, 1, 26))
+	for x: float in [-41.0, 41.0]:
+		_box_collider(Vector3(x, -1.0, 29.0), Vector3(0.6, 10, 26))
+	_box_collider(Vector3(0, -1.0, 40.6), Vector3(84, 10, 0.6))
+	for x: float in [-37.8, 37.8]:                       # the ends of the quay, past the outer walls
+		_box_collider(Vector3(x, 2.0, 16.8), Vector3(7.2, 4, 0.5))

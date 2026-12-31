@@ -20,6 +20,10 @@ func _physics_process(delta: float) -> void:
 	i.move = Vector2.ZERO
 	if not me.alive or not me.control:
 		return
+	if me.swimming:                                  # out again, the short way
+		me.yaw = 0.0
+		i.move = Vector2(0, 1)
+		return
 	_phase += delta
 	_press -= delta
 	_job_t -= delta
@@ -159,7 +163,7 @@ func _errand() -> Dictionary:
 	var d := m as DefenseMatch
 	if d:
 		return _guard(d, cash)
-	if captain and m.map.open_zones >= 3 and not m.calling and gun and m.wave >= (4 if me.arsenal.has(StringName(wish)) else 6):
+	if captain and m.map.powered and not m.calling and gun and m.wave >= (4 if me.arsenal.has(StringName(wish)) else 6):
 		return {"at": Terminal.RADIO + Vector3(0, 0, -1.3), "near": 0.8, "press": true}
 	return {}
 

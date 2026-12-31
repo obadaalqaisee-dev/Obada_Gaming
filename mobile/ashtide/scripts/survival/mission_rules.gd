@@ -7,8 +7,8 @@ const START_CASH := 900
 const GRACE := 12.0                      ## quiet after landing
 const LULL := 7.0                        ## quiet after each stage
 const CANS := 1                          ## as many cans as people, and this many more; up to two on the quay, the rest in the yard
-const SPOTS := [[Vector3(-17.2, 0, 2.2), Vector3(17.4, 0, 14.4), Vector3(-12.4, 0, 14.0), Vector3(13.4, 0, 2.0)],
-	[Vector3(-16.4, 0, -16.6), Vector3(16.6, 0, -16.4), Vector3(-9.4, 0, -1.9), Vector3(12.6, 0, -8.6), Vector3(10.0, 0, -16.4)]]
+const SPOTS := [[Vector3(-17.2, 0, 2.2), Vector3(17.4, 0, 14.4), Vector3(-12.4, 0, 14.0), Vector3(13.4, 0, 2.0), Vector3(-30.4, 0, 9.4), Vector3(29.6, 0, 5.6)],
+	[Vector3(-16.4, 0, -16.6), Vector3(16.6, 0, -16.4), Vector3(-9.4, 0, -1.9), Vector3(12.6, 0, -8.6), Vector3(10.0, 0, -16.4), Vector3(30.2, 0, -8.0), Vector3(-29.4, 0, -8.2)]]
 const SAFE_AT := Vector3(-6.0, 0, -33.3)
 const CRACK := 18.0                      ## seconds of holding, kept when it is interrupted
 const REACH := 2.0

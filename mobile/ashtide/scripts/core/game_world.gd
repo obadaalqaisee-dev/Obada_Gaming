@@ -177,6 +177,22 @@ func walkable(from: Vector3, to: Vector3) -> bool:
 	return path.size() > 1 and Vector2(path[-1].x - to.x, path[-1].z - to.z).length() < 0.6
 
 
+## A place on the main ground near p, out of anything closed. INF when there is none.
+func open_ground(p: Vector3) -> Vector3:
+	for r: float in [1.2, 2.2, 3.5, 5.0]:
+		for i in 8:
+			var a := i * TAU / 8.0
+			var c := on_floor(p + Vector3(cos(a), 0, sin(a)) * r)
+			if c.y < 0.6 and walkable(heart(), c):
+				return Vector3(c.x, 0.05, c.z)
+	return Vector3.INF
+
+
+## Somewhere certainly on the main ground.
+func heart() -> Vector3:
+	return Vector3(0, 0.05, 10.0)
+
+
 # ------------------------------------------------------------ hits
 ## Closest approach of a ray to a point: returns [distance along ray, miss distance]
 static func _ray_point(o: Vector3, d: Vector3, p: Vector3) -> Vector2:

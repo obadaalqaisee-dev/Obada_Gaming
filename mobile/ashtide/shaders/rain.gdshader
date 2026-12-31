@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, fog_disabled;
-// Streaks in a box that wraps around the camera: one draw call, nothing to simulate. Dry under the roof north of roof_z.
+// Streaks in a box that wraps around the camera: one draw call, nothing to simulate. Dry under the roofs.
 uniform vec3 box = vec3(20.0, 9.0, 20.0);
-uniform float roof_z = -18.6;
+uniform vec4 roofs[3];                    // x, z of one corner and of the other
 uniform vec3 tint : source_color = vec3(0.55, 0.66, 0.80);
 varying float fade;
 
@@ -16,7 +16,12 @@ void vertex() {
 	vec3 side = normalize(cross(along, away));
 	float far = length(away);
 	w += side * VERTEX.x * (0.010 + far * 0.0010) + along * VERTEX.y * 0.55;
-	fade = smoothstep(0.8, 2.5, far) * smoothstep(10.0, 6.0, far) * step(roof_z, w.z) * step(0.0, w.y);
+	float open = 1.0;
+	for (int i = 0; i < 3; i++) {
+		vec4 r = roofs[i];
+		open *= 1.0 - step(r.x, w.x) * step(w.x, r.z) * step(r.y, w.z) * step(w.z, r.w);
+	}
+	fade = smoothstep(0.8, 2.5, far) * smoothstep(10.0, 6.0, far) * open * step(0.0, w.y);
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
 }
 

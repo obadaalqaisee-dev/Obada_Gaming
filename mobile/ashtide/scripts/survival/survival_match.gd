@@ -47,6 +47,7 @@ var _slow := 0.0
 var _since_kill := 0.0
 var _tick := 0.0
 var _groan := 0.0
+var _lying := {}                         ## supply spot -> what lies there
 
 
 func _ready() -> void:
@@ -74,7 +75,7 @@ func _ready() -> void:
 		add_child(sync)
 	fx.camera = player.camera
 	map.gates[0].write(_gate_text())
-	map.gates[1].write(tr("GATE_POWER"))
+	map.gates[1].free = true
 
 
 ## member: the seat in a shared room; its number is the place in people on every phone.
@@ -159,6 +160,8 @@ func begin() -> void:
 	radio.say("start")
 	radio.say("ask")
 	began = true
+	if referee:
+		_restock_spots()
 	if sync:
 		waiting = true
 		sync.im_ready()
@@ -180,6 +183,7 @@ func _physics_process(delta: float) -> void:
 			return
 		_work_step(delta)
 		_power_step(delta)
+		_doors_step()
 	match phase:
 		Phase.REST:
 			rest_left -= delta
@@ -229,7 +233,7 @@ func _start_wave(i: int) -> void:
 	while plan.size() <= i:
 		plan.append(w)
 	plan[i] = w
-	queue = Waves.order(0, [w], Difficulty.foes().crowd)
+	queue = Waves.order(0, [w], Difficulty.foes().crowd * _more())
 	_spawn_t = 2.5
 	show_wave(i, _is_final(i))
 	radio.say("wave")
@@ -252,6 +256,7 @@ func _end_wave() -> void:
 				sync.barrel_back(harbor.barrels.find(b))
 			b.respawn()
 	show_rest(SurvivalRules.REST)
+	_restock_spots()
 	radio.say("clear")
 	if not map.gates[0].is_open:
 		radio.say("ask")
@@ -296,25 +301,22 @@ func _open_ways() -> Array:
 func pick_way() -> Vector3:
 	var up := standing()
 	var zones := up.map(func(p: Player) -> int: return Terminal.zone_at(p.global_position))
-	var best: Array = []
+	var best := Vector3.ZERO
 	var score := -INF
 	for w: Array in _open_ways():
 		var near := INF
 		for p in up:
 			near = minf(near, p.global_position.distance_to(w[0]))
-		var v := (0.0 if near > 9.0 else -20.0) + (6.0 if w[1] in zones else 0.0)
-		if v > score + 0.1:
+		var v := (0.0 if near > 11.0 else -40.0) + (6.0 if w[1] in zones else 0.0) - near * 0.25 + randf() * 7.0      # near enough to matter, never on top of anyone
+		if v > score:
 			score = v
-			best = []
-		if v > score - 0.1:
-			score = v
-			best.append(w[0])
-	return best.pick_random()
+			best = w[0]
+	return best
 
 
 ## Open ground 8 to 16 m from somebody outdoors: away from every person, locker and wall. ZERO when there is none.
 func pick_ground() -> Vector3:
-	var up := standing().filter(func(p: Player) -> bool: return Terminal.zone_at(p.global_position) > 0)
+	var up := standing().filter(func(p: Player) -> bool: return p.global_position.z < 16.8)
 	if up.is_empty():
 		return Vector3.ZERO
 	var nav := get_world_3d().navigation_map
@@ -324,7 +326,7 @@ func pick_ground() -> Vector3:
 		var at := p.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(8.0, 16.0)
 		var c := NavigationServer3D.map_get_closest_point(nav, at)
 		var z := Terminal.zone_at(c)
-		if c.distance_to(at) > 1.0 or c.y > 0.6 or z == 0 or not map.is_open(z) or absf(c.x) > (17.0 if z == 1 else 19.0) or c.z > 15.4 or minf(absf(c.z + 18.5), absf(c.z + 0.5)) < 1.6:
+		if c.distance_to(at) > 1.0 or c.y > 0.6 or not map.is_open(z) or Terminal.under_roof(c) or absf(c.x) > 33.0 or c.z > 15.4 or c.z < -45.0 or minf(absf(c.z + 18.5), absf(c.z + 0.5)) < 1.6:
 			continue
 		if people.any(func(q: Player) -> bool: return q.global_position.distance_to(c) < 7.0) or map.shops.any(func(s: BuyPoint) -> bool: return s.global_position.distance_to(c) < 4.0):
 			continue
@@ -425,15 +427,20 @@ func _on_killed(who: Ashen, head: bool) -> void:
 
 func _drop(kind: String, pos: Vector3) -> void:
 	var c := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, pos)
-	if absf(c.x) > 19.5 or c.z < -33.5:                # inside one of their openings: nobody could reach it
+	if absf(c.x) > 33.6 or c.z < -45.5:                # down one of their holes: nobody should have to follow
 		return
+	_lay(kind, Vector3(c.x, 0.05, c.z))
+
+
+func _lay(kind: String, at: Vector3) -> Pickup:
 	var p := Pickup.create(kind, null)
 	p.anyone = people
 	add_child(p)
-	p.global_position = Vector3(c.x, 0.05, c.z)
+	p.global_position = at
 	p.taken.connect(func(k: String) -> void: _found(p.taker, k))
 	if sync:
 		sync.dropped_item(p)
+	return p
 
 
 func _found(p: Player, kind: String) -> void:
@@ -469,7 +476,7 @@ func offer_for(p: Player) -> Dictionary:
 			return _shop_offer(p, s, w)
 	if can_start_power() and not power_begun and p.global_position.distance_to(Terminal.POWER) < 2.8:
 		return {"kind": "power", "at": Terminal.POWER, "key": "DO_POWER", "cost": 0, "ok": true, "why": "", "hold": false}
-	if extracts and map.open_zones >= 3 and not calling and p.global_position.distance_to(Terminal.RADIO) < 2.6:
+	if extracts and map.powered and not calling and p.global_position.distance_to(Terminal.RADIO) < 2.6:
 		return {"kind": "radio", "at": Terminal.RADIO, "key": "DO_RADIO", "cost": 0, "ok": true, "why": "", "hold": false}
 	return {}
 
@@ -647,6 +654,9 @@ func _on_fallen(p: Player) -> void:
 	if standing().is_empty():
 		_lose()
 		return
+	if p.global_position.z > 16.4:               # pulled to the edge, where a friend can reach
+		p.global_position = Vector3(clampf(p.global_position.x, -33.0, 33.0), 0.05, 15.6)
+		p.reset_physics_interpolation()
 	bleed[p] = SurvivalRules.bleed_time(w.downs)
 	bleed_full[p] = bleed[p]
 	lift[p] = 0.0
@@ -786,7 +796,8 @@ func _stop_tending(p: Player, hit: bool) -> void:
 func _return(p: Player) -> void:
 	out.erase(p)
 	var by: Player = standing()[0]
-	p.revive(on_floor(by.global_position + Vector3(1.2, 0, 0.6)), by.yaw, 3.0, false, 0.6)
+	var spot := open_ground(by.global_position)
+	p.revive(spot if spot != Vector3.INF else heart(), by.yaw, 3.0, false, 0.6)
 	p.arsenal.reset_kit(["pistol"])
 	if p == player:
 		player.camera.current = true
@@ -827,6 +838,36 @@ func _power_step(delta: float) -> void:
 		_powered_up()
 
 
+## Doors nobody pays for open as soon as somebody walks up to them, from either side.
+func _doors_step() -> void:
+	for i in map.gates.size():
+		var g := map.gates[i]
+		if not g.free or g.is_open or not standing().any(func(p: Player) -> bool: return p.global_position.distance_to(g.global_position) < 5.5):
+			continue
+		var zone := i + 1 if map.is_open(i) else i
+		if sync:
+			sync.to_all("open", [zone, i])
+		show_open(zone, i)
+		radio.say("gate")
+
+
+func heart() -> Vector3:
+	return Terminal.RALLY[maxi(0, map.opened.find(true))]
+
+
+## Each open zone lets more of them in.
+func _more() -> float:
+	return 0.9 + 0.12 * (map.open_zones - 1)
+
+
+## Ammunition and bandages lie about in the side buildings and on the barge, renewed when it is quiet.
+func _restock_spots() -> void:
+	for i in Terminal.SUPPLIES.size():
+		var s: Array = Terminal.SUPPLIES[i]
+		if map.is_open(s[2]) and not is_instance_valid(_lying.get(i)):
+			_lying[i] = _lay(s[0], s[1])
+
+
 func can_start_power() -> bool:
 	return map.open_zones >= 2
 
@@ -835,7 +876,7 @@ func _powered_up() -> void:
 	map.power_on()
 	if sync:
 		sync.to_all("power")
-	_open(2)
+	radio.say("poweron")
 
 
 func _call_tug() -> void:

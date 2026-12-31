@@ -94,6 +94,8 @@ func _draw() -> void:
 		_text(Vector2(c.x, 176 + s.y), _note, 27, Color(_note_col, minf(1.0, _note_t * 2.0)))
 	if m.waiting:
 		_text(Vector2(c.x, size.y * 0.36), tr("WAIT_LOAD"), 26, UIKit.PALE)
+	if me.swimming and me.in_water > Player.COLD_AFTER - 8.0:
+		_text(Vector2(c.x, size.y * 0.44), tr("COLD"), 22, UIKit.BAD if me.in_water > Player.COLD_AFTER else UIKit.PALE)
 	if m.bleed.has(me):
 		_fallen(c)
 	elif m.out.has(me):

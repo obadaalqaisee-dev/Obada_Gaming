@@ -1,12 +1,14 @@
 class_name ZoneGate
 extends Node3D
-## A roller shutter between two zones. It shows what it needs, and goes up with noise and a turning lamp.
+## A roller shutter between two zones. Only the one that is paid for stays shut until then and shows its price; a free
+## one goes up by itself for whoever comes near.
 
 const WIDE := 5.0
 const HIGH := 3.3
 
 var index := 0
 var is_open := false
+var free := false
 var _door: Node3D
 var _body: StaticBody3D
 var _sign: Label3D

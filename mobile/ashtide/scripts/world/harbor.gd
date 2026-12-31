@@ -30,12 +30,17 @@ static var _scenes := {}             ## models stay loaded between matches: rebu
 static var _baked := {}              ## navigation per layout, baked once
 var _time := 0.0
 var _beams: Array[MeshInstance3D] = []
+var sea_from := INF                  ## where the water begins; INF when nobody can get into it
+var sea_level := -1.35
+var reach := Rect2()                 ## how far a guest's phone may say its player has gone
 var nav_box := AABB(Vector3(-31, -0.6, -24), Vector3(63, 2.4, 41))
 
 
 func _ready() -> void:
 	if arena and get_script() == Harbor:
 		bounds = Rect2(-20.5, -23.0, 41.0, 38.5)
+	if reach.size == Vector2.ZERO:
+		reach = bounds.grow(2.5)
 	_noise = load(TX + "noise.png")
 	nav = NavigationRegion3D.new()
 	add_child(nav)
@@ -241,17 +246,25 @@ func _ground() -> void:
 	var tile := PlaneMesh.new()
 	tile.size = Vector2(9, 9)
 	tile.material = m
+	_pave(tile, -4)
+	var g := BoxShape3D.new()
+	g.size = Vector3(100, 1, 54)
+	_collider(nav, g, Vector3(0, -0.5, -10.0))
+	_quay_wall(22)
+
+
+## Tiles of ground from the given row to the water.
+func _pave(tile: PlaneMesh, from: int) -> void:
 	for ix in range(-5, 6):
-		for iz in range(-4, 2):
+		for iz in range(from, 2):
 			var t := MeshInstance3D.new()
 			t.mesh = tile
 			t.position = Vector3(ix * 9.0, 0, iz * 9.0 + 3.5)
 			t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(t)
-	var g := BoxShape3D.new()
-	g.size = Vector3(100, 1, 54)
-	_collider(nav, g, Vector3(0, -0.5, -10.0))
-	# quay wall and coping stones
+
+
+func _quay_wall(stones: int) -> void:
 	var wall := MeshInstance3D.new()
 	var wm := BoxMesh.new()
 	wm.size = Vector3(99, 3.4, 0.6)
@@ -259,12 +272,12 @@ func _ground() -> void:
 	wall.position = Vector3(0, -1.62, 16.75)
 	wall.material_override = _surface("concrete", 0.4, Color(0.55, 0.55, 0.56))
 	add_child(wall)
-	for i in 22:
+	for i in stones:
 		var c := MeshInstance3D.new()
 		var cm := BoxMesh.new()
 		cm.size = Vector3(1.9, 0.26, 0.42)
 		c.mesh = cm
-		c.position = Vector3(-21.0 + i * 2.0, 0.13, 16.78)
+		c.position = Vector3((i - (stones - 1) * 0.5) * 2.0, 0.13, 16.78)
 		c.material_override = wall.material_override
 		add_child(c)
 
@@ -665,9 +678,9 @@ func _boundary() -> void:
 			[Vector3(31, 2, -2), Vector3(0.4, 4, 30)], [Vector3(26.5, 2, -15), Vector3(9, 4, 0.4)], [Vector3(26.5, 2, 14), Vector3(9, 4, 0.4)],
 			[Vector3(-20.2, 2, -17.1), Vector3(4, 4, 0.5)], [Vector3(20.2, 2, -17.1), Vector3(4.6, 4, 0.5)]]:
 		_box_collider(b[0], b[1])
-	# Only Layth is stopped at the spawn mouths; the Ashen walk through.
+	# rooms close these with containers; otherwise every open doorway can be walked through
 	for b: Array in [[Vector3(-22.2, 2, -0.8), Vector3(0.4, 4, 5)], [Vector3(22.6, 2, -2.0), Vector3(0.4, 4, 6)], [Vector3(0, 2, -17.6), Vector3(37, 4, 0.4)]]:
-		if arena and b[0].x == 0.0:
+		if not arena or b[0].x == 0.0:
 			continue
 		var s := BoxShape3D.new()
 		s.size = b[1]

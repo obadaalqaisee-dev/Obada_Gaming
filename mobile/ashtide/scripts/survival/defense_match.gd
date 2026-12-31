@@ -16,6 +16,7 @@ func _ready() -> void:
 	super()
 	extracts = false
 	gate_index = 1
+	map.gates[1].free = false
 	gate_price = DefenseRules.QUAY
 	power_begun = true                       # it was running before anyone came
 	map.gates[0].open(true)

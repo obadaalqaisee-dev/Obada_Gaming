@@ -67,8 +67,25 @@ func _host() -> void:
 	main.menus.rooms.emit()
 	check(await _until(func() -> bool: return main.menus.current() == "room" and main.session.humans() == 2 and not main._busy), "back to the lobby, friend included")
 	await _wait(2.5)
+	var c := RoomConfig.from_dict(main.session.config.to_dict())      # now together against the Ashen
+	c.set_mode("mission")
+	c.mates = 2
+	c.skill = "normal"
+	check(main.session.update_config(c) == OK and main.session.members.size() == 3 and main.session.members.all(func(m: RoomMember) -> bool: return m.team == 0), "a crew of three in one team")
+	main.menus.room()
+	await _wait(0.5)
 	main.menus.start_room.emit()
-	check(await _until(func() -> bool: return main.game is ArenaMatch and main.game.phase == ArenaMatch.Phase.LIVE), "and into another match")
+	check(await _until(func() -> bool: return main.game is MissionMatch and main.game.began and not main.game.waiting and not main._busy, 30.0), "and into the mission")
+	check(main.hud.siege == main.game and main.hud.crew.visible and Difficulty.level() == "normal", "with its own screen and the room's difficulty")
+	await _wait(3.0)
+	main._pause()
+	check(main.menus.current() == "pause" and not get_tree().paused, "the menu does not stop it")
+	main._resume()
+	for p: Player in main.game.people:
+		p.shield = 0.0
+	for p: Player in main.game.people:
+		p.hurt(9999.0, Vector3.ZERO)
+	check(await _until(func() -> bool: return main.menus.current() == "result", 12.0), "the crew falls and the result is shown")
 	await _wait(2.0)
 	main.menus.to_menu.emit()
 	check(await _until(func() -> bool: return main.menus.current() == "title" and not main.session.is_online()), "the host can leave")
@@ -96,6 +113,15 @@ func _guest() -> void:
 	check(await _until(func() -> bool: return main.menus.current() == "arena_result", 25.0), "sees the result")
 	check(main.session.result.won == false, "from his own side")
 	check(await _until(func() -> bool: return main.menus.current() == "room"), "follows the host back to the lobby")
-	check(await _until(func() -> bool: return main.game is ArenaMatch and main.game.phase == ArenaMatch.Phase.LIVE, 30.0), "and into the next match")
+	check(await _until(func() -> bool: return main.game is MissionMatch and main.game.began and not main.game.waiting and main.hud.siege == main.game, 40.0), "and into the mission")
+	if main.game is MissionMatch:
+		var m: MissionMatch = main.game
+		check(m.player.look == "ziad" and m.player.control and m.people.size() == 3 and not m.referee, "in his own seat, with the host deciding")
+		var o := m.player.global_position
+		m.player.input.move = Vector2(0, 1)
+		await _wait(1.0)
+		m.player.input.move = Vector2.ZERO
+		check(m.player.global_position.distance_to(o) > 1.0, "and walks at once")
+	check(await _until(func() -> bool: return main.menus.current() == "result", 20.0), "sees how it ended")
 	check(await _until(func() -> bool: return main.menus.current() == "notice"), "is told when the host goes")
 	check(main.game == null and not main.session.is_online(), "and lands safely at the menu")

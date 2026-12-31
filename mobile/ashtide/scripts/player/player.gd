@@ -14,6 +14,11 @@ const SPRINT := 6.1
 const DODGE_SPEED := 9.0
 const DODGE_TIME := 0.42
 const EYE := Vector3(0, 1.55, 0)
+const SWIM := 2.7
+const FLOAT := 1.42               ## how deep the feet hang below the surface
+const COLD_AFTER := 25.0          ## seconds in the water before it bites
+const COLD := 4.0                 ## health a second then
+const COLD_LEAST := 0.15          ## share of health the cold leaves
 
 var input := PlayerInput.new()
 var arsenal: Arsenal
@@ -40,6 +45,13 @@ var busy := false                 ## both hands on someone: no walking, no shoot
 var puppet := false               ## played on another phone: follows track instead of input
 var track := NetTrack.new()
 var _seen_flags := 0
+var swimming := false
+var in_water := 0.0               ## seconds since getting in
+var _climb := 0.0                 ## 0..1 of pulling oneself out
+var _climb_from := Vector3.ZERO
+var _climb_to := Vector3.ZERO
+var _stroke := 0.0
+var _pinned := 0.0                ## seconds of pushing without moving
 var max_health := 100.0
 var health := 100.0
 var speed_mult := 1.0
@@ -231,12 +243,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if puppet:
 		_puppet_step(delta)
+		_mind_water()
 		return
 	if not local:
 		if control:
 			yaw -= input.look.x
 			pitch = clampf(pitch - input.look.y, -0.85, 0.75)
 		input.look = Vector2.ZERO
+	if _swim_step(delta):
+		return
 	var mv := input.move if control and not busy else Vector2.ZERO
 	var flat := Basis(Vector3.UP, yaw)
 	var want := flat * Vector3(mv.x, 0, -mv.y)
@@ -266,7 +281,9 @@ func _physics_process(delta: float) -> void:
 		hv = hv.lerp(want * top, 1.0 - exp(-delta * (13.0 if want.length() > 0.05 else 16.0)))
 	velocity = Vector3(hv.x, velocity.y - 20.0 * delta if not is_on_floor() else -0.5, hv.z)
 	move_and_slide()
-	global_position.y = maxf(global_position.y, -0.5)
+	if global_position.z < match_ref.harbor.sea_from:
+		global_position.y = maxf(global_position.y, -0.5)
+	_free_step(mv, delta)
 
 	_pose(hv, sprinting, delta)
 
@@ -290,6 +307,103 @@ func _physics_process(delta: float) -> void:
 	input.clear_edges()
 	_footsteps(hv.length(), delta)
 	_health_tick(delta)
+
+
+# ------------------------------------------------------------ water
+func _wet() -> bool:
+	var h := match_ref.harbor
+	return h != null and global_position.z > h.sea_from and global_position.y < -0.45
+
+
+## Getting in and out, as everyone sees it.
+func _mind_water() -> void:
+	var wet := alive and _wet()
+	if wet == swimming:
+		return
+	swimming = wet
+	in_water = 0.0
+	_socket.visible = not wet
+	arsenal.reloading = 0.0
+	if wet:
+		_combat = 0.0
+		Sfx.at(&"splash", global_position + Vector3.UP, 4.0, randf_range(0.9, 1.1))
+		fx.burst("dust", Vector3(global_position.x, match_ref.harbor.sea_level + 0.1, global_position.z))
+
+
+## Swims, and climbs whatever edge is swum against. True while the water has the say.
+func _swim_step(delta: float) -> bool:
+	var h := match_ref.harbor
+	if h == null or h.sea_from == INF:
+		return false
+	if _climb > 0.0:
+		_climb = minf(1.0, _climb + delta / 0.65)
+		var up := smoothstep(0.0, 0.7, _climb)
+		var over := smoothstep(0.45, 1.0, _climb)
+		global_position = Vector3(lerpf(_climb_from.x, _climb_to.x, over), lerpf(_climb_from.y, _climb_to.y, up), lerpf(_climb_from.z, _climb_to.z, over))
+		velocity = Vector3.ZERO
+		if _climb >= 1.0:
+			_climb = 0.0
+			_mind_water()
+		_pose(Vector3.ZERO, false, delta)
+		input.clear_edges()
+		return true
+	_mind_water()
+	if not swimming:
+		return false
+	in_water += delta
+	var mv := input.move if control else Vector2.ZERO
+	var want := Basis(Vector3.UP, yaw) * Vector3(mv.x, 0, -mv.y)
+	var hv := Vector3(velocity.x, 0, velocity.z).lerp(want * SWIM, 1.0 - exp(-delta * 4.0))
+	var line := h.sea_level - FLOAT + sin(in_water * 2.1) * 0.05
+	velocity = Vector3(hv.x, clampf((line - global_position.y) * 4.0, -4.0, 3.0), hv.z)
+	move_and_slide()
+	_pose(hv, false, delta)
+	if want.length() > 0.4:
+		_try_climb(want.normalized())
+		_stroke -= delta
+		if _stroke <= 0.0:
+			_stroke = 0.85
+			Sfx.at(Sfx.variant("swim", 2, 0), global_position + Vector3.UP * 1.4, -4.0 if local else -8.0, randf_range(0.9, 1.15))
+	if match_ref.referee and in_water > COLD_AFTER and health > max_health * COLD_LEAST:
+		health = maxf(max_health * COLD_LEAST, health - COLD * delta)
+		_regen = 0.0
+		health_changed.emit(health, max_health)
+	input.clear_edges()
+	return true
+
+
+func _try_climb(dir: Vector3) -> void:
+	var space := get_world_3d().direct_space_state
+	var at := Vector3(global_position.x, match_ref.harbor.sea_level + 0.15, global_position.z)
+	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + dir * 0.95, 1))
+	if wall.is_empty():
+		return
+	var over: Vector3 = wall.position + dir * 0.75
+	var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(over.x, 1.2, over.z), Vector3(over.x, -1.0, over.z), 1))
+	if top.is_empty() or top.position.y > 0.6:
+		return
+	_climb = 0.001
+	_climb_from = global_position
+	_climb_to = top.position + Vector3.UP * 0.03
+	Sfx.at(Sfx.variant("swim", 2, 0), global_position + Vector3.UP, 0.0, 0.8)
+
+
+## Pushing hard and going nowhere with something on every side: put back on open ground. Nobody stays locked in.
+func _free_step(mv: Vector2, delta: float) -> void:
+	_pinned = _pinned + delta if mv.length() > 0.5 and get_real_velocity().length() < 0.25 else 0.0
+	if _pinned < 1.8:
+		return
+	_pinned = 0.6
+	var shut := 0
+	for i in 8:
+		var a := i * TAU / 8.0
+		shut += int(test_move(global_transform, Vector3(cos(a), 0.02, sin(a)) * 0.45))
+	if shut < 7:
+		return
+	var out := match_ref.open_ground(global_position)
+	if out != Vector3.INF:
+		global_position = out
+		reset_physics_interpolation()
 
 
 ## Turns the body and feeds the animation, for people and puppets alike.
@@ -583,6 +697,8 @@ func _place_camera(delta: float) -> void:
 	var pivot := get_global_transform_interpolated().origin + EYE
 	if not alive:
 		pivot.y -= 0.7
+	elif swimming:
+		pivot.y += 0.75
 	var side := _shoulder * (1.0 - 0.12 * _zoom)
 	var want := lerpf(3.0, 1.55, _zoom)
 	var space := get_world_3d().direct_space_state

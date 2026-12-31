@@ -128,7 +128,7 @@ const T := {
 	"SURVIVAL_D": ["محطة العبّارات: افتحوا الطريق إلى الرصيف واخرجوا أحياء.", "The ferry terminal: open the way to the quay and get out alive."],
 	"SV_HOW_1": ["•  كل قتلة وكل مساهمة تكسبك نقودًا في رصيدك وحدك.", "•  Every kill and every share in one earns money in your own wallet."],
 	"SV_HOW_2": ["•  اشترِ السلاح والذخيرة والضمادات من الخزائن المضيئة.", "•  Buy guns, ammunition and bandages from the lit lockers."],
-	"SV_HOW_3": ["•  ادفعوا ثمن البوابة، ثم شغّلوا المولّد وابقوا قربه لفتح الرصيف.", "•  Pay for the gate, then start the generator and stay by it to open the quay."],
+	"SV_HOW_3": ["•  ادفعوا ثمن البوابة، ثم شغّلوا المولّد وابقوا قربه ليعمل الراديو. باقي الأبواب تُفتح وحدها.", "•  Pay for the gate, then start the generator and stay by it to power the radio. Every other door opens by itself."],
 	"SV_HOW_4": ["•  إذا سقط زميلك فاقترب منه واضغط باستمرار لتضميده.", "•  When a friend falls, step up and hold the button to bandage them."],
 	"SV_HOW_5": ["•  اطلبوا القاطرة من جهاز الراديو، اصمدوا، ثم اصعدوا.", "•  Call the tug on the radio, hold out, then get aboard."],
 	"SV_MATES": ["عدد الزملاء (بوتات)", "Crew mates (bots)"],
@@ -142,9 +142,9 @@ const T := {
 	"SV_LOSE_D": ["سقط الفريق كله. حاولوا مرة أخرى.", "The whole crew is down. Try again."],
 	"LEFT_BEHIND": ["غادروا من دونك", "THEY LEFT WITHOUT YOU"],
 	"LEFT_BEHIND_D": ["نجا فريقك، ولم تصل أنت إلى القاطرة.", "Your crew made it. You never reached the tug."],
-	"OBJ_SURVIVAL": ["اجمعوا المال وافتحوا الطريق إلى الرصيف", "Earn money and open the way to the quay"],
+	"OBJ_SURVIVAL": ["اجمعوا المال وافتحوا البوابة", "Earn money and open the way to the quay"],
 	"GATE_PAY": ["افتحوا البوابة", "OPEN THE GATE"],
-	"GATE_POWER": ["تحتاج إلى كهرباء", "NEEDS POWER"],
+	
 	"SOLD_OUT": ["نفد", "SOLD OUT"],
 	"BANDAGE": ["ضمادة", "BANDAGE"],
 	"DO_CALL": ["نادِ: علاج! ضمادة!", "Call for a medic"],
@@ -242,7 +242,7 @@ const T := {
 	"SV_MODE_mission": ["المهمة والاستخراج", "Mission"],
 	"MISSION_D": ["أخرجوا الدواء من خزنة الجمارك وعودوا به إلى القاطرة.", "Get the medicine out of the customs safe and back to the tug."],
 	"MS_HOW_1": ["•  اجمعوا صفائح الوقود واسكبوها في المولّد. حاملها أبطأ.", "•  Find the cans of fuel and pour them into the generator. Whoever carries one is slower."],
-	"MS_HOW_2": ["•  شغّلوا المولّد وابقوا قربه حتى تُفتح قاعة الجمارك.", "•  Start the generator and stay by it until the customs hall opens."],
+	"MS_HOW_2": ["•  شغّلوا المولّد وابقوا قربه حتى تصل الكهرباء إلى الخزنة.", "•  Start the generator and stay by it until the safe has power."],
 	"MS_HOW_3": ["•  افتح الخزنة بالضغط باستمرار. ما أنجزته يبقى إن قوطعت.", "•  Hold the button to open the safe. What you have done stays if you are interrupted."],
 	"MS_HOW_4": ["•  احملوا الدواء إلى الرصيف. إن سقط حامله فليلتقطه غيره.", "•  Carry the medicine to the quay. If the carrier falls, someone else picks it up."],
 	"MS_HOW_5": ["•  لا موجات هنا: كلما تأخرتم زاد عددهم، والقاطرة لا تنتظر.", "•  There are no waves: the longer you take, the more of them come, and the tug will not wait."],
@@ -287,6 +287,7 @@ const T := {
 	# sieges between phones
 	"MAP_TERMINAL": ["محطة العبّارات", "Ferry terminal"], "SV_CREW": ["حجم الفريق (البوتات تكمل العدد)", "Crew size (bots fill it up)"],
 	"NET_CREW": ["الفريق مكتمل: أربعة لاعبين في هذا الطور.", "The crew is full: this mode takes four players."],
+	"COLD": ["الماء بارد! اخرج قبل أن تتجمد", "The water is freezing! Get out"], "TIP_18": ["تقدر تنزل في البحر وتسبح. اسبح نحو الحافة لتصعد، ولا تُطل: الماء بارد.", "You can swim in the sea. Swim at an edge to climb out, and don't stay long: it is cold."],
 }
 
 
