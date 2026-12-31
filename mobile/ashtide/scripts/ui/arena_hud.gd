@@ -39,10 +39,8 @@ func bind(world: ArenaMatch) -> void:
 	w.countdown.connect(func(n: int) -> void:
 		_big = str(n) if n > 0 else tr("GO")
 		_big_t = 0.95)
-	s.seat_lost.connect(func(who: RoomMember) -> void:
-		_note = "%s %s" % [tr("LEFT_DUEL" if w.mode.duel else "LEFT_BOT"), who.name_key]
-		_note_col = UIKit.PALE
-		_note_t = 3.0)
+	if not s.seat_lost.is_connected(_on_seat_lost):      # one room, many matches
+		s.seat_lost.connect(_on_seat_lost)
 	w.zone_event.connect(func(kind: String, point: int, team: int) -> void:
 		var mine := team == w.player.team
 		if kind == "lost" and not mine:
@@ -51,6 +49,14 @@ func bind(world: ArenaMatch) -> void:
 		_note = "%s %s" % [tr(key), tr(w.map.point_keys[point])]
 		_note_col = UIKit.GOOD if kind == "captured" and mine else UIKit.BAD
 		_note_t = 2.4)
+
+
+func _on_seat_lost(who: RoomMember) -> void:
+	if w == null:
+		return
+	_note = "%s %s" % [tr("LEFT_DUEL" if w.mode.duel else "LEFT_BOT"), who.name_key]
+	_note_col = UIKit.PALE
+	_note_t = 3.0
 
 
 func _process(delta: float) -> void:

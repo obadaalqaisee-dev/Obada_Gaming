@@ -35,6 +35,7 @@
 | ![الدفاع](docs/defense.jpg) | ![إصلاح](docs/defense_mend.jpg) |
 | ![العودة بالدواء](docs/mission_back.jpg) | ![الخزنة](docs/mission_safe.jpg) |
 | ![السباحة](docs/roam_sea.jpg) | ![المخزن](docs/roam_store.jpg) |
+| ![الجويدة](docs/roam_street.jpg) | |
 
 ## القصة والقتال التعاوني
 
