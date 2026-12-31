@@ -8,6 +8,8 @@ const HALF := Vector2(22.0, 17.0)      ## playable half extents (x, z)
 const BAYS := [-12.0, 3.0, 12.0]       ## open warehouse doors, zombie entrances
 const BOARD := Vector3(1.0, 0.0, 14.6) ## boarding zone for the finale
 
+var arena := false                     ## rooms: outer gates shut, warehouse open as a second route
+var bounds := Rect2(-20.5, -15.5, 41.0, 31.0)   ## walkable area (x, z), used to keep goals on the map
 var spawns: Array[Vector3] = []
 var environment: Environment
 var sun: DirectionalLight3D
@@ -18,15 +20,21 @@ var barrels: Array[Node3D] = []
 var _beam: Node3D
 var _flicker: Array = []
 var _optional_lights: Array[Light3D] = []
+var hall: Array = []                   ## entries of _flicker for the warehouse lamps, west to east
+var _ambience: Array[AudioStreamPlayer] = []
 var _probe: ReflectionProbe
 var _ash: CPUParticles3D
 var _noise: Texture2D
 var _cache := {}
+static var _scenes := {}             ## models stay loaded between matches: rebuilding the harbour is then quick
+static var _baked := {}              ## navigation per layout, baked once
 var _time := 0.0
 var _beams: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
+	if arena and get_script() == Harbor:
+		bounds = Rect2(-20.5, -23.0, 41.0, 38.5)
 	_noise = load(TX + "noise.png")
 	nav = NavigationRegion3D.new()
 	add_child(nav)
@@ -34,6 +42,8 @@ func _ready() -> void:
 	_ground()
 	_buildings()
 	_props()
+	if arena:
+		_arena_dressing()
 	_lamps()
 	_sea()
 	_boundary()
@@ -43,10 +53,22 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------ helpers
+static var _sizes := {}
+
+
+## Longest side of a model in metres, measured once.
+func _size_of(n: String) -> float:
+	if not _sizes.has(n):
+		var v: Node3D = _scene(n).instantiate()
+		_sizes[n] = _aabb(v).get_longest_axis_size()
+		v.free()
+	return _sizes[n]
+
+
 func _scene(n: String) -> PackedScene:
-	if not _cache.has(n):
-		_cache[n] = load(M + n + ".glb")
-	return _cache[n]
+	if not _scenes.has(n):
+		_scenes[n] = load(M + n + ".glb")
+	return _scenes[n]
 
 
 func _aabb(n: Node, xf := Transform3D.IDENTITY) -> AABB:
@@ -72,6 +94,13 @@ func prop(n: String, pos: Vector3, yaw := 0.0, solid := true, scl := 1.0, tilt :
 	vis.scale = Vector3.ONE * scl
 	root.position = pos
 	root.rotation_degrees = Vector3(tilt.x, yaw, tilt.z)
+	# little things stop drawing where nobody could make them out, and the smallest never cast shadows
+	var span := _size_of(n) * scl
+	if span < 2.2:
+		for mi: MeshInstance3D in vis.find_children("*", "MeshInstance3D", true, false):
+			mi.visibility_range_end = 18.0 if span < 0.9 else 30.0
+			if span < 0.9:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if solid:
 		var b := _aabb(vis, Transform3D(Basis.from_scale(Vector3.ONE * scl)))
 		var s := BoxShape3D.new()
@@ -392,12 +421,97 @@ func _props() -> void:
 	spawns.append(Vector3(27.0, 0.05, -2.0))
 	# explosive barrels sit where crowds funnel
 	for b: Vector3 in [Vector3(-9.6, 0, -14.2), Vector3(5.6, 0, -12.4), Vector3(17.6, 0, -8.4), Vector3(-18.6, 0, -3.6), Vector3(-4.6, 0, 4.8), Vector3(9.2, 0, 2.2), Vector3(18.8, 0, 1.6), Vector3(-12.4, 0, 12.6)]:
-		var n := ExplosiveBarrel.new()
-		n.position = b
-		n.rotation.y = randf() * TAU
-		n.add_child(_scene("explosive_barrel").instantiate())
-		nav.add_child(n)
-		barrels.append(n)
+		_fuel(b)
+
+
+## Shuts the outer gates with containers and furnishes the warehouse hall, which joins the two flanks.
+func _arena_dressing() -> void:
+	_container(Vector3(-23.9, 0, -0.8), 90, Color(0.28, 0.44, 0.40))
+	_container(Vector3(24.2, 0, -2.0), 90, Color(0.62, 0.58, 0.50))
+	for c: Array in [["military_crate", -5.4, -19.4, 12], ["military_crate", -5.6, -21.9, -20], ["crate_a", -8.6, -20.2, 30], ["crate_b", -8.4, -21.0, 5],
+			["military_crate", 5.6, -21.7, 24], ["military_crate", 5.2, -19.2, -6], ["crate_b", 8.7, -20.9, 65], ["crate_a", 8.5, -20.0, -12]]:
+		prop(c[0], Vector3(c[1], 0, c[2]), c[3])
+		if c[0] == "military_crate":
+			prop(c[0], Vector3(c[1], 0.31, c[2]), c[3] + 9)
+			prop(c[0], Vector3(c[1], 0.62, c[2]), c[3] - 5)
+	for b: Array in [[-1.9, -22.9, 0], [2.0, -18.6, 4], [-14.6, -20.6, 88], [14.7, -20.4, 92]]:
+		prop("road_barrier", Vector3(b[0], 0, b[1]), b[2])
+	prop("barrel_blue", Vector3(-17.2, 0, -23.0), 0)
+	prop("barrel_blue", Vector3(17.2, 0, -23.0), 40)
+	_omni(Vector3(0, 2.5, -20.8), Color(1.0, 0.74, 0.44), 2.6, 8.0)
+
+
+func _fuel(at: Vector3) -> void:
+	var n := ExplosiveBarrel.new()
+	n.position = at
+	n.rotation.y = randf() * TAU
+	n.add_child(_scene("explosive_barrel").instantiate())
+	nav.add_child(n)
+	barrels.append(n)
+
+
+## A solid block with a tiled surface, cut into pieces short enough for the per-mesh light limit.
+func _block(centre: Vector3, size: Vector3, m: Material, solid := true) -> void:
+	var nx := maxi(1, ceili(size.x / 9.0))
+	var nz := maxi(1, ceili(size.z / 9.0))
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size.x / nx, size.y, size.z / nz)
+	bm.material = m
+	for i in nx:
+		for j in nz:
+			var mi := MeshInstance3D.new()
+			mi.mesh = bm
+			mi.position = centre + Vector3((i + 0.5) / nx - 0.5, 0, (j + 0.5) / nz - 0.5) * Vector3(size.x, 0, size.z)
+			add_child(mi)
+	if solid:
+		_box_collider(centre, size)
+
+
+## Floor tiles over a collider for a map of the given size.
+func _floor(size: Vector2, m: Material) -> void:
+	_block(Vector3(0, -0.25, 0), Vector3(size.x, 0.5, size.y), m)
+
+
+## A burning drum with its light and crackle.
+func _fire_drum(p: Vector3) -> void:
+	prop("barrel_blue", p)
+	var fl := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.85, 1.25)
+	q.center_offset = Vector3(0, 0.55, 0)
+	fl.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/flame.gdshader")
+	m.set_shader_parameter("noise_tex", _noise)
+	fl.material_override = m
+	fl.position = p + Vector3(0, 0.84, 0)
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fl)
+	_flicker.append([_omni(p + Vector3(0, 1.55, 0), Color(1.0, 0.46, 0.14), 3.4, 9.0), 3.4, randf() * 9.0])
+	_sound_at(&"fire_loop", p, 2.2, 16.0, 0.0)
+
+
+func _sound_at(n: StringName, p: Vector3, size: float, reach: float, db: float) -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = Sfx.loop(n)
+	a.bus = &"Effects"
+	a.unit_size = size
+	a.max_distance = reach
+	a.volume_db = db
+	a.position = p
+	a.autoplay = true
+	add_child(a)
+
+
+func _bed(n: StringName, db: float) -> void:
+	var a := AudioStreamPlayer.new()
+	a.stream = Sfx.loop(n)
+	a.volume_db = db
+	a.set_meta("base", db)
+	a.bus = &"Effects"
+	a.autoplay = true
+	add_child(a)
+	_ambience.append(a)
 
 
 func _omni(pos: Vector3, color: Color, energy: float, radius: float, optional := false) -> OmniLight3D:
@@ -447,32 +561,12 @@ func _lamps() -> void:
 		add_child(s)
 	# burning drums
 	for p: Vector3 in [Vector3(-7.2, 0, 7.4), Vector3(11.6, 0, -12.8), Vector3(-17.4, 0, 0.8)]:
-		prop("barrel_blue", p)
-		var fl := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(0.85, 1.25)
-		q.center_offset = Vector3(0, 0.55, 0)
-		fl.mesh = q
-		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/flame.gdshader")
-		m.set_shader_parameter("noise_tex", _noise)
-		fl.material_override = m
-		fl.position = p + Vector3(0, 0.84, 0)
-		fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(fl)
-		_flicker.append([_omni(p + Vector3(0, 1.55, 0), Color(1.0, 0.46, 0.14), 3.4, 9.0), 3.4, randf() * 9.0])
-		var a := AudioStreamPlayer3D.new()
-		a.stream = Sfx.loop(&"fire_loop")
-		a.bus = &"Effects"
-		a.unit_size = 2.2
-		a.max_distance = 16.0
-		a.position = p
-		a.autoplay = true
-		add_child(a)
+		_fire_drum(p)
 	# emergency lights inside the warehouse
 	for i in BAYS.size():
 		var l := _omni(Vector3(BAYS[i], 2.4, -20.6), Color(1.0, 0.10, 0.05), 3.6, 8.5, i == 1)
 		_flicker.append([l, 3.6, 20.0 + i * 3.0])
+		hall.append(_flicker[-1])
 	_omni(Vector3(26.5, 3.2, -2.0), Color(1.0, 0.62, 0.32), 2.4, 10.0, true)
 	var g := AudioStreamPlayer3D.new()
 	g.stream = Sfx.loop(&"generator_loop")
@@ -483,13 +577,8 @@ func _lamps() -> void:
 	g.position = Vector3(1.3, 0.4, 3.4)
 	g.autoplay = true
 	add_child(g)
-	for s: Array in [[&"wind_loop", -17.0], [&"sea_loop", -15.0]]:
-		var a := AudioStreamPlayer.new()
-		a.stream = Sfx.loop(s[0])
-		a.volume_db = s[1]
-		a.bus = &"Effects"
-		a.autoplay = true
-		add_child(a)
+	_bed(&"wind_loop", -17.0)
+	_bed(&"sea_loop", -15.0)
 
 
 func _sea() -> void:
@@ -572,13 +661,22 @@ func _boundary() -> void:
 		_box_collider(b[0], b[1])
 	# Only Layth is stopped at the spawn mouths; the Ashen walk through.
 	for b: Array in [[Vector3(-22.2, 2, -0.8), Vector3(0.4, 4, 5)], [Vector3(22.6, 2, -2.0), Vector3(0.4, 4, 6)], [Vector3(0, 2, -17.6), Vector3(37, 4, 0.4)]]:
+		if arena and b[0].x == 0.0:
+			continue
 		var s := BoxShape3D.new()
 		s.size = b[1]
 		var body := _collider(self, s, b[0])
 		body.collision_layer = 1 << 4
 
 
+func _layout() -> String:
+	return "%s%s" % [get_script().get_global_name(), arena]
+
+
 func _bake_navigation() -> void:
+	if _baked.has(_layout()):
+		nav.navigation_mesh = _baked[_layout()]
+		return
 	var nm := NavigationMesh.new()
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_collision_mask = 1
@@ -588,9 +686,10 @@ func _bake_navigation() -> void:
 	nm.agent_radius = 0.5
 	nm.agent_height = 1.75
 	nm.agent_max_climb = 0.25
-	nm.filter_baking_aabb = AABB(Vector3(-30, -0.6, -24), Vector3(62, 2.4, 41))
+	nm.filter_baking_aabb = AABB(Vector3(-31, -0.6, -24), Vector3(63, 2.4, 41))
 	nav.navigation_mesh = nm
 	nav.bake_navigation_mesh(false)
+	_baked[_layout()] = nm
 
 
 # ------------------------------------------------------------ runtime
@@ -609,6 +708,28 @@ func apply_quality() -> void:
 			l.shadow_enabled = p.shadow >= 2048
 	for b in _beams:
 		b.visible = p.beams or b.get_parent() == _beam
+
+
+## Wind and sea, relative to their normal level in decibels.
+func ambience_level(db: float) -> void:
+	for a in _ambience:
+		a.volume_db = float(a.get_meta("base")) + db
+
+
+## Story weather: "night" burns after the explosion, "finale" is the red dark around the second gate.
+func mood(name: String) -> void:
+	match name:
+		"night":
+			environment.fog_light_color = Color(0.20, 0.10, 0.06)
+			environment.fog_density = 0.017
+			environment.ambient_light_color = Color(0.52, 0.44, 0.44)
+		"finale":
+			environment.fog_light_color = Color(0.17, 0.045, 0.04)
+			environment.fog_density = 0.023
+			environment.ambient_light_color = Color(0.46, 0.34, 0.38)
+			environment.background_energy_multiplier = 0.55
+			for f: Array in hall:
+				f[1] = 6.5
 
 
 func follow(pos: Vector3) -> void:
@@ -635,7 +756,8 @@ func depart_tug() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
-	_beam.rotation.y = _time * 0.42
+	if _beam:
+		_beam.rotation.y = _time * 0.42
 	for f: Array in _flicker:
 		var t: float = _time * 7.0 + f[2]
 		(f[0] as Light3D).light_energy = f[1] * (0.80 + 0.14 * sin(t) + 0.10 * sin(t * 2.7) + 0.06 * sin(t * 5.3))
@@ -643,5 +765,5 @@ func _process(delta: float) -> void:
 		n.position.y = float(n.get_meta("float")) + sin(_time * 0.9 + n.position.x) * 0.09
 		n.rotation.z = sin(_time * 0.7 + n.position.x) * 0.05
 		(n.get_node("Blink") as Node3D).visible = fmod(_time + n.position.x, 2.0) < 0.8
-	if tug.visible:
+	if tug and tug.visible:
 		tug.get_child(0).position.y = -1.3 + sin(_time * 0.8) * 0.06

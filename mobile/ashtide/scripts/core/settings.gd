@@ -8,9 +8,9 @@ const PRESETS := ["low", "medium", "high", "ultra"]
 ## Internal 3D heights (short side of the screen, in pixels). 2160 is only offered on 4K panels.
 const HEIGHTS := [540, 720, 900, 1080, 1440, 2160]
 const TABLE := {
-	"low": {"height": 720, "shadow": 0, "msaa": 0, "glow": false, "particles": 0.35, "alive": 10, "lights": 3, "probe": false, "lod": 3.0, "beams": false},
-	"medium": {"height": 900, "shadow": 1024, "msaa": 0, "glow": true, "particles": 0.65, "alive": 13, "lights": 6, "probe": true, "lod": 2.0, "beams": true},
-	"high": {"height": 1080, "shadow": 2048, "msaa": 1, "glow": true, "particles": 1.0, "alive": 16, "lights": 12, "probe": true, "lod": 1.2, "beams": true},
+	"low": {"height": 540, "shadow": 0, "msaa": 0, "glow": false, "particles": 0.3, "alive": 9, "lights": 3, "probe": false, "lod": 5.0, "beams": false},
+	"medium": {"height": 720, "shadow": 1024, "msaa": 0, "glow": true, "particles": 0.5, "alive": 12, "lights": 4, "probe": false, "lod": 3.0, "beams": true},
+	"high": {"height": 900, "shadow": 2048, "msaa": 0, "glow": true, "particles": 0.9, "alive": 15, "lights": 12, "probe": true, "lod": 1.2, "beams": true},
 	"ultra": {"height": 1440, "shadow": 4096, "msaa": 2, "glow": true, "particles": 1.3, "alive": 20, "lights": 16, "probe": true, "lod": 0.8, "beams": true},
 }
 
@@ -20,8 +20,24 @@ var fps_cap := 60
 var adaptive := true
 var sensitivity := 1.0
 var auto_fire := false
+var difficulty := "easy"
+var tuned := 0               ## last round of defaults this device has received
+var auto_quality := true     ## step the graphics down a level when lower resolution is not enough
 var aim_assist := true
 var vibration := true
+var camera_shake := 1.0
+var calm_scares := false     ## softer jump scares: no lunge, no shake, quieter hits
+var button_scale := 1.0      ## size of the touch buttons
+var muted := false
+var play_intro := true
+var seen_story := false
+var chapter := 0             ## furthest story chapter open; 4 once the story is finished
+var coop := true             ## the night with the friend, or alone
+var device := ""             ## random, only to recognise a phone that comes back to the same room
+var nick := ""               ## name shown to friends in a shared room
+var hero := "faris"           ## see Heroes.ALL
+var primary := "rifle"       ## the long gun a fight starts with
+var room := {}               ## last room set up on this device
 var show_fps := false
 var brightness := 1.0
 var invert_y := false
@@ -39,11 +55,29 @@ var _frames := 0
 var _good := 0.0
 var _ceiling := 1.0
 var _warm := 0.0
+var _slow := 0.0             ## seconds spent too slow with the resolution already at its floor
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_file()
+	if difficulty not in Difficulty.LEVELS:
+		difficulty = "easy"
+	if tuned < 1:                                # 0.6: lighter graphics and easier shooting for everyone once
+		tuned = 1
+		auto_fire = OS.has_feature("mobile")
+		if OS.has_feature("mobile"):
+			quality = ""
+			height = 0
+	if tuned < 2:                                # 0.8: shooting made easier again, so everyone starts from it
+		tuned = 2
+		aim_assist = true
+		difficulty = "easy"
+		adaptive = true
+		auto_quality = true
+	if device == "":
+		device = "%08x%08x" % [randi(), randi()]
+		save_file.call_deferred()
 	if quality not in PRESETS:
 		quality = detect_quality()
 	if language == "":
@@ -82,7 +116,7 @@ func detect_quality() -> String:
 	var tier := 1
 	if ram_gb > 0.0 and ram_gb < 3.6:
 		tier = 0
-	elif ram_gb > 7.0:
+	elif ram_gb > 11.0:
 		tier = 2
 	var re := RegEx.create_from_string("adreno \\(tm\\) (\\d+)|mali-g(\\d+)|immortalis-g(\\d+)|xclipse (\\d+)")
 	var m := re.search(gpu)
@@ -91,10 +125,12 @@ func detect_quality() -> String:
 		var mali := m.get_string(2).to_int()
 		if adreno >= 830 or m.get_string(3) != "":
 			tier = maxi(tier, 2)
-		elif adreno >= 700 or (mali >= 610 and mali < 1000):
-			tier = clampi(tier, 1, 2)
-		elif adreno > 0 and adreno < 620 or mali > 0 and mali < 60:
+		elif adreno > 0 and adreno < 640 or mali > 0 and mali < 78:
 			tier = 0
+		elif adreno >= 730 or (mali >= 710 and mali < 1000):
+			tier = clampi(tier, 1, 2)
+		else:
+			tier = mini(tier, 1)
 	return PRESETS[tier]
 
 
@@ -111,6 +147,7 @@ func apply() -> void:
 	vp.mesh_lod_threshold = p.lod
 	vp.scaling_3d_scale = scale_now
 	RenderingServer.directional_shadow_atlas_set_size(maxi(256, p.shadow), true)
+	AudioServer.set_bus_mute(0, muted)
 	for b: Array in [["Music", music], ["Effects", effects]]:
 		var i := AudioServer.get_bus_index(b[0])
 		if i >= 0:
@@ -127,25 +164,34 @@ func base_scale() -> float:
 func _process(delta: float) -> void:
 	_acc += delta
 	_frames += 1
-	if _acc < 1.0:
+	if _acc < 0.5:
 		return
 	var ms := _acc / _frames * 1000.0
 	_acc = 0.0
 	_frames = 0
 	if not adaptive or get_tree().paused:
 		return
-	_warm += 1.0
-	if _warm < 4.0:
+	_warm += 0.5
+	if _warm < 1.5:
 		return
 	var goal := 1000.0 / float(fps_cap if fps_cap > 0 else 60)
 	var base := base_scale()
 	var ratio := scale_now / base
 	if ms > goal * 1.15:
 		_ceiling = maxf(0.6, minf(_ceiling, ratio))
-		ratio = maxf(0.55, ratio - (0.10 if ms > goal * 1.5 else 0.05))
+		if ratio <= 0.56 and auto_quality:
+			_slow += 0.5
+			if _slow > 5.0 and PRESETS.find(quality) > 0:
+				_slow = 0.0
+				quality = PRESETS[PRESETS.find(quality) - 1]
+				save_file()
+				apply()
+				return
+		ratio = maxf(0.55, ratio - (0.15 if ms > goal * 1.5 else 0.07))
 		_good = 0.0
 	else:
-		_good += 1.0
+		_good += 0.5
+		_slow = 0.0
 		if _good > 6.0 and ratio < _ceiling:
 			ratio = minf(_ceiling, ratio + 0.05)
 			_good = 0.0
@@ -163,7 +209,7 @@ func buzz(ms: int) -> void:
 		Input.vibrate_handheld(ms)
 
 
-const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "aim_assist", "vibration", "show_fps", "brightness",
+const KEYS := ["quality", "height", "fps_cap", "adaptive", "sensitivity", "auto_fire", "difficulty", "tuned", "auto_quality", "aim_assist", "vibration", "camera_shake", "calm_scares", "button_scale", "muted", "play_intro", "seen_story", "chapter", "coop", "device", "nick", "hero", "primary", "room", "show_fps", "brightness",
 	"invert_y", "music", "effects", "language", "best_score", "best_wave", "wins"]
 
 
@@ -175,6 +221,9 @@ func load_file() -> void:
 		var v: Variant = c.get_value("ashtide", k, get(k))
 		if typeof(v) == typeof(get(k)):
 			set(k, v)
+	hero = Heroes.valid(hero)
+	if primary not in Arsenal.PRIMARIES:
+		primary = "rifle"
 	if height not in HEIGHTS:
 		height = 0
 

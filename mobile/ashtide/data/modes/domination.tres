@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ModeData" format=3]
+
+[ext_resource type="Script" path="res://scripts/modes/mode_data.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/modes/domination_rules.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"domination"
+name_key = "MODE_DOM"
+brief_key = "MODE_DOM_D"
+rules = ExtResource("2")
+minute_choices = Array[int]([3, 5, 8])
+default_minutes = 5
+limit_choices = Array[int]([75, 120, 200])
+default_limit = 120
+respawn_time = 5.0
+uses_points = true
+damage_scale = 0.6
+score_interval = 2.0

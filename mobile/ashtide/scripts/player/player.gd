@@ -1,11 +1,13 @@
 class_name Player
 extends CharacterBody3D
-## Layth: movement, camera, shooting and health.
+## A person: movement, shooting and health. Layth on this device, or anyone else in a room.
+## Everyone is driven through PlayerInput, so touch, bots and later a network peer are interchangeable.
 
 signal health_changed(value: float, maximum: float)
 signal hurt_from(direction: Vector3)
 signal died
 signal hit_confirmed(head: bool, killed: bool)
+signal struck(amount: float, by: Player, head: bool)      ## damage that landed
 
 const JOG := 4.1
 const SPRINT := 6.1
@@ -18,7 +20,22 @@ var arsenal: Arsenal
 var animator: PlayerAnimator
 var fx: FX
 var camera: Camera3D
-var match_ref: Node               ## Match, set by the owner
+var match_ref: GameWorld          ## set by the owner
+var local := true                 ## owns the camera, vibration and close-up sounds of this device
+var look := "layth"               ## character model
+var team := 0
+var member: RoomMember            ## seat in a room, null in the night
+var shield := 0.0                 ## seconds of protection after a respawn
+var damage_taken := 1.0           ## arena modes soften weapon damage between people
+var regen_cap := 0.35             ## health returns up to this share...
+var regen_rate := 6.0             ## ...at this many points a second
+var dodge_window := 0.08          ## a dodge stops protecting when this much of it is left
+var killer: Player                ## who landed the last blow
+var killed_by_head := false
+var near_drop: WeaponDrop         ## a gun within reach
+var puppet := false               ## played on another phone: follows track instead of input
+var track := NetTrack.new()
+var _seen_flags := 0
 var max_health := 100.0
 var health := 100.0
 var speed_mult := 1.0
@@ -32,6 +49,10 @@ var hits := 0
 var kick := Vector2.ZERO
 
 var _model: Node3D
+var _sk: Skeleton3D
+var _head := 0
+var _chest := 0
+var _head_up := Vector3.ZERO     ## bone origin to the middle of the head
 var _mod: AimModifier
 var _guns := {}
 var _socket: BoneAttachment3D
@@ -61,20 +82,23 @@ func _ready() -> void:
 	c.shape = s
 	c.position.y = 0.89
 	add_child(c)
-	_model = load("res://assets/characters/layth.glb").instantiate()
+	_model = GameWorld.person(look).instantiate()
 	_model.name = "Model"
 	add_child(_model)
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
-		_finish_material(mi)
+		finish_material(mi)
 	animator = PlayerAnimator.new()
 	add_child(animator)
 	animator.setup(_model)
-	var sk: Skeleton3D = _model.find_child("Skeleton3D", true, false)
+	_sk = _model.find_child("Skeleton3D", true, false)
+	_head = _sk.find_bone("head")
+	_chest = _sk.find_bone("spine_03")
+	_head_up = RigUtil.local_offset(_sk, _head, Vector3(0, 0.09, 0.02))
 	_mod = AimModifier.new()
-	sk.add_child(_mod)
+	_sk.add_child(_mod)
 	_socket = BoneAttachment3D.new()
 	_socket.bone_name = "weapon_r"
-	sk.add_child(_socket)
+	_sk.add_child(_socket)
 	arsenal = Arsenal.new()
 	add_child(arsenal)
 	arsenal.give("pistol")
@@ -83,8 +107,11 @@ func _ready() -> void:
 	arsenal.weapon_changed.connect(_show_weapon.bind(true))
 	arsenal.fired.connect(_on_fired)
 	arsenal.reload_started.connect(_on_reload)
-	arsenal.dry.connect(func() -> void: Sfx.play(&"dry", -6.0))
+	arsenal.dry.connect(func() -> void: _sound(&"dry", -6.0))
 	_show_weapon(false)
+	_body_yaw = yaw + PI
+	if not local:
+		return
 	_torch = SpotLight3D.new()        # chest lamp: keeps targets readable in the dark corners
 	_torch.light_color = Color(1.0, 0.94, 0.84)
 	_torch.light_energy = 9.0
@@ -104,7 +131,7 @@ func _ready() -> void:
 	add_child(camera)
 
 
-func _finish_material(mi: MeshInstance3D) -> void:
+static func finish_material(mi: MeshInstance3D) -> void:
 	for i in mi.mesh.get_surface_count():
 		var m := mi.mesh.surface_get_material(i) as BaseMaterial3D
 		if m == null:
@@ -114,6 +141,10 @@ func _finish_material(mi: MeshInstance3D) -> void:
 			m.rim_enabled = true
 			m.rim = 0.35
 			m.rim_tint = 0.3
+			if "_head_" in m.resource_name:           # light bleeds through skin a little
+				m.rim = 0.2
+				m.backlight_enabled = true
+				m.backlight = Color(0.16, 0.05, 0.035)
 		else:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			m.alpha_scissor_threshold = 0.42
@@ -137,7 +168,36 @@ func _show_weapon(animate: bool) -> void:
 	if animate:
 		animator.cancel_reload()
 		animator.reload(&"swap", 0.4)
-		Sfx.play(&"latch", -4.0)
+		_sound(&"latch", -4.0)
+
+
+## Full volume for the person holding the phone, positional for everyone else.
+func _sound(n: StringName, db := 0.0, pitch := 1.0) -> void:
+	if local:
+		Sfx.play(n, db, pitch)
+	else:
+		Sfx.at(n, global_position + Vector3.UP, db, pitch)
+
+
+func head_position() -> Vector3:
+	return _sk.global_transform * (_sk.get_bone_global_pose(_head) * _head_up)
+
+
+func chest_position() -> Vector3:
+	return _sk.global_transform * _sk.get_bone_global_pose(_chest).origin
+
+
+func hit_radius() -> float:
+	return 0.31
+
+
+func body_height() -> float:
+	return 1.78
+
+
+## Where bullets start: the camera on this device, the eyes for everyone else.
+func aim_origin() -> Vector3:
+	return camera.global_position if camera else global_position + EYE
 
 
 func muzzle_position() -> Vector3:
@@ -159,11 +219,20 @@ func in_combat() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_dodge_cd = maxf(0.0, _dodge_cd - delta)
+	shield = maxf(0.0, shield - delta)
 	_combat = maxf(0.0, _combat - delta)
 	if not alive:
 		velocity = Vector3(0, velocity.y - 20.0 * delta, 0)
 		move_and_slide()
 		return
+	if puppet:
+		_puppet_step(delta)
+		return
+	if not local:
+		if control:
+			yaw -= input.look.x
+			pitch = clampf(pitch - input.look.y, -0.85, 0.75)
+		input.look = Vector2.ZERO
 	var mv := input.move if control else Vector2.ZERO
 	var flat := Basis(Vector3.UP, yaw)
 	var want := flat * Vector3(mv.x, 0, -mv.y)
@@ -173,7 +242,7 @@ func _physics_process(delta: float) -> void:
 	if arsenal.reloading > 0.0:
 		_combat = maxf(_combat, 0.25)
 	var sprinting := mv.length() > 0.93 and _combat <= 0.0 and mv.y > -0.2
-	var top := (SPRINT if sprinting else JOG * (0.72 if input.aim else 1.0)) * speed_mult
+	var top := (SPRINT if sprinting else JOG * (0.72 if input.aim else 1.0)) * speed_mult * arsenal.current().data.move
 	if mv.y < -0.3 and _combat > 0.0:
 		top *= 0.78
 	if control and input.dodge and _dodge_cd <= 0.0:
@@ -184,7 +253,7 @@ func _physics_process(delta: float) -> void:
 		animator.full_body(&"dodge")
 		arsenal.reloading = 0.0
 		animator.cancel_reload()
-		Sfx.play(&"whoosh", -9.0, randf_range(1.1, 1.3))
+		_sound(&"whoosh", -9.0, randf_range(1.1, 1.3))
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	if _dodge > 0.0:
 		_dodge -= delta
@@ -195,18 +264,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	global_position.y = maxf(global_position.y, -0.5)
 
-	# body facing: camera direction in combat, travel direction otherwise
-	if _dodge <= 0.0:
-		var goal := _body_yaw
-		if _combat > 0.0:
-			goal = yaw + PI
-		elif hv.length() > 0.5:
-			goal = atan2(hv.x, hv.z)
-		_body_yaw = lerp_angle(_body_yaw, goal, 1.0 - exp(-delta * 15.0))
-	_model.rotation.y = _body_yaw
-	var local := Basis(Vector3.UP, _body_yaw).inverse() * Vector3(velocity.x, 0, velocity.z)
-	animator.locomotion(Vector2(-local.x, local.z), sprinting, delta)
-	animator.aim(1.0 if _combat > 0.0 and _dodge <= 0.0 else 0.0, arsenal.current().data.stance, delta)
+	_pose(hv, sprinting, delta)
 
 	# weapons
 	if control:
@@ -214,6 +272,8 @@ func _physics_process(delta: float) -> void:
 			arsenal.select(input.select)
 		if input.swap:
 			arsenal.next()
+		if input.grab and is_instance_valid(near_drop):
+			near_drop.take(self)
 		if input.reload:
 			arsenal.reload()
 		var ready_to_fire := animator.aim_weight() > 0.6 and _dodge <= 0.0
@@ -228,21 +288,73 @@ func _physics_process(delta: float) -> void:
 	_health_tick(delta)
 
 
+## Turns the body and feeds the animation, for people and puppets alike.
+func _pose(hv: Vector3, sprinting: bool, delta: float) -> void:
+	# body facing: camera direction in combat, travel direction otherwise
+	if _dodge <= 0.0:
+		var goal := _body_yaw
+		if _combat > 0.0:
+			goal = yaw + PI
+		elif hv.length() > 0.5:
+			goal = atan2(hv.x, hv.z)
+		_body_yaw = lerp_angle(_body_yaw, goal, 1.0 - exp(-delta * 15.0))
+	_model.rotation.y = _body_yaw
+	var local := Basis(Vector3.UP, _body_yaw).inverse() * Vector3(velocity.x, 0, velocity.z)
+	animator.locomotion(Vector2(-local.x, local.z), sprinting, delta)
+	animator.aim(1.0 if _combat > 0.0 and _dodge <= 0.0 else 0.0, arsenal.current().data.stance, delta)
+
+
+## Someone on another phone: placed where they were a moment ago, moving and holding what they hold.
+func _puppet_step(delta: float) -> void:
+	var s := track.sample()
+	if s.is_empty():
+		_pose(Vector3.ZERO, false, delta)
+		return
+	global_position = s[0]
+	yaw = s[1]
+	pitch = s[2]
+	velocity = (s[5] as Vector3).limit_length(DODGE_SPEED)
+	var f: int = s[3]
+	input.aim = f & ArenaSync.ADS != 0
+	if f & ArenaSync.AIM:
+		_combat = maxf(_combat, 0.3)
+	if f & ArenaSync.DODGE and not _seen_flags & ArenaSync.DODGE:
+		_dodge = DODGE_TIME
+		_body_yaw = atan2(velocity.x, velocity.z)
+		animator.full_body(&"dodge")
+		Sfx.at(&"whoosh", global_position, -6.0, 1.2)
+	_dodge = maxf(0.0, _dodge - delta)
+	var gun := Arsenal.ALL[clampi(s[4], 0, Arsenal.ALL.size() - 1)]
+	if String(arsenal.current().data.id) != gun and (gun == "pistol" or arsenal.has(gun) or not match_ref.referee):
+		arsenal.hold(StringName(gun))
+	if f & ArenaSync.RELOAD and not _seen_flags & ArenaSync.RELOAD:
+		var d := arsenal.current().data
+		animator.reload(d.reload_anim, d.reload_time)
+		_sound(&"reload_out", -5.0)
+	_seen_flags = f
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	_pose(hv, hv.length() > JOG + 0.8 and _combat <= 0.0, delta)
+	_footsteps(hv.length(), delta)
+	if match_ref.referee:
+		_health_tick(delta)
+
+
 func _footsteps(speed: float, delta: float) -> void:
 	if speed < 1.0 or _dodge > 0.0:
 		return
 	_step += speed * delta
 	if _step > (2.05 if speed > 5.0 else 1.45):
 		_step = 0.0
-		Sfx.at(Sfx.variant("step", 4, 0), global_position, -13.0, randf_range(0.85, 1.1))
+		Sfx.at(Sfx.variant("step", 4, 0), global_position, -13.0 if local else -7.0, randf_range(0.85, 1.1))
+		match_ref.noise(global_position, 13.0 if speed > 5.0 else 7.0, self)
 
 
 func _health_tick(delta: float) -> void:
 	_regen += delta
-	if _regen > 5.0 and health < max_health * 0.35:
-		health = minf(max_health * 0.35, health + 6.0 * delta)
+	if match_ref.referee and _regen > 5.0 and health < max_health * regen_cap:
+		health = minf(max_health * regen_cap, health + regen_rate * delta)
 		health_changed.emit(health, max_health)
-	if health < max_health * 0.3:
+	if local and health < max_health * 0.3:
 		_heart -= delta
 		if _heart <= 0.0:
 			_heart = 1.0
@@ -252,47 +364,56 @@ func _health_tick(delta: float) -> void:
 # ------------------------------------------------------------ shooting
 func _on_fired(d: WeaponData) -> void:
 	shots += 1
+	shield = 0.0
 	animator.fire(d.fire_anim)
 	var moving := clampf(Vector2(velocity.x, velocity.z).length() / JOG, 0.0, 1.0)
-	var spread := arsenal.spread(input.aim, moving)
-	var from := camera.global_position
+	var spread := arsenal.spread(input.aim, moving) * (float(Difficulty.now().spread) if local else 1.0)
+	var from := aim_origin()
 	var base := forward()
-	if Settings.aim_assist:
-		base = match_ref.assist(from, base, 0.055 if not input.aim else 0.04, d.range_m)
+	if local and Settings.aim_assist:
+		base = match_ref.assist(from, base, float(Difficulty.now().cone) * (1.0 if not input.aim else 0.8), d.range_m)
 	var muzzle := muzzle_position()
 	fx.muzzle(muzzle, d.flash_scale)
-	Sfx.at(d.fire_sound, muzzle, 1.0, randf_range(0.95, 1.05))
+	match_ref.noise(global_position, 34.0, self)
+	Sfx.at(d.fire_sound, muzzle, 1.0 if local else -2.0, randf_range(0.95, 1.05))
 	var landed := false
 	var best_head := false
 	var killed := false
+	var dirs := PackedVector3Array()
+	var first := from + base * d.range_m
 	for i in d.pellets:
 		var a := randf() * TAU
 		var r := sqrt(randf()) * spread
 		var side := base.cross(Vector3.UP).normalized()
 		var dir := (base + side * cos(a) * r + side.cross(base) * sin(a) * r).normalized()
-		var res: Dictionary = match_ref.shoot(from, dir, d, arsenal.damage_mult, i == 0, i < 3)
+		dirs.append(dir)
+		var res: Dictionary = match_ref.shoot(from, dir, d, arsenal.damage_mult, i == 0, i < 3, self)
 		if i < 3 and (d.pellets > 1 or shots % 2 == 0):
 			fx.tracer(muzzle, res.point)
+		if i == 0:
+			first = res.point
 		landed = landed or res.enemy
 		best_head = best_head or res.head
 		killed = killed or res.killed
-	if landed:
+	match_ref.shot_fired(self, d, from, dirs, first)
+	if landed and match_ref.referee:
 		hits += 1
 		hit_confirmed.emit(best_head, killed)
-	kick += Vector2(randf_range(-0.35, 0.35), 1.0) * deg_to_rad(d.recoil)
-	fx.add_shake(0.05 * d.recoil)
-	Settings.buzz(int(10 + d.recoil * 9))
+	kick += Vector2(randf_range(-0.35, 0.35), 1.0) * deg_to_rad(d.recoil) * (float(Difficulty.now().kick) if local else 1.0)
+	if local:
+		fx.add_shake(0.05 * d.recoil)
+		Settings.buzz(int(10 + d.recoil * 9))
 	if randf() < 0.35:
 		Sfx.at(&"casing", global_position, -20.0, randf_range(1.0, 1.3), 0.6)
 
 
 func _on_reload(d: WeaponData, time: float) -> void:
 	animator.reload(d.reload_anim, time)
-	Sfx.play(&"reload_out", -5.0)
+	_sound(&"reload_out", -5.0)
 	for s: Array in [[0.55, &"reload_in"], [0.82, &"reload_rack"]]:
 		get_tree().create_timer(time * float(s[0]), false).timeout.connect(func() -> void:
 			if arsenal.reloading > 0.0:
-				Sfx.play(s[1], -5.0))
+				_sound(s[1], -5.0))
 
 
 # ------------------------------------------------------------ health
@@ -301,25 +422,73 @@ func heal(v: float) -> void:
 	health_changed.emit(health, max_health)
 
 
-func hurt(amount: float, from: Vector3) -> void:
-	if not alive or not control or _dodge > 0.08:
+func take_hit(amount: float, dir: Vector3, at: Vector3, head: bool, _knock: float, by: Player) -> bool:
+	if not alive or shield > 0.0:
+		return false
+	fx.burst("ash", at, -dir)
+	hurt(amount * damage_taken, by.global_position if by else global_position - dir, by, head)
+	return not alive
+
+
+func hurt(amount: float, from: Vector3, by: Player = null, head := false) -> void:
+	if not match_ref.referee or not alive or not control or _dodge > dodge_window or shield > 0.0:
 		return
 	_regen = 0.0
 	health -= amount
+	killer = by
+	killed_by_head = head
+	struck.emit(amount, by, head)
+	feel(amount, from)
+	if health <= 0.0:
+		fall()
+
+
+## What a hit looks and feels like. No health changes here.
+func feel(amount: float, from: Vector3) -> void:
 	health_changed.emit(maxf(0.0, health), max_health)
 	hurt_from.emit((from - global_position).normalized())
-	fx.add_shake(0.35)
-	fx.burst("ash", global_position + Vector3.UP * 1.2)
-	Sfx.play(Sfx.variant("punch", 3, 0), -2.0)
-	Settings.buzz(70)
-	if health <= 0.0:
-		alive = false
-		_mod.weight = 0.0
-		animator.direct(&"death")
-		Sfx.play(&"breath", -2.0, 0.8)
-		died.emit()
-	elif arsenal.reloading <= 0.0 and _dodge <= 0.0 and amount > 20.0:
+	if local:
+		fx.add_shake(0.35)
+		Settings.buzz(70)
+		fx.burst("ash", global_position + Vector3.UP * 1.2)
+	_sound(Sfx.variant("punch", 3, 0), -2.0 if local else -8.0)
+	if health > 0.0 and arsenal.reloading <= 0.0 and _dodge <= 0.0 and amount > 20.0:
 		animator.full_body(&"hit")
+
+
+func fall() -> void:
+	alive = false
+	collision_layer = 0
+	arsenal.reloading = 0.0
+	_mod.weight = 0.0
+	animator.direct(&"death")
+	_sound(&"breath", -2.0, 0.8)
+	died.emit()
+
+
+## Back on their feet somewhere else with a fresh kit.
+func revive(at: Vector3, facing: float, protect: float, fresh := true, share := 1.0) -> void:
+	global_position = at
+	velocity = Vector3.ZERO
+	yaw = facing
+	pitch = -0.04
+	_body_yaw = yaw + PI
+	kick = Vector2.ZERO
+	health = max_health * share
+	alive = true
+	control = true
+	collision_layer = 2
+	shield = protect
+	killer = null
+	_dodge = 0.0
+	_dodge_cd = 0.0
+	_combat = 0.0
+	_regen = 9.0
+	if fresh:
+		arsenal.restock()
+	animator.revive()
+	reset_physics_interpolation()
+	health_changed.emit(health, max_health)
 
 
 func celebrate() -> void:
@@ -331,10 +500,21 @@ func celebrate() -> void:
 
 # ------------------------------------------------------------ camera
 func _process(delta: float) -> void:
-	if control and alive:
+	if control and alive and local:
 		var slow := 1.0
 		if Settings.aim_assist and match_ref and match_ref.is_on_target:
-			slow = 0.62
+			slow = 0.6
+		var follow: float = Difficulty.now().follow
+		if Settings.aim_assist and follow > 0.0 and match_ref and (input.fire or _auto or input.aim) and camera and not has_node("Bot"):
+			# the view leans after whoever is near the sights; a firm swipe always wins
+			var reach := arsenal.current().data.range_m * 0.8
+			var p := match_ref.pull_view(camera.global_position, forward(), float(Difficulty.now().cone) * 1.6, reach)
+			if p == Vector2.ZERO and input.fire:      # nobody near the sights: go and find the closest one in view
+				p = match_ref.pull_view(camera.global_position, forward(), Difficulty.now().seek, reach)
+			var give := clampf(1.0 - input.look.length() * 22.0, 0.0, 1.0)
+			var k := (1.0 - exp(-delta * follow)) * give
+			yaw += p.x * k
+			pitch = clampf(pitch + p.y * k, -0.85, 0.75)
 		yaw -= input.look.x * slow
 		pitch = clampf(pitch - input.look.y * slow, -0.85, 0.75)
 		input.look = Vector2.ZERO
@@ -346,6 +526,8 @@ func _process(delta: float) -> void:
 	_mod.weight = animator.aim_weight() if alive and control else 0.0
 	_mod.pitch = pitch
 	_zoom = lerpf(_zoom, 1.0 if input.aim and control else (0.35 if _combat > 0.0 else 0.0), 1.0 - exp(-delta * 9.0))
+	if not local:
+		return
 	if camera.current:
 		_place_camera(delta)
 	var tb := aim_basis() if _combat > 0.0 and control else Basis(Vector3.UP, _body_yaw + PI)
@@ -378,4 +560,4 @@ func _place_camera(delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var jitter := Basis.from_euler(Vector3(sin(t * 47.0) * 0.022, sin(t * 39.0 + 2.0) * 0.022, sin(t * 43.0 + 4.0) * 0.03) * s)
 	camera.global_transform = Transform3D(b * jitter, origin + b.z * _dist + Vector3.UP * 0.12)
-	camera.fov = lerpf(66.0, 50.0, _zoom) + (4.0 if Vector2(velocity.x, velocity.z).length() > 5.3 else 0.0) * (1.0 - _zoom)
+	camera.fov = lerpf(66.0, arsenal.current().data.zoom_fov, _zoom) + (4.0 if Vector2(velocity.x, velocity.z).length() > 5.3 else 0.0) * (1.0 - _zoom)

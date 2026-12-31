@@ -205,6 +205,18 @@ def make_player(rig, H):
               lh=V(.24, -.62, .03), rh=V(-.20, -.30, .03), lp=V(1, .2, .2), rp=V(-1, .2, .2), lk=V(.5, -.3, -1), rk=V(-.5, -.3, -1))
     c['death'] = (1.7, B([(0, stand), (.16, P(stand, sx=-10, hx=-14, pz=-.05, lh=V(.2, -.15, .62), rh=V(-.2, -.05, .55))),
                           (.45, knees), (.60, P(knees, sx=34)), (.86, prone), (1, prone)]))
+    # ---- story scene: two friends falling out
+    talk = P(stand, sz=0, prz=0, rfz=-14, lf=V(.02, -.03, 0), rf=V(-.03, .04, 0), sx=3, lh=V(.16, -.04, .49), rh=V(-.16, -.05, .49))
+    chop = P(talk, sx=9, hx=4, rh=V(-.13, -.30, .66), rp=V(-1, .5, -.6), rc=20, rha=(V(.1, -1, .25), V(.9, .1, .1)), px=.004)
+    open_ = P(talk, sx=1, hx=-6, rh=V(-.24, -.20, .60), lh=V(.24, -.18, .59), rp=V(-1, .6, -.3), lp=V(1, .6, -.3), rc=12, lc=12, rha=(V(-.35, -.9, .1), V(.2, .1, 1)), lha=(V(.35, -.9, .1), V(-.2, .1, 1)), hz=5)
+    c['argue'] = (3.4, B([(0, talk), (.12, chop), (.17, P(chop, rh=V(-.12, -.31, .58))), (.24, chop), (.29, P(chop, rh=V(-.12, -.31, .58), hx=8)), (.46, talk), (.62, open_), (.78, P(open_, sx=4, hz=-6)), (1, talk)]))
+    c['listen'] = (3.4, lambda p: build(rig, H, P(talk, hx=3 + 3 * wave(p), hz=9 * wave(p, 1, .2), sx=4 + 1.5 * wave(p, 2), px=.006 * wave(p), rh=V(-.17, -.03, .47), lh=V(.17, -.03, .47), rc=58, lc=58)))
+    wind = P(talk, sx=-6, py=.02, lh=V(.13, -.10, .70), rh=V(-.13, -.10, .70), lp=V(1, .6, -.5), rp=V(-1, .6, -.5), rf=V(-.03, .14, 0), rfp=18)
+    push = P(talk, sx=17, py=-.06, pz=-.05, hx=-8, lh=V(.09, -.44, .74), rh=V(-.09, -.44, .74), lp=V(1, .3, -.5), rp=V(-1, .3, -.5), lc=8, rc=8, lha=(V(0, -.35, 1), V(0, -1, -.2)), rha=(V(0, -.35, 1), V(0, -1, -.2)), lf=V(.03, -.17, 0), rf=V(-.03, .16, 0), rfp=26)
+    c['shove'] = (1.0, B([(0, talk), (.26, wind), (.42, push), (.56, push), (1, talk)]))
+    c['reel'] = (1.3, B([(0, talk), (.14, P(talk, sx=-20, hx=16, py=.05, pz=-.05, lh=V(.30, -.24, .66), rh=V(-.31, -.20, .62), lp=V(1, .5, -.2), rp=V(-1, .5, -.2), rf=V(-.04, .20, .02))),
+                         (.40, P(talk, sx=8, py=.10, pz=-.09, hx=6, lh=V(.27, -.16, .52), rh=V(-.26, -.12, .52), lf=V(.05, .06, 0), rf=V(-.05, .26, 0), rfp=16)), (1, P(talk, sx=9, hx=-4, rc=70, lc=70))]))
+    c['walk'] = (1.08, locomotion(rig, H, .46, .05, F, 5, .60, .010, extra=lambda d, p: d.update(lh=V(.16, -.02 - .09 * wave(p, 1, .25), .48), rh=V(-.16, -.02 + .09 * wave(p, 1, .25), .48), hx=7)))
     c['cheer'] = (2.4, lambda p: build(rig, H, P(stand, sx=-3, hx=-8, rh=V(-.17, -.05, 1.12 + .015 * wave(p, 2)),
                                                  rp=V(-1, .2, -.3), rc=70, rha=(V(0, -.1, 1), V(.3, -1, 0)))))
     return c
@@ -292,4 +304,14 @@ def make_hulk(rig, H):
     up = P(st, sx=-20, hx=-10, lh=V(.12, -.04, 1.06), rh=V(-.12, -.04, 1.06), lp=V(1, -.4, .3), rp=V(-1, -.4, .3), lc=70, rc=70, pz=-.03)
     dn = P(st, sx=62, hx=-30, pz=-.17, lh=V(.08, -.44, .16), rh=V(-.08, -.44, .16), lf=V(.07, -.16, 0), rf=V(-.06, .12, 0), rfp=20, lc=75, rc=75)
     c['slam'] = (1.6, B([(0, st), (.36, up), (.46, up), (.56, dn), (.74, P(dn, sx=58)), (1, st)]))
+    return c
+
+
+def make_spitter(rig, H):
+    c = make_zombie(rig, H)
+    B = lambda ks: (lambda p: build(rig, H, keys(ks, p)))
+    st = claw(sx=14, hx=-10, pz=-.04, lh=V(.19, -.06, .46), rh=V(-.20, -.04, .46), lp=V(.8, .8, .1), rp=V(-.8, .8, .1), lf=V(.03, -.08, 0), rf=V(-.03, .08, 0), rfz=-20)
+    draw = P(st, sx=-24, hx=-32, pz=-.05, py=.03, lh=V(.30, .06, .56), rh=V(-.30, .06, .56), lp=V(1, .7, 0), rp=V(-1, .7, 0), lc=60, rc=60)
+    out = P(st, sx=40, hx=-30, pz=-.09, py=-.05, lh=V(.26, .12, .52), rh=V(-.26, .12, .52), lp=V(1, .7, .2), rp=V(-1, .7, .2), lf=V(.03, -.16, 0))
+    c['spit'] = (1.5, B([(0, st), (.22, P(draw, sx=-12)), (.52, draw), (.60, draw), (.68, out), (.80, P(out, sx=34)), (1, st)]))
     return c

@@ -1,22 +1,25 @@
 class_name Match
-extends Node3D
+extends GameWorld
 ## One night on Quay 7: intro, five waves with supplies and perks between them, extraction, result.
 
 signal wave_started(index: int, final: bool)
 signal wave_cleared(rest: float)
 signal remaining_changed(n: int)
-signal say(key: String, seconds: float)
-signal objective(key: String)
 signal perk_offer(ids: Array[String])
 signal boss_spawned(who: Ashen)
-signal toast(key: String)
+signal fallen(who: Player)
+signal raised(who: Player)
+signal bark(key: String, hero: String)
 signal finished(won: bool, stats: Dictionary)
+
+const CRATES: Array[String] = ["smg", "shotgun", "marksman", "lmg"]     ## what turns up by the generator from the second tide on
+
+const BLEED := 28.0
+const LIFT := 2.4               ## seconds beside a fallen friend to get them up
+const LIFT_REACH := 1.8
 
 enum Phase { INTRO, REST, WAVE, BOARDING, OVER }
 
-var harbor: Harbor
-var player: Player
-var fx: FX
 var phase := Phase.INTRO
 var wave := -1
 var alive: Array[Ashen] = []
@@ -24,45 +27,75 @@ var queue: Array[StringName] = []
 var kills := 0
 var headshots := 0
 var score := 0
-var time := 0.0
 var leech := 0.0
-var blast_mult := 1.0
 var perks: Array[String] = []
-var is_on_target := false
 var skip_intro := false
+var coop := false               ## set before the scene enters the tree: the old friend fights beside the player
+var story := ""                 ## "", "night" or "finale"; story fights end in a scene instead of the tug
+var plan: Array[Dictionary] = Waves.LIST
+var partner: Player
+var bleed := {}                 ## someone down -> seconds left
+var lift := {}                  ## someone down -> 0..1, how far the friend has got them up
+var partner_kills := 0
 var rest_left := 0.0
 
 var _spawn_t := 0.0
 var _trickle := 0.0
 var _data := {}
-var _cine: Camera3D
-var _cine_t := 0.0
 var _calm := 0.0
 var _awaiting_perk := false
 var _drops := 0
+var _met_spitter := false
+var _terror := 0.0
+var _stock_t := 0.0
 
 
 func _ready() -> void:
-	for k: String in ["drifter", "sprinter", "hulk"]:
+	for k: String in Waves.KINDS:
 		_data[StringName(k)] = load("res://data/enemies/%s.tres" % k)
-	harbor = Harbor.new()
-	add_child(harbor)
-	fx = FX.new()
-	add_child(fx)
+	_build(false)
 	player = Player.new()
+	player.look = Heroes.valid(Settings.hero)
 	player.fx = fx
 	player.match_ref = self
 	player.position = Vector3(0.0, 0.05, 11.2)
 	add_child(player)
 	fx.camera = player.camera
-	player.died.connect(_on_player_died)
-	for b: ExplosiveBarrel in harbor.barrels:
-		b.exploded.connect(_on_barrel)
-	_cine = Camera3D.new()
-	_cine.fov = 52.0
-	_cine.far = 260.0
-	_cine.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(_cine)
+	people = [player] as Array[Player]
+	player.regen_cap = Difficulty.now().regen
+	player.died.connect(_on_fallen.bind(player))
+	if coop:
+		_add_partner()
+	player.arsenal.reset_kit(["pistol", Settings.primary])
+	if story == "finale":
+		plan = Waves.FINALE
+		if Settings.primary != "shotgun":
+			player.arsenal.give("shotgun")
+	if story != "":
+		harbor.mood(story)
+
+
+func _add_partner() -> void:
+	partner = Player.new()
+	partner.fx = fx
+	partner.match_ref = self
+	partner.local = false
+	partner.look = Heroes.rival(player.look)
+	partner.position = Vector3(2.2, 0.05, 11.8)
+	partner.control = false
+	add_child(partner)
+	partner.arsenal.damage_mult = 0.75       # a real help, but the night is still the player's
+	partner.max_health = 130.0
+	partner.health = 130.0
+	partner.regen_cap = 0.7
+	people.append(partner)
+	partner.died.connect(_on_fallen.bind(partner))
+	var b := AllyBrain.new()
+	b.me = partner
+	b.world = self
+	b.leader = player
+	b.skill = load("res://data/bots/normal.tres")
+	partner.add_child(b)
 
 
 ## Called once the menu fades. The menu itself uses the same scene as a live backdrop.
@@ -88,10 +121,13 @@ func menu_mode() -> void:
 func _start_play() -> void:
 	player.camera.current = true
 	player.control = true
+	if partner:
+		partner.control = true
 	phase = Phase.REST
 	rest_left = 6.0
-	objective.emit("OBJ_SURVIVE")
-	say.emit("SAY_INTRO_2", 6.0)
+	objective.emit({"": "OBJ_SURVIVE", "night": "OBJ_TOGETHER", "finale": "OBJ_GATE"}[story])
+	if story == "":
+		say.emit("SAY_INTRO_2", 6.0)
 	wave_cleared.emit(rest_left)
 
 
@@ -106,6 +142,8 @@ func skip() -> void:
 
 # ------------------------------------------------------------ loop
 func _physics_process(delta: float) -> void:
+	if phase in [Phase.REST, Phase.WAVE, Phase.BOARDING]:
+		_lives_step(delta)
 	match phase:
 		Phase.REST:
 			time += delta
@@ -116,6 +154,7 @@ func _physics_process(delta: float) -> void:
 		Phase.WAVE:
 			time += delta
 			_spawn_step(delta)
+			_terror_step(delta)
 			if queue.is_empty() and alive.is_empty():
 				_end_wave()
 		Phase.BOARDING:
@@ -132,6 +171,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_stock_t -= delta
+	if _stock_t <= 0.0:
+		_stock_t = 0.12
+		Ashen.stock_up(_data.values())
 	harbor.follow(player.global_position if player.camera.current else _cine.global_position)
 	if _cine.current:
 		_cine_t += delta
@@ -165,34 +208,65 @@ func _cinematic() -> void:
 func _start_wave(i: int) -> void:
 	wave = i
 	phase = Phase.WAVE
-	queue = Waves.order(i)
+	queue = Waves.order(i, plan, (1.2 if coop and story != "finale" else 1.0) * float(Difficulty.now().crowd))
 	_spawn_t = 0.6
-	wave_started.emit(i, i == Waves.LIST.size() - 1)
-	say.emit(Waves.LIST[i].say, 5.0)
+	wave_started.emit(i, i == plan.size() - 1)
+	say.emit(plan[i].say, 5.0)
 	Sfx.play(&"wave_start", -1.0)
+	_war_cry(i)
 	Sfx.score({&"music_menu": 0.25, &"music_combat": 0.55 + 0.1 * i}, 3.0)
-	if i == 2 and player.arsenal.slots.size() < 3:
-		_drop("shotgun", Vector3(3.6, 0.05, 6.0))
+	if i > 0 and i <= CRATES.size():
+		_leave_gun(CRATES[i - 1], Vector3(3.6, 0.05, 6.0))
 	remaining_changed.emit(queue.size())
+
+
+## The harbour answers each tide: a siren on the first, then a horde that sounds closer every time.
+func _war_cry(i: int) -> void:
+	var soft := -8.0 if Settings.calm_scares else 0.0
+	Sfx.play(&"drum_hit", -3.0 + soft)
+	if i == 0:
+		Sfx.play(&"siren", -9.0 + soft)
+	get_tree().create_timer(1.6, false).timeout.connect(func() -> void:
+		if phase == Phase.WAVE:
+			Sfx.play(&"horde", -9.0 + 1.6 * i + soft, 1.0 - 0.04 * i))
+	_terror = 7.0
+
+
+## Between shots: wails from the dark around the player and whispers in the ear, more often as the night goes on.
+func _terror_step(delta: float) -> void:
+	_terror -= delta
+	if _terror > 0.0:
+		return
+	_terror = randf_range(9.0, 16.0) / (1.0 + 0.22 * maxi(0, wave))
+	var soft := -8.0 if Settings.calm_scares else 0.0
+	if randf() < 0.35 and alive.size() < 6:
+		Sfx.play(Sfx.variant("whisper", 3), -13.0 + soft, randf_range(0.85, 1.0))
+		return
+	var a := randf() * TAU
+	Sfx.at(Sfx.variant("wail", 3), player.global_position + Vector3(cos(a), 0.1, sin(a)) * randf_range(16.0, 30.0), 3.0 + soft, randf_range(0.7, 1.05))
 
 
 func _spawn_step(delta: float) -> void:
 	_spawn_t -= delta
 	if _spawn_t > 0.0 or queue.is_empty() or alive.size() >= int(Settings.preset().alive):
 		return
-	var w := Waves.LIST[wave]
+	var w := plan[wave]
 	_spawn_t = float(w.gap) * randf_range(0.6, 1.3)
 	_spawn(queue.pop_front(), w.rise)
 
 
 func _spawn(kind: StringName, rise_chance: float) -> void:
 	var a := Ashen.create(_data[kind])
-	a.target = player
+	a.target = player if partner == null or randf() < 0.6 or not partner.alive else partner
+	a.prey = people
 	a.fx = fx
 	a.others = alive
 	add_child(a)
-	var hm: float = Waves.LIST[maxi(0, wave)].health
-	a.health *= hm
+	var hm: float = plan[maxi(0, wave)].health
+	a.health *= hm * Difficulty.now().enemy_health
+	a.damage_scale = Difficulty.now().enemy_damage
+	a.full_health = a.health
+	a.called.connect(_on_called)
 	var rise := kind != &"hulk" and randf() < rise_chance
 	var pos := Vector3.ZERO
 	if rise:
@@ -208,6 +282,9 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 	a.enter(pos, rise)
 	if a.data.boss:
 		boss_spawned.emit(a)
+	if a.data.ranged and not _met_spitter:
+		_met_spitter = true
+		say.emit("SPITTER_SAY", 5.0)
 	remaining_changed.emit(queue.size() + alive.size())
 
 
@@ -225,17 +302,29 @@ func _rise_point() -> Vector3:
 	return Vector3.ZERO
 
 
+func noise(at: Vector3, radius: float, _by: Player) -> void:
+	for a in alive:
+		if a.global_position.distance_to(at) < radius * a.data.hearing:
+			a.hear(at)
+
+
 func _on_killed(who: Ashen, head: bool) -> void:
 	alive.erase(who)
-	kills += 1
-	if head:
+	var mine := who.last_by != partner or partner == null
+	if mine:
+		kills += 1
+	else:
+		partner_kills += 1
+	if head and mine:
 		headshots += 1
 		if leech > 0.0:
 			player.heal(leech)
-	score += int(who.data.score * (1.5 if head else 1.0))
+	score += int(who.data.score * (1.5 if head else 1.0) * (1.0 if mine else 0.5))
 	remaining_changed.emit(queue.size() + alive.size())
 	_drops += 1
 	var low := player.health < player.max_health * 0.4
+	if who.data.calls:
+		_silence()
 	if who.data.boss:
 		_drop("health", who.global_position + Vector3(0.8, 0.05, 0))
 		_drop("ammo", who.global_position + Vector3(-0.8, 0.05, 0))
@@ -251,6 +340,14 @@ func _drop(kind: String, pos: Vector3) -> void:
 	pos.z = clampf(pos.z, -15.8, 15.5)
 	p.global_position = Vector3(pos.x, 0.05, pos.z)
 	p.taken.connect(_on_pickup)
+
+
+func _leave_gun(id: String, at: Vector3) -> void:
+	if player.arsenal.has(id):                    # already carried: the next best thing is ammunition
+		_drop("ammo", at)
+		return
+	var d: WeaponData = load("res://data/weapons/%s.tres" % id)
+	leave_gun(d.id, d.magazine, d.reserve, at, INF)
 
 
 func _on_pickup(kind: String) -> void:
@@ -271,14 +368,23 @@ func _on_pickup(kind: String) -> void:
 func _end_wave() -> void:
 	score += 250 * (wave + 1)
 	Sfx.play(&"wave_clear", -4.0)
-	if wave >= Waves.LIST.size() - 1:
-		_boarding()
+	if wave >= plan.size() - 1:
+		if story == "":
+			_boarding()
+		else:
+			_story_end()
 		return
+	for p: Player in bleed.keys():              # quiet water: everyone gets up
+		_raise(p)
+	if partner and not partner.alive:
+		_raise(partner)
 	phase = Phase.REST
-	rest_left = Waves.LIST[wave].rest
+	rest_left = plan[wave].rest
 	wave_cleared.emit(rest_left)
 	Sfx.score({&"music_menu": 0.8}, 3.5)
 	player.arsenal.refill(0.25)
+	if partner:
+		partner.arsenal.refill(0.6)
 	_drop("ammo", Vector3(2.2, 0, 2.0))
 	_drop("health", Vector3(0.2, 0, 5.8))
 	for b: ExplosiveBarrel in harbor.barrels:
@@ -323,6 +429,18 @@ func _win() -> void:
 	(player._model as Node3D).rotation.y = -0.6
 	player.celebrate()
 	player.reset_physics_interpolation()
+	if partner:
+		if not partner.alive:
+			partner.revive(partner.global_position, 0.0, 9.0, false)
+		partner.control = false
+		partner.reparent(harbor.tug)
+		partner.position = Vector3(-2.3, -0.42, 0.35)
+		partner.rotation = Vector3.ZERO
+		partner.set_physics_process(false)
+		partner.velocity = Vector3.ZERO
+		(partner._model as Node3D).rotation.y = -0.3
+		partner.celebrate()
+		partner.reset_physics_interpolation()
 	_cine_t = 0.0
 	_cine.current = true
 	harbor.depart_tug()
@@ -331,7 +449,89 @@ func _win() -> void:
 	_finish(true, 4.5)
 
 
-func _on_player_died() -> void:
+# ------------------------------------------------------------ two against the tide
+func _friend(p: Player) -> Player:
+	return partner if p == player else player
+
+
+func _on_fallen(p: Player) -> void:
+	var f := _friend(p)
+	if not coop or f == null or not f.alive:
+		_lose()
+		return
+	bleed[p] = BLEED
+	lift[p] = 0.0
+	Sfx.play(&"sting", -8.0)
+	fallen.emit(p)
+	bark.emit("BK_DOWN", p.look)
+
+
+## Standing by a fallen friend gets them up; leaving them too long loses them.
+func _lives_step(delta: float) -> void:
+	for p: Player in bleed.keys():
+		var f := _friend(p)
+		if f.alive and f.global_position.distance_to(p.global_position) < LIFT_REACH:
+			lift[p] += delta / LIFT
+			if lift[p] >= 1.0:
+				_raise(p)
+				bark.emit("BK_UP", f.look)
+			continue
+		lift[p] = maxf(0.0, lift[p] - delta * 0.6)
+		bleed[p] -= delta
+		if bleed[p] <= 0.0:
+			bleed.erase(p)
+			lift.erase(p)
+			if p == player:
+				_lose()
+				return
+
+
+func _raise(p: Player) -> void:
+	bleed.erase(p)
+	lift.erase(p)
+	if p.alive:
+		return
+	p.revive(p.global_position, p.yaw, 1.8, false, 0.5)
+	Sfx.play(&"confirm", -6.0)
+	raised.emit(p)
+
+
+## The caller's cry: more of them claw up, and the ones already here quicken.
+func _on_called(_who: Ashen) -> void:
+	fx.add_shake(0.5)
+	Sfx.play(&"horde", -6.0, 1.05)
+	for a in alive:
+		if not a.data.boss:
+			a.speed = minf(a.speed * 1.12, a.data.speed * 1.5)
+	for i in 4:
+		if alive.size() < int(Settings.preset().alive):
+			_spawn(&"sprinter" if i == 0 else &"drifter", 1.0)
+
+
+## When the voice stops, so do the ones it was holding up.
+func _silence() -> void:
+	queue.clear()
+	for a: Ashen in alive.duplicate():
+		if a.state != Ashen.DEAD:
+			a.take_hit(99999.0, Vector3.FORWARD, a.chest_position(), false, 0.0, partner if partner else player)
+
+
+func _story_end() -> void:
+	phase = Phase.OVER
+	for p: Player in bleed.keys():
+		_raise(p)
+	for p in people:
+		p.control = false
+		p.input.move = Vector2.ZERO
+		p.input.fire = false
+	score += int(player.health) * 10
+	Sfx.score({&"music_menu": 0.6}, 3.0)
+	_finish(true, 2.4)
+
+
+func _lose() -> void:
+	if phase == Phase.OVER:
+		return
 	phase = Phase.OVER
 	Sfx.score({&"music_menu": 0.7})
 	Sfx.play(&"sting", -4.0)
@@ -342,7 +542,7 @@ func _on_player_died() -> void:
 
 func _finish(won: bool, wait: float) -> void:
 	var best := score > Settings.best_score
-	var stats := {"score": score, "kills": kills, "headshots": headshots, "time": time, "wave": wave + 1, "best": best,
+	var stats := {"score": score, "kills": kills, "headshots": headshots, "time": time, "wave": wave + 1, "waves": plan.size(), "partner_kills": partner_kills if partner else -1, "best": best,
 		"accuracy": float(player.hits) / maxf(1.0, player.shots)}
 	Settings.best_score = maxi(Settings.best_score, score)
 	Settings.best_wave = maxi(Settings.best_wave, wave + 1)
@@ -352,117 +552,17 @@ func _finish(won: bool, wait: float) -> void:
 
 
 # ------------------------------------------------------------ hits
-## Closest approach of a ray to a point: returns [distance along ray, miss distance]
-static func _ray_point(o: Vector3, d: Vector3, p: Vector3) -> Vector2:
-	var t := maxf(0.0, (p - o).dot(d))
-	return Vector2(t, (o + d * t).distance_to(p))
+func targets(_shooter: Player) -> Array:
+	return alive
 
 
-## Tests the body as a segment from shin to chest. Returns ray distance or -1.
-func _body_hit(o: Vector3, d: Vector3, a: Ashen) -> float:
-	var top := a.chest_position()
-	var low := a.global_position + Vector3.UP * 0.35
-	var best := -1.0
-	for i in 5:
-		var r := _ray_point(o, d, low.lerp(top, i / 4.0))
-		if r.y < a.data.radius * 0.98 and (best < 0.0 or r.x < best):
-			best = r.x
-	return best
-
-
-func shoot(from: Vector3, dir: Vector3, d: WeaponData, mult: float, effects := true, impact := true) -> Dictionary:
-	var out := {"point": from + dir * d.range_m, "enemy": false, "head": false, "killed": false}
-	var start := from + dir * maxf(0.0, (player.global_position + Vector3.UP * 1.4 - from).dot(dir))
-	var q := PhysicsRayQueryParameters3D.create(start, from + dir * (d.range_m + 4.0), 1)
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	var limit := d.range_m + 4.0
-	if h:
-		limit = from.distance_to(h.position)
-		out.point = h.position
-	var who: Ashen = null
-	var best := limit + 0.15
-	var head := false
-	var floor_t := from.distance_to(start) - 0.3
-	for a in alive:
-		var r := _ray_point(from, dir, a.head_position())
-		if r.y < 0.17 * a.data.height / 1.75 and r.x < best and r.x > floor_t:
-			best = r.x
-			who = a
-			head = true
-		var b := _body_hit(from, dir, a)
-		if b > floor_t and b < best - (0.25 if who == a else 0.0):
-			best = b
-			who = a
-			head = false
-	if who:
-		out.point = from + dir * best
-		out.enemy = true
-		out.head = head
-		var fall := 1.0 - 0.65 * smoothstep(d.falloff_start, d.range_m, best)
-		out.killed = who.hurt(d.damage * mult * fall * (d.head_multiplier if head else 1.0), dir, out.point, head, d.knockback)
-	elif h:
-		if h.collider is ExplosiveBarrel:
-			(h.collider as ExplosiveBarrel).hurt(d.damage * mult)
-		if impact:
-			fx.impact(h.position, h.normal)
-	return out
-
-
-## Gentle bullet magnetism: pulls the shot toward the nearest visible target inside a small cone.
-func assist(from: Vector3, dir: Vector3, cone: float, reach: float) -> Vector3:
-	var best := cone
-	var out := dir
-	for a in alive:
-		var head := a.head_position()
-		var chest := a.chest_position()
-		var to_h := (head - from).normalized()
-		var aim_at := head if dir.angle_to(to_h) < 0.022 else chest
-		var to := aim_at - from
-		var l := to.length()
-		if l > reach:
-			continue
-		var ang := dir.angle_to(to / l)
-		if ang < best and _clear(from, aim_at):
-			best = ang
-			out = to / l
-	return dir.slerp(out, 0.72) if best < cone else dir
-
-
-func _clear(a: Vector3, b: Vector3) -> bool:
-	var s := a + (b - a).normalized() * maxf(0.0, (player.global_position + Vector3.UP * 1.4 - a).dot((b - a).normalized()))
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(s, b, 1)).is_empty()
-
-
-func _update_target() -> void:
-	is_on_target = false
-	if not player.camera.current or not player.alive:
-		return
-	var o := player.camera.global_position
-	var d := player.forward()
-	var reach := player.arsenal.current().data.range_m * 0.8
-	for a in alive:
-		if a.state == Ashen.SPAWN:
-			continue
-		var t := _body_hit(o, d, a)
-		var r := _ray_point(o, d, a.head_position())
-		if r.y < 0.2:
-			t = r.x
-		if t > 0.0 and t < reach and _clear(o, o + d * t):
-			is_on_target = true
-			return
-
-
-func _on_barrel(at: Vector3) -> void:
-	var radius := 4.6 * (1.0 + (blast_mult - 1.0) * 0.6)
-	fx.explode(at, radius)
+func _blast(at: Vector3, radius: float, by: Player) -> void:
 	for a: Ashen in alive.duplicate():
 		var d := a.global_position.distance_to(at)
 		if d < radius:
 			var dir := (a.global_position - at).normalized()
-			a.hurt(260.0 * blast_mult * (1.0 - 0.6 * d / radius), dir, a.chest_position(), false, 7.0)
-	var pd := player.global_position.distance_to(at)
-	if pd < radius * 0.8:
-		player.hurt(42.0 * (1.0 - pd / radius), at)
-	for b: ExplosiveBarrel in harbor.barrels:
-		if not b.dead and b.global_position.distance_to(at) < radius:
-			b.hurt(100.0)
+			a.take_hit(260.0 * blast_mult * (1.0 - 0.6 * d / radius), dir, a.chest_position(), false, 7.0, by)
+	for p in people:
+		var pd := p.global_position.distance_to(at)
+		if pd < radius * 0.8:
+			p.hurt(42.0 * (1.0 - pd / radius), at)

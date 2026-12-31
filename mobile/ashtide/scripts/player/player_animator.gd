@@ -159,3 +159,13 @@ func full_body(clip: StringName) -> void:
 func direct(clip: StringName, blend := 0.15) -> void:
 	tree.active = false
 	player.play(clip, blend)
+
+
+## Hands control back to the tree after direct().
+func revive() -> void:
+	player.stop()
+	tree.active = true
+	_aim = 0.0
+	_loco = Vector2.ZERO
+	for s: String in ["fire", "reload", "full"]:
+		tree.set("parameters/%s/request" % s, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)

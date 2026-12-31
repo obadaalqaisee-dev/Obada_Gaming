@@ -83,6 +83,20 @@ func at(n: StringName, pos: Vector3, db := 0.0, pitch := 1.0, min_gap := 0.0) ->
 	p.play()
 
 
+## The recording of a line of text, or null when it is not voiced. "SAY_1" is voice_say1.
+func voice(key: String) -> AudioStream:
+	var n := "voice_" + key.to_lower().replace("_", "")
+	return stream(StringName(n)) if ResourceLoader.exists(DIR + n + ".ogg") else null
+
+
+## Cuts every one-shot at once.
+func hush() -> void:
+	for p in _p2:
+		p.stop()
+	for p in _p3:
+		p.stop()
+
+
 func loop(n: StringName) -> AudioStream:
 	var s := stream(n)
 	if s is AudioStreamOggVorbis:

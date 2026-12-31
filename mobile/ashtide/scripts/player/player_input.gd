@@ -9,6 +9,7 @@ var aim := false
 var reload := false             ## edge flags are cleared after use
 var swap := false
 var dodge := false
+var grab := false               ## take the gun at your feet
 var select := -1
 
 
@@ -17,4 +18,5 @@ func clear_edges() -> void:
 	reload = false
 	swap = false
 	dodge = false
+	grab = false
 	select = -1

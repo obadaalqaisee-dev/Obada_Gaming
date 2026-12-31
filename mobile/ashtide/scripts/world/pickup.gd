@@ -6,6 +6,8 @@ signal taken(kind: String)
 
 var kind := "ammo"
 var player: Player
+var anyone: Array[Player] = []   ## when set, every person here can take it
+var taker: Player
 var life := 40.0
 var _t := randf() * TAU
 var _vis: Node3D
@@ -50,8 +52,12 @@ func _physics_process(delta: float) -> void:
 	if life <= 0.0:
 		queue_free()
 		return
-	if player and player.alive and global_position.distance_to(player.global_position) < 1.35:
-		if kind == "health" and player.health >= player.max_health:
-			return
+	for p: Player in (anyone if not anyone.is_empty() else [player] as Array[Player]):
+		if p == null or not p.alive or global_position.distance_to(p.global_position) >= 1.35:
+			continue
+		if kind == "health" and p.health >= p.max_health:
+			continue
+		taker = p
 		taken.emit(kind)
 		queue_free()
+		return

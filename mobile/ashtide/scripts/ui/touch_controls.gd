@@ -23,8 +23,8 @@ var input: PlayerInput
 var player: Player
 var visible_touch := true
 var _btns: Array[Btn] = [
-	Btn.new("fire", Vector2(-168, -178), 74, true), Btn.new("aim", Vector2(-318, -112), 50, true), Btn.new("dodge", Vector2(-92, -330), 48),
-	Btn.new("reload", Vector2(-272, -262), 44), Btn.new("swap", Vector2(-196, -372), 42),
+	Btn.new("fire", Vector2(-172, -182), 86, true), Btn.new("aim", Vector2(-332, -108), 52, true), Btn.new("dodge", Vector2(-84, -340), 50),
+	Btn.new("reload", Vector2(-300, -262), 46), Btn.new("swap", Vector2(-206, -384), 44), Btn.new("grab", Vector2(-430, -262), 50),
 ]
 var _stick := -1
 var _origin := Vector2.ZERO
@@ -58,7 +58,15 @@ func reset() -> void:
 
 func _at(b: Btn) -> Vector2:
 	var s := UIKit.safe_insets(self)
-	return size - Vector2(s.z, s.w * 0.5) + b.pos
+	return size - Vector2(s.z, s.w * 0.5) + b.pos * lerpf(1.0, Settings.button_scale, 0.6)
+
+
+func _can_grab() -> bool:
+	return player != null and is_instance_valid(player.near_drop)
+
+
+func _radius(b: Btn) -> float:
+	return b.r * Settings.button_scale
 
 
 func _home() -> Vector2:
@@ -91,6 +99,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.physical_keycode:
 			KEY_R: input.reload = true
 			KEY_Q: input.swap = true
+			KEY_E: input.grab = true
 			KEY_SPACE: input.dodge = true
 			KEY_1, KEY_2, KEY_3: input.select = e.physical_keycode - KEY_1
 	elif e is InputEventJoypadButton and e.pressed:
@@ -98,15 +107,24 @@ func _unhandled_input(e: InputEvent) -> void:
 			JOY_BUTTON_X: input.reload = true
 			JOY_BUTTON_Y: input.swap = true
 			JOY_BUTTON_A, JOY_BUTTON_B: input.dodge = true
+			JOY_BUTTON_DPAD_UP: input.grab = true
 
 
 func _touch(e: InputEventScreenTouch) -> void:
 	if e.pressed:
+		var hit: Btn = null                          # the nearest button wins, and a near miss still counts
+		var near := 1.3
 		for b in _btns:
-			if e.position.distance_to(_at(b)) < b.r * 1.18:
-				b.finger = e.index
-				_press(b)
-				return
+			if b.id == "grab" and not _can_grab():
+				continue
+			var k := e.position.distance_to(_at(b)) / _radius(b)
+			if k < near:
+				near = k
+				hit = b
+		if hit:
+			hit.finger = e.index
+			_press(hit)
+			return
 		if e.position.x < size.x * 0.42 and _stick < 0:
 			_stick = e.index
 			_origin = e.position
@@ -145,6 +163,7 @@ func _press(b: Btn) -> void:
 		"dodge": input.dodge = true
 		"reload": input.reload = true
 		"swap": input.swap = true
+		"grab": input.grab = true
 
 
 ## Finer steps for small movements, faster turns for flicks.
@@ -185,7 +204,7 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------ drawing
 func _draw() -> void:
-	if not visible_touch or player == null or not player.control:
+	if not visible_touch or player == null or not player.control or not player.alive:
 		return
 	var o := _origin if _stick >= 0 else _home()
 	var a := 0.9 if _stick >= 0 else 0.45
@@ -198,17 +217,19 @@ func _draw() -> void:
 	draw_circle(o + kn, 40, Color(0.92, 0.93, 0.95, 0.42 * a + 0.1), true, -1, true)
 	draw_arc(o + kn, 40, 0, TAU, 32, Color(1, 1, 1, 0.55 * a), 2.0, true)
 	for b in _btns:
+		if b.id == "grab" and not _can_grab():
+			continue
 		var c := _at(b)
 		var on := b.finger >= 0 or (b.id == "aim" and _aim_toggle)
 		var fill := Color(UIKit.EMBER, 0.62) if on else (Color(0.55, 0.13, 0.03, 0.55) if b.id == "fire" else Color(0.03, 0.04, 0.06, 0.48))
-		draw_circle(c, b.r, fill, true, -1, true)
-		draw_arc(c, b.r, 0, TAU, 48, Color(1, 0.62, 0.35, 0.85) if b.id == "fire" else Color(1, 1, 1, 0.34), 2.5, true)
+		draw_circle(c, _radius(b), fill, true, -1, true)
+		draw_arc(c, _radius(b), 0, TAU, 48, Color(1, 0.62, 0.35, 0.85) if b.id == "fire" else Color(1, 1, 1, 0.34), 2.5, true)
 		_icon(b, c)
 
 
 func _icon(b: Btn, c: Vector2) -> void:
 	var w := Color(1, 1, 1, 0.94)
-	var r := b.r
+	var r := _radius(b)
 	match b.id:
 		"fire":
 			for i in 3:
@@ -233,6 +254,10 @@ func _icon(b: Btn, c: Vector2) -> void:
 			if player.arsenal.reloading > 0.0:
 				var d := player.arsenal.current().data
 				draw_arc(c, r * 0.92, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - player.arsenal.reloading / (d.reload_time * player.arsenal.reload_mult)), 40, UIKit.EMBER, 5.0, true)
+		"grab":                                       # a hand closing: arrow into a tray
+			draw_line(c + Vector2(0, -r * 0.45), c + Vector2(0, r * 0.12), w, 5.0, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.24, r * 0.02), c + Vector2(r * 0.24, r * 0.02), c + Vector2(0, r * 0.28)]), w)
+			draw_polyline(PackedVector2Array([c + Vector2(-r * 0.42, r * 0.18), c + Vector2(-r * 0.42, r * 0.44), c + Vector2(r * 0.42, r * 0.44), c + Vector2(r * 0.42, r * 0.18)]), w, 4.0, true)
 		"swap":
 			for s: float in [-1.0, 1.0]:
 				var y := c.y + s * r * 0.17
