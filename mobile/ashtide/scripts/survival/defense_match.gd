@@ -94,10 +94,13 @@ func _spawn(kind: StringName, rise_chance: float) -> void:
 		alive[-1].post_blow = DefenseRules.blow(kind)
 
 
-## They come from every open side, not only from where people are.
+## They come from every open side, most of them by the nearest ones, so that there is no quiet corner.
 func pick_way() -> Vector3:
 	var far := _open_ways().filter(func(w: Array) -> bool: return standing().all(func(p: Player) -> bool: return p.global_position.distance_to(w[0]) > 9.0))
-	return far.pick_random()[0] if not far.is_empty() else super()
+	if far.is_empty():
+		return super()
+	var near := far.filter(func(w: Array) -> bool: return w[1] > 0)
+	return (near if not near.is_empty() and randf() < 0.7 else far).pick_random()[0]
 
 
 func pick_ground() -> Vector3:
