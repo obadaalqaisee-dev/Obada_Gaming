@@ -14,12 +14,13 @@ signal rooms_changed
 const PORT := 47717
 const FIND := 47718
 const NEWS := 47719                 ## where searchers hear rooms announce themselves
-const VERSION := 3                 ## raise when messages change; different versions refuse each other politely
+const VERSION := 4                 ## raise when messages change; different versions refuse each other politely
 const HELLO := "WRATH?"
 const MAX_GUESTS := 7
 const FLOOD := 240                 ## messages a second from one guest before it is dropped
 
 var rooms: Array[Dictionary] = []  ## found on this Wi-Fi: {ip, host, mode, map, people, open}
+var last_host := ""                ## where this phone last had a room, for going back after a cut
 var dial := PORT                   ## tests route guests through a bad line on another port
 var _peer: ENetMultiplayerPeer
 var _hosting := false
@@ -341,6 +342,7 @@ func _broadcasts() -> Array[String]:
 
 func _knocking(delta: float) -> void:
 	if online():
+		last_host = _doors[_knock % _doors.size()]
 		_dial_all = 0.0
 		_doors = []
 		search(false)

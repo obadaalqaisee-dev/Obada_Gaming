@@ -244,6 +244,8 @@ func _physics_process(delta: float) -> void:
 	if puppet:
 		_puppet_step(delta)
 		_mind_water()
+		if swimming:
+			_stroke_pose(delta)
 		return
 	if not local:
 		if control:
@@ -324,10 +326,30 @@ func _mind_water() -> void:
 	in_water = 0.0
 	_socket.visible = not wet
 	arsenal.reloading = 0.0
+	if not wet:
+		_model.rotation.x = 0.0
+		_model.position = Vector3.ZERO
+		if alive and not busy:
+			animator.revive()
 	if wet:
 		_combat = 0.0
+		animator.cancel_reload()
+		animator.learn_to_swim()
+		animator.direct(&"swim", 0.3)
 		Sfx.at(&"splash", global_position + Vector3.UP, 4.0, randf_range(0.9, 1.1))
 		fx.burst("dust", Vector3(global_position.x, match_ref.harbor.sea_level + 0.1, global_position.z))
+
+
+## Leans into the stroke when moving and hangs upright when not. The head stays above the water either way.
+func _stroke_pose(delta: float) -> void:
+	var v := Vector2(velocity.x, velocity.z).length()
+	var go := clampf(v / SWIM, 0.0, 1.0)
+	if v > 0.4:
+		_body_yaw = lerp_angle(_body_yaw, atan2(velocity.x, velocity.z), 1.0 - exp(-delta * 6.0))
+	var lean := lerp_angle(_model.rotation.x, go * 0.95, 1.0 - exp(-delta * 4.0))
+	_model.rotation = Vector3(lean, _body_yaw, 0.0)
+	_model.position = Vector3(0, 1.62 * (1.0 - cos(lean)), 0) - Basis(Vector3.UP, _body_yaw) * Vector3(0, 0, 1.1 * sin(lean))
+	animator.player.speed_scale = lerpf(0.55, 1.15, go)
 
 
 ## Swims, and climbs whatever edge is swum against. True while the water has the say.
@@ -344,7 +366,8 @@ func _swim_step(delta: float) -> bool:
 		if _climb >= 1.0:
 			_climb = 0.0
 			_mind_water()
-		_pose(Vector3.ZERO, false, delta)
+		_model.rotation.x = lerp_angle(_model.rotation.x, 0.0, 1.0 - exp(-delta * 9.0))
+		_model.position = _model.position.lerp(Vector3.ZERO, 1.0 - exp(-delta * 9.0))
 		input.clear_edges()
 		return true
 	_mind_water()
@@ -357,7 +380,7 @@ func _swim_step(delta: float) -> bool:
 	var line := h.sea_level - FLOAT + sin(in_water * 2.1) * 0.05
 	velocity = Vector3(hv.x, clampf((line - global_position.y) * 4.0, -4.0, 3.0), hv.z)
 	move_and_slide()
-	_pose(hv, false, delta)
+	_stroke_pose(delta)
 	if want.length() > 0.4:
 		_try_climb(want.normalized())
 		_stroke -= delta
@@ -680,7 +703,7 @@ func _process(delta: float) -> void:
 	kick -= k
 	pitch = clampf(pitch + k.y, -0.85, 0.8)
 	yaw += k.x * 0.5
-	_mod.weight = animator.aim_weight() if alive and control and not busy else 0.0
+	_mod.weight = animator.aim_weight() if alive and control and not busy and not swimming else 0.0
 	_mod.pitch = pitch
 	_zoom = lerpf(_zoom, 1.0 if input.aim and control else (0.35 if _combat > 0.0 else 0.0), 1.0 - exp(-delta * 9.0))
 	if not local:

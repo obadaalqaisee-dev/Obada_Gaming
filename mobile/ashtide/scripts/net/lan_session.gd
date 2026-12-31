@@ -10,6 +10,7 @@ var hero := "faris"
 var gun := "rifle"
 var _guests := {}                    ## host only: peer -> {nick, hero, gun, team}
 var _news_t := 0.0
+var _kept := {}                      ## host only: device -> seat it lost in this siege, free for it to take again
 
 
 func _init() -> void:
@@ -55,7 +56,7 @@ func _on_connected() -> void:
 
 
 func _on_lost(reason: String) -> void:
-	_end(reason)
+	_end("NET_CUT" if status == Status.LIVE and config.siege() and not hosting else reason)
 
 
 func _end(reason: String) -> void:
@@ -110,7 +111,31 @@ func choose_team(team: int) -> Error:
 	return OK
 
 
+## Somebody whose link broke in the middle of a siege knocks again: the bot gives the seat back.
+func _come_back(from: int, d: Array) -> bool:
+	if status != Status.LIVE or not config.siege() or d.size() != 5 or d[0] is not int or d[0] != Net.VERSION or d[4] is not String:
+		return false
+	var device := str(d[4]).left(24)
+	for p: int in _guests.keys():                    # the old link may not have been missed yet
+		if _guests[p].device == device:
+			_on_guest_left(p)
+			Net.kick(p)
+	var m := member(int(_kept.get(device, -1)))
+	if m == null or not m.bot:
+		return false
+	_kept.erase(device)
+	m.peer = from
+	m.bot = false
+	_guests[from] = {"nick": m.name_key, "hero": m.look, "gun": m.gun, "team": m.team, "device": device}
+	Net.tell(from, "start", [config.to_dict(), _pack()])
+	Net.tell(0, "seats", [_pack()])
+	seat_found.emit(m)
+	return true
+
+
 func _on_guest(from: int, d: Array) -> void:
+	if _come_back(from, d):
+		return
 	if status == Status.LIVE or status == Status.IDLE:
 		Net.tell(from, "no", ["NET_BUSY"])
 		return
@@ -144,12 +169,15 @@ func _people_in(t: int) -> int:
 func _on_guest_left(peer: int) -> void:
 	if not _guests.has(peer):
 		return
+	var device: String = _guests[peer].device
 	_guests.erase(peer)
 	if status == Status.LIVE:                        # his seat keeps playing, under a bot
 		for m in members:
 			if m.peer == peer:
 				m.peer = 0
 				m.bot = not config.mode_data().duel
+				if config.siege():
+					_kept[device] = m.id
 				seat_lost.emit(m)
 		Net.tell(0, "seats", [_pack()])
 	else:
@@ -241,6 +269,7 @@ func start_match() -> Error:
 		m.clear_tally()
 	state = {}
 	result = {}
+	_kept.clear()
 	status = Status.LIVE
 	Net.show_card({"v": Net.VERSION, "host": nick, "mode": config.mode, "map": config.map, "people": humans(), "open": false})
 	Net.tell(0, "start", [config.to_dict(), _pack()])

@@ -31,6 +31,7 @@ func _ready() -> void:
 	super()
 	Net.news.connect(_on_news)
 	if host:
+		m.session.seat_found.connect(_on_seat_found)
 		m.order.connect(func(key: String, _who: String) -> void: Net.tell(0, "s_say", [key]))
 
 
@@ -229,7 +230,8 @@ func dropped_item(p: Pickup) -> void:
 ## Everything a phone needs that was not there from the start, for one that was slow to load.
 func _send_everything(peer: int) -> void:
 	Net.tell(peer, "s_all", [m.map.opened, m.map.powered, m.map.shops.map(func(s: BuyPoint) -> int: return s.stock), m.alive.map(func(a: Ashen) -> Array: return _birth(a, false)),
-		_drops_out.keys().map(func(k: int) -> Array: return [k, _drops_out[k].kind, _drops_out[k].global_position]), m.full_extra()])
+		_drops_out.keys().map(func(k: int) -> Array: return [k, _drops_out[k].kind, _drops_out[k].global_position]), m.full_extra(), [m.phase, m.wave, m._docking],
+		m.people.map(func(p: Player) -> Array: return [p.global_position, p.yaw, p.health, p.alive, m.out.has(p), int(_epoch.get(p.member.id, 0)), p.arsenal.slots.map(func(x: Arsenal.Slot) -> Array: return [String(x.data.id), x.rounds, x.reserve]), m.bleed.get(p, 0.0)])])
 
 
 # ------------------------------------------------------------ the guest asks
@@ -424,6 +426,9 @@ func _on_told(from: int, kind: String, d: Array) -> void:
 			(m as MissionMatch).show_cargo(int(d[0]), player(int(d[1])), d[2], d[3])
 		"s_safe": (m as MissionMatch).safe.open()
 		"s_all": _take_everything(d)
+		"s_seat":
+			if p:
+				m.seat_changed.emit(p, d[1])
 		"s_fin": m.show_end(d[0], (d[1] as Array).map(func(i: int) -> Player: return player(i)), d[2])
 
 
@@ -461,6 +466,54 @@ func _take_everything(d: Array) -> void:
 		if not _drops_out.has(int(x[0])):
 			_on_told(1, "s_item", x)
 	m.take_full_extra(d[5])
+	if d[6][0] == Match.Phase.WAVE and m is not MissionMatch:
+		m.show_wave(d[6][1], false)
+	if d[6][2]:
+		m.show_dock()
+	for i in mini(m.people.size(), (d[7] as Array).size()):       # everyone as they are now, for whoever comes back in the middle
+		var p := m.people[i]
+		var c: Array = d[7][i]
+		p.health = c[2]
+		if p.local:
+			_my_epoch = c[5]
+			p.global_position = c[0]
+			p.yaw = c[1]
+			p.reset_physics_interpolation()
+			p.health_changed.emit(p.health, p.max_health)
+			if (c[6] as Array).size() > 1:
+				p.arsenal.reset_kit((c[6] as Array).map(func(x: Array) -> String: return x[0]))
+				for x: Array in c[6]:
+					for s in p.arsenal.slots:
+						if String(s.data.id) == x[0]:
+							s.rounds = x[1]
+							s.reserve = x[2]
+				p.arsenal.ammo_changed.emit()
+		if not c[3] and p.alive:
+			_on_told(1, "s_down", [id_of(p), c[0], c[7]])
+			if c[4]:
+				m.show_lost(p)
+
+
+## The bot steps aside for the person who is back.
+func _on_seat_found(r: RoomMember) -> void:
+	for p in m.people:
+		if p.member != r:
+			continue
+		if p.has_node("Bot"):
+			var b := p.get_node("Bot")
+			p.remove_child(b)
+			b.queue_free()
+		p.input = PlayerInput.new()
+		p.puppet = true
+		p.track.clear()
+		_epoch[r.id] = int(_epoch.get(r.id, 0)) + 1
+		p.set_meta("seen", [NetTrack.clock(), p.global_position])
+		_seat_note(p, false)
+
+
+func _seat_note(p: Player, gone: bool) -> void:
+	to_all("seat", [id_of(p), gone])
+	m.seat_changed.emit(p, gone)
 
 
 func _on_seat_lost(r: RoomMember) -> void:
@@ -472,3 +525,4 @@ func _on_seat_lost(r: RoomMember) -> void:
 			p.velocity = Vector3.ZERO
 			p.input = PlayerInput.new()
 			m.add_brain(p, SurvivalMatch.WISHES[r.id % 3])
+			_seat_note(p, true)

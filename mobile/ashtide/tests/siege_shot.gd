@@ -157,16 +157,16 @@ func _ready() -> void:
 				else:
 					await _wait(2.2)
 			"street":
-				_place(p, Vector3(-18.6, 0.05, -41.0), 215)
+				_place(p, Vector3(-22.0, 0.05, -38.6), 205)
 				await _wait(1.0)
 			"store":
 				_place(p, Vector3(-20.0, 0.05, -29.4), 75)
 				await _wait(1.0)
 			"swim":
 				m.map.power_on()
-				_place(p, Vector3(-16.0, -2.7, 21.5), 128, -0.06)
-				p.input.move = Vector2(0, 0.5)
-				await _wait(1.0)
+				_place(p, Vector3(-10.0, -2.7, 22.0), 100, -0.16)
+				p.input.move = Vector2(0.75, 0.6)
+				await _wait(1.9)
 			"side":
 				m.map.power_on()
 				_place(p, Vector3(27.5, 0.05, 1.6), 40)

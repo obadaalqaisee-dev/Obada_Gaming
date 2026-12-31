@@ -50,6 +50,7 @@ func bind(world: SurvivalMatch) -> void:
 		if medic != m.player and patient != m.player:
 			return
 		_say(tr("TEND_OK" if ok else "TEND_NO"), UIKit.GOOD if ok else UIKit.BAD, 1.8))
+	m.seat_changed.connect(func(who: Player, gone: bool) -> void: _say("%s %s" % [tr("LEFT_BOT" if gone else "SEAT_BACK"), tr(m.name_of(who))], UIKit.PALE if gone else UIKit.GOOD, 3.0))
 	m.lost.connect(func(who: Player) -> void: _say("%s %s" % [tr("LOST"), tr(m.name_of(who))] if who != m.player else tr("LOST_YOU"), UIKit.BAD, 3.0))
 
 

@@ -289,6 +289,7 @@ const T := {
 	"NET_CREW": ["الفريق مكتمل: أربعة لاعبين في هذا الطور.", "The crew is full: this mode takes four players."],
 	"COLD": ["الماء بارد! اخرج قبل أن تتجمد", "The water is freezing! Get out"], "TIP_18": ["تقدر تنزل في البحر وتسبح. اسبح نحو الحافة لتصعد، ولا تُطل: الماء بارد.", "You can swim in the sea. Swim at an edge to climb out, and don't stay long: it is cold."],
 	"PLACE_HALL": ["الجمعية", "AL-JAMIYA"], "PLACE_YARD": ["الطيبة", "AL-TAYBEH"], "PLACE_QUAY": ["الخربة", "AL-KHIRBEH"], "PLACE_STREETS": ["الجويدة", "AL-JUWAYDEH"],
+	"NET_CUT": ["انقطع الاتصال. مكانك محفوظ ما دامت المباراة مستمرة، وبوت يلعب عنك.", "The link broke. Your seat is kept while the match goes on; a bot is playing it."], "GO_BACK": ["ارجع إلى المباراة", "BACK TO THE MATCH"], "SEAT_BACK": ["رجع إلى المباراة:", "Back in the match:"],
 }
 
 

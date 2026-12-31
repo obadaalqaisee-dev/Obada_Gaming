@@ -11,6 +11,7 @@ signal refused(who: Player, key: String)
 signal zone_opened(index: int)
 signal tended(medic: Player, patient: Player, ok: bool)
 signal lost(who: Player)
+signal seat_changed(who: Player, gone: bool)      ## a phone dropped out, or is back
 
 const LOOKS := ["faris", "ziad", "layth", "keeper_b"]
 const NAMES := {"faris": "HERO_FARIS", "ziad": "HERO_ZIAD", "layth": "LAYTH", "keeper_b": "BOT_HALA"}

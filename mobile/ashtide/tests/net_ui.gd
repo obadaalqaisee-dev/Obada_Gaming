@@ -77,10 +77,13 @@ func _host() -> void:
 	main.menus.start_room.emit()
 	check(await _until(func() -> bool: return main.game is MissionMatch and main.game.began and not main.game.waiting and not main._busy, 30.0), "and into the mission")
 	check(main.hud.siege == main.game and main.hud.crew.visible and Difficulty.level() == "normal", "with its own screen and the room's difficulty")
-	await _wait(3.0)
+	await _wait(1.0)
 	main._pause()
 	check(main.menus.current() == "pause" and not get_tree().paused, "the menu does not stop it")
 	main._resume()
+	check(await _until(func() -> bool: return main.game.people.any(func(p: Player) -> bool: return p.member.look == "ziad" and p.has_node("Bot")), 25.0), "a bot takes the seat of the friend whose link broke")
+	check(await _until(func() -> bool: return main.session.humans() == 2 and main.game.people.all(func(p: Player) -> bool: return p.member.look != "ziad" or p.puppet), 25.0), "and gives it back")
+	await _wait(4.0)
 	for p: Player in main.game.people:
 		p.shield = 0.0
 	for p: Player in main.game.people:
@@ -122,6 +125,12 @@ func _guest() -> void:
 		await _wait(1.0)
 		m.player.input.move = Vector2.ZERO
 		check(m.player.global_position.distance_to(o) > 1.0, "and walks at once")
-	check(await _until(func() -> bool: return main.menus.current() == "result", 20.0), "sees how it ended")
+	Net._hang_up()                                # the Wi-Fi is gone
+	Net.lost.emit("NET_HOST_LEFT")
+	check(await _until(func() -> bool: return main.menus.current() == "notice" and not main._busy), "is told that the link broke")
+	await _wait(1.0)
+	main.menus.join_shared.emit(Net.last_host)
+	check(await _until(func() -> bool: return main.game is MissionMatch and main.game.began and not main.game.waiting and main.game.player.look == "ziad", 25.0), "and goes back into the same match")
+	check(await _until(func() -> bool: return main.menus.current() == "result", 25.0), "sees how it ended")
 	check(await _until(func() -> bool: return main.menus.current() == "notice"), "is told when the host goes")
 	check(main.game == null and not main.session.is_online(), "and lands safely at the menu")

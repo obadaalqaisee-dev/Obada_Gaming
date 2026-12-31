@@ -336,10 +336,119 @@ func _buildings() -> void:
 	# the ticket booth
 	_block(Vector3(9.6, 1.4, 6.6), Vector3(4.2, 2.8, 2.6), _surface("plaster", 0.3, Color(0.42, 0.55, 0.58)))
 	_block(Vector3(9.6, 2.9, 6.6), Vector3(4.8, 0.2, 3.2), _surface("rust", 0.5, Color(0.6, 0.5, 0.45)), false)
+	_facades()
 	for i in 2:
 		gates.append(ZoneGate.create(i, Vector3([0.0, -10.0][i], 0, BORDERS[i])))
 		add_child(gates[i])
 	_skyline()
+
+
+## Windows, sills, plinths and pipes along the walls that face the streets, drawn together: a few calls for each zone.
+## Each line: from, to, the way it faces, zone, height of the wall, doorways to leave free.
+func _facades() -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.035, 0.045, 0.055)
+	glass.metallic = 0.5
+	glass.roughness = 0.12
+	var lit := StandardMaterial3D.new()
+	lit.albedo_color = Color(0.9, 0.6, 0.3)
+	lit.emission_enabled = true
+	lit.emission = Color(1.0, 0.58, 0.24)
+	lit.emission_energy_multiplier = 0.9
+	var frame := _surface("concrete", 0.8, Color(0.62, 0.62, 0.60))
+	var iron := _surface("rust", 0.9, Color(0.40, 0.36, 0.34))
+	var parts := {}                                      # [zone, material] -> transforms
+	var put := func(zone: int, m: Material, at: Vector3, size: Vector3, turn: float) -> void:
+		(parts.get_or_add([zone, m], []) as Array).append(Transform3D(Basis(Vector3.UP, turn).scaled_local(size), at))
+	var n := 0
+	for w: Array in [
+			[Vector3(-34, 0, -45.5), Vector3(-34, 0, -19), Vector3.RIGHT, 0, WALL, [-38.0]], [Vector3(34, 0, -45.5), Vector3(34, 0, -19), Vector3.LEFT, 0, WALL, [-26.0]],
+			[Vector3(-34, 0, -46), Vector3(34, 0, -46), Vector3.BACK, 0, WALL, [-8.0, 16.0]], [Vector3(-34, 0, -19), Vector3(-12.8, 0, -19), Vector3.FORWARD, 0, TOP, []],
+			[Vector3(12.8, 0, -19), Vector3(34, 0, -19), Vector3.FORWARD, 0, TOP, []], [Vector3(-12.72, 0, -34.6), Vector3(-12.72, 0, -19), Vector3.LEFT, 0, TOP, [-30.0]],
+			[Vector3(12.72, 0, -34.6), Vector3(12.72, 0, -19), Vector3.RIGHT, 0, TOP, [-24.0]], [Vector3(-12.6, 0, -34.72), Vector3(12.6, 0, -34.72), Vector3.FORWARD, 0, TOP, [5.0]],
+			[Vector3(-34, 0, -18), Vector3(-34, 0, -1), Vector3.RIGHT, 1, WALL, [-11.0]], [Vector3(34, 0, -18), Vector3(34, 0, -1), Vector3.LEFT, 1, WALL, [-4.6]],
+			[Vector3(-18.6, 0, -18), Vector3(-18.6, 0, -1), Vector3.LEFT, 1, WALL, [-14.0]], [Vector3(18.6, 0, -18), Vector3(18.6, 0, -1), Vector3.RIGHT, 1, WALL, [-4.6]],
+			[Vector3(-34, 0, 0), Vector3(-34, 0, 16), Vector3.RIGHT, 2, WALL, [6.0]], [Vector3(34, 0, 0), Vector3(34, 0, 16), Vector3.LEFT, 2, WALL, [9.0]],
+			[Vector3(-20.6, 0, 0), Vector3(-20.6, 0, 16), Vector3.LEFT, 2, WALL, [6.0]], [Vector3(20.6, 0, 0), Vector3(20.6, 0, 16), Vector3.RIGHT, 2, WALL, [3.0]],
+			[Vector3(-34, 0, -18), Vector3(-18.8, 0, -18), Vector3.BACK, 1, TOP, []], [Vector3(18.8, 0, -18), Vector3(34, 0, -18), Vector3.BACK, 1, TOP, []],
+			[Vector3(-34, 0, -1), Vector3(-18.8, 0, -1), Vector3.FORWARD, 1, WALL, []], [Vector3(18.8, 0, -1), Vector3(34, 0, -1), Vector3.FORWARD, 1, WALL, []],
+			[Vector3(-34, 0, 0), Vector3(-20.8, 0, 0), Vector3.BACK, 2, WALL, []], [Vector3(20.8, 0, 0), Vector3(34, 0, 0), Vector3.BACK, 2, WALL, []]]:
+		var a: Vector3 = w[0]
+		var b: Vector3 = w[1]
+		var out: Vector3 = w[2]
+		var along := (b - a).normalized()
+		var turn := 0.0 if out.z != 0.0 else PI * 0.5
+		var long := a.distance_to(b)
+		var steps := maxi(1, int(long / 3.3))
+		for i in steps:
+			n += 1
+			var at := a + along * (i + 0.5) * long / steps
+			var here := at.x if out.z != 0.0 else at.z
+			if (w[5] as Array).any(func(g: float) -> bool: return absf(g - here) < 2.9):
+				continue
+			var o := at + out * 0.02
+			put.call(w[3], frame, o + Vector3.UP * 0.22, Vector3(long / steps + 0.02, 0.44, 0.10), turn)
+			if n % 5 == 3:                                 # a drain pipe with its brackets instead of a window
+				put.call(w[3], iron, o + out * 0.08 + Vector3.UP * w[4] * 0.5, Vector3(0.13, w[4], 0.13), turn)
+				for y: float in [0.9, 2.4]:
+					put.call(w[3], iron, o + out * 0.05 + Vector3.UP * y, Vector3(0.26, 0.07, 0.12), turn)
+				continue
+			var y := 2.35
+			put.call(w[3], lit if n % 7 == 1 else glass, o + Vector3.UP * y, Vector3(1.10, 1.25, 0.03), turn)
+			put.call(w[3], frame, o + out * 0.05 + Vector3.UP * (y - 0.70), Vector3(1.36, 0.11, 0.20), turn)
+			put.call(w[3], frame, o + out * 0.02 + Vector3.UP * (y + 0.70), Vector3(1.30, 0.13, 0.12), turn)
+			for s: float in [-0.61, 0.0, 0.61]:
+				put.call(w[3], frame, o + out * 0.02 + along * s + Vector3.UP * y, Vector3(0.12 if s != 0.0 else 0.05, 1.28, 0.08), turn)
+			if n % 4 == 2:                                 # boarded up
+				for k in 3:
+					put.call(w[3], iron, o + out * 0.09 + Vector3.UP * (y - 0.4 + k * 0.42), Vector3(1.34, 0.17, 0.04), turn)
+	var heart := [Vector3(0, 0, -30), Vector3(0, 0, -9), Vector3(0, 0, 8)]
+	for key: Array in parts:
+		var box := BoxMesh.new()
+		box.material = key[1]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = box
+		var all: Array = parts[key]
+		mm.instance_count = all.size()
+		for i in all.size():
+			var x: Transform3D = all[i]
+			x.origin -= heart[key[0]]
+			mm.set_instance_transform(i, x)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.position = heart[key[0]]                        # its zone is told by where it stands
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	# names of the places where one walks into them
+	for l: Array in [["PLACE_HALL", Vector3(-12.80, 3.75, -30.0), -90.0], ["PLACE_HALL", Vector3(12.80, 3.75, -24.0), 90.0], ["PLACE_HALL", Vector3(5.0, 3.75, -34.80), 180.0], ["PLACE_YARD", Vector3(0, 4.05, -19.06), 180.0],
+			["PLACE_YARD", Vector3(-18.70, 3.6, -14.0), -90.0], ["PLACE_YARD", Vector3(18.70, 3.6, -4.6), 90.0], ["PLACE_QUAY", Vector3(-10.0, 3.62, -1.06), 180.0], ["PLACE_QUAY", Vector3(-20.70, 3.6, 6.0), -90.0],
+			["PLACE_QUAY", Vector3(20.70, 3.6, 3.0), 90.0], ["PLACE_HALL", Vector3(0, 4.05, -17.94), 0.0], ["PLACE_YARD", Vector3(-10.0, 3.62, 0.06), 0.0], ["PLACE_STREETS", Vector3(0.0, 2.95, -45.90), 0.0]]:
+		_name_board(l[0], l[1], l[2])
+
+
+func _name_board(key: String, at: Vector3, turn: float) -> void:
+	var root := Node3D.new()
+	root.position = at
+	root.rotation_degrees.y = turn
+	var plate := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(2.5, 0.62, 0.05)
+	b.material = _surface("plate", 0.9, Color(0.10, 0.24, 0.30))
+	plate.mesh = b
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(plate)
+	var t := Label3D.new()
+	t.font = UIKit.font(800)
+	t.font_size = 72
+	t.pixel_size = 0.0056
+	t.outline_size = 10
+	t.modulate = Color(0.96, 0.94, 0.86)
+	t.position.z = 0.04
+	t.visibility_range_end = 34.0
+	t.text = key                                         # translated by the label itself
+	root.add_child(t)
+	add_child(root)
 
 
 func _props() -> void:

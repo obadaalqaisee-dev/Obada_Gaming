@@ -9,6 +9,7 @@ signal started                            ## the match should be built now
 signal state_changed(state: Dictionary)   ## a new authoritative snapshot
 signal ended(result: Dictionary)
 signal closed(reason: String)
+signal seat_found(who: RoomMember)        ## the same phone is back in the seat it lost
 signal seat_lost(who: RoomMember)         ## someone dropped out mid-match; a bot has the seat now
 
 enum Status { IDLE, ROOM, LIVE, RESULT }

@@ -597,7 +597,7 @@ func _list_rooms() -> void:
 		b.add_theme_font_size_override("font_size", 19)
 		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		b.text = "%s   ·   %s   ·   %s   ·   %d" % [r.host, tr((load("res://data/modes/%s.tres" % r.mode) as ModeData).name_key), tr((load("res://data/maps/%s.tres" % r.map) as MapData).name_key), r.people]
-		b.disabled = not r.open
+		b.disabled = not r.open and not (r.mode in RoomConfig.SIEGES and r.ip == Net.last_host)      # one's own running siege can be entered again
 		b.pressed.connect(func() -> void:
 			Sfx.play(&"click", -6.0)
 			join_shared.emit(r.ip))
@@ -613,7 +613,13 @@ func notice(key: String, then: Callable) -> void:
 	v.add_child(t)
 	if key in ["NET_SILENT", "NET_FAILED"]:
 		v.add_child(UIKit.label(_my_address(), 18, UIKit.EMBER, 600))
-	var b := UIKit.button("OK", true)
+	if key == "NET_CUT" and Net.last_host != "":
+		var back := UIKit.button("GO_BACK", true, 28)
+		back.custom_minimum_size = Vector2(380, 70)
+		back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		back.pressed.connect(func() -> void: join_shared.emit(Net.last_host))
+		v.add_child(back)
+	var b := UIKit.button("OK", key != "NET_CUT")
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.pressed.connect(then)
 	v.add_child(b)

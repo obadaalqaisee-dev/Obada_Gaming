@@ -20,6 +20,8 @@ for t in tags:
     for g in gs:
         n=g.rsplit('.',1)[1]; gr=json.loads(get(g,'RESULT') or 'null')
         if gr is None: ck('PULLED' in open(g).read(),f'{t}: {n} left on purpose'); continue
+        if t=='cutback':
+            b=json.loads(get(g,'BACK') or '{}'); print('    ',get(g,'CUT'),'->',b); ck(b.get('in') and b.get('cash',0)>0 and b.get('guns',0)>0,'cutback: the same seat, money and guns after the link broke')
         ck(gr['crew']==r['crew'] and gr['home']==r['home'],f'{t}: {n} sees the same result'); me=[c for c in r['crew'] if c['id']==gr['seat']][0]
         print('    ',n,'shots',gr['shots'],'hits',gr['hits'],'guns',gr['guns'],me['kills'],'kills',get(g,'TOLD'))
         ck(gr['shots']>20 and me['kills']>3 and me['earned']>300,f'{t}: {n} really fought, and was paid'); ck(me['spent']>0 and len(gr['guns'])>1,f'{t}: {n} bought something')

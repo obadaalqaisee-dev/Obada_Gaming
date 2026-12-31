@@ -1,6 +1,7 @@
 extends Node
 ## One phone of a shared siege, without a screen. Run by tests/net_siege.sh, several at a time, in real time.
-## args: host <guests> <mode> <skill> [god|drill] | guest <n> [quit seconds]
+## args: host <guests> <mode> <skill> [god|drill] | guest <n> [quit seconds [back]]
+## back: the link is cut instead of the phone, and the guest knocks again five seconds later.
 ## drill: no fight; the host moves its guest from one job to the next and both check what they see.
 ## Every phone's own player is moved by a bot through the same input a thumb uses; the host's one leads.
 ## Each phone notes where people and the Ashen stand and what the numbers are, by this machine's clock, and the
@@ -13,7 +14,7 @@ var god := false
 var drill := false
 var notes := {}
 var told := {}
-var worst := 0.0
+var cut := false
 
 
 func _say(what: String) -> void:
@@ -29,15 +30,8 @@ func _ready() -> void:
 	if OS.get_environment("WRATH_DIAL") != "" and x[0] == "guest":
 		Net.dial = OS.get_environment("WRATH_DIAL").to_int()
 	role = x[0] + (x[1] if x[0] == "guest" else "")
-	s = LanSession.new()
-	s.nick = "Host" if x[0] == "host" else "Friend%s" % x[1]
 	Settings.device = role
-	s.started.connect(_play)
-	s.ended.connect(_end)
-	s.closed.connect(func(why: String) -> void:
-		_say("CLOSED %s" % why)
-		if role != "host":
-			get_tree().quit(0))
+	_open(x)
 	if x[0] == "host":
 		god = x.size() > 4 and x[4] == "god"
 		var c := RoomConfig.new()
@@ -59,8 +53,33 @@ func _ready() -> void:
 		_say("JOIN %s" % error_string(s.join_room("127.0.0.1")))
 		if x.size() > 2:
 			await get_tree().create_timer(float(x[2])).timeout
+			if x.size() > 3:
+				cut = true
+				var cash: int = m.wallets[m.player].cash
+				m.queue_free()
+				s.retire()
+				_say("CUT with %d$" % cash)
+				await get_tree().create_timer(5.0).timeout
+				_open(x)
+				s.hero = "ziad"
+				_say("AGAIN %s" % error_string(s.join_room("127.0.0.1")))
+				await get_tree().create_timer(6.0).timeout
+				cut = false
+				_say("BACK %s" % JSON.stringify({"in": is_instance_valid(m) and m.began, "seat": s.me, "phase": m.phase, "cash": m.wallets[m.player].cash, "guns": m.player.arsenal.slots.size(), "bodies": m.alive.size()}))
+				return
 			_say("PULLED THE PLUG")
 			OS.kill(OS.get_process_id())
+
+
+func _open(x: PackedStringArray) -> void:
+	s = LanSession.new()
+	s.nick = "Host" if x[0] == "host" else "Friend%s" % x[1]
+	s.started.connect(_play)
+	s.ended.connect(_end)
+	s.closed.connect(func(why: String) -> void:
+		_say("CLOSED %s" % why)
+		if role != "host" and not cut:
+			get_tree().quit(0))
 
 
 func _play() -> void:

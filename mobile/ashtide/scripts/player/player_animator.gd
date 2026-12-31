@@ -190,6 +190,37 @@ func learn_injuries() -> void:
 	lib.add_animation(&"tend", t)
 
 
+const ARMS: Array[String] = ["clavicle", "upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"]
+
+## A swimming stroke from what the model already knows: arms reach out as in a push, sweep wide as when thrown back, and
+## fold in again, over legs that run slowly.
+func learn_to_swim() -> void:
+	if player.has_animation(&"swim"):
+		return
+	var run := player.get_animation(&"run_f")
+	var push := player.get_animation(&"shove")
+	var wide := player.get_animation(&"reel")
+	var poses := [[push, 0.44], [push, 0.50], [wide, 0.18], [wide, 0.30], [push, 0.0]]      # reach, glide, sweep, press, fold
+	var when := [0.0, 0.35, 0.75, 1.0, 1.25, 1.5]
+	var out := Animation.new()
+	out.length = 1.5
+	out.loop_mode = Animation.LOOP_LINEAR
+	for i in run.get_track_count():
+		var t := out.add_track(run.track_get_type(i))
+		out.track_set_path(t, run.track_get_path(i))
+		var bone := String(run.track_get_path(i).get_concatenated_subnames())
+		if ARMS.any(func(u: String) -> bool: return bone.begins_with(u)):
+			for k in when.size():
+				var p: Array = poses[k % poses.size()]
+				var j: int = (p[0] as Animation).find_track(run.track_get_path(i), run.track_get_type(i))
+				if j >= 0:
+					_key(out, t, when[k], p[0], j, p[1])
+		else:
+			for k in 25:
+				_key(out, t, 1.5 * k / 24.0, run, i, fmod(run.length * 2.0 * k / 24.0, run.length) if k < 24 else 0.0)
+	player.get_animation_library(&"").add_animation(&"swim", out)
+
+
 func _squeeze(a: Animation, track: int, by: float) -> void:
 	for k in a.track_get_key_count(track):
 		a.track_set_key_time(track, k, a.track_get_key_time(track, k) * by)
@@ -218,6 +249,7 @@ static func _cut(from: Animation, a: float, b: float, steps: int, sway: bool) ->
 
 ## Hands control back to the tree after direct().
 func revive() -> void:
+	player.speed_scale = 1.0
 	player.stop()
 	tree.active = true
 	_aim = 0.0
