@@ -284,9 +284,11 @@ func pick_ground() -> Vector3:
 
 
 func _spawn_step(delta: float) -> void:
-	if calling and alive.size() >= 5 + 2 * standing().size():      # endless, but never more than the crew can turn to
+	if calling and alive.size() >= int(Difficulty.now().siege) + 2 * standing().size():      # endless, but never more than the crew can turn to
 		return
 	super(delta)
+	if calling:
+		_spawn_t = maxf(_spawn_t, 0.7)
 
 
 func _spawn(kind: StringName, rise_chance: float) -> void:

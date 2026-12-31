@@ -1208,8 +1208,8 @@ func test_wounded() -> void:
 
 
 ## A whole match by bots. god: the crew cannot be hurt, so the flow is tested and not the balance.
-func _siege_run(god: bool, limit: float) -> Dictionary:
-	var m := await _siege(2)
+func _siege_run(god: bool, limit: float, mates := 2) -> Dictionary:
+	var m := await _siege(mates)
 	m.add_brain(m.player, "rifle", true)
 	var o := {"done": false, "peak": 0, "least": INF, "zones": {}, "owed": false}
 	m.finished.connect(func(won: bool, st: Dictionary) -> void: o.merge({"done": true, "won": won, "stats": st}, true))
@@ -1299,10 +1299,10 @@ func test_siege_ui() -> void:
 	await get_tree().process_frame
 
 
-## Not part of the default run: how a crew of bots does unaided. -- siege_balance <seed> [difficulty]
+## Not part of the default run: how a crew of bots does unaided. -- siege_balance <seed> [difficulty] [mates]
 func test_siege_balance() -> void:
 	var a := OS.get_cmdline_user_args()
 	Settings.difficulty = a[2] if a.size() > 2 else "easy"
-	var o := await _siege_run(false, 1500.0)
+	var o := await _siege_run(false, 1500.0, a[3].to_int() if a.size() > 3 else 2)
 	o.erase("said")
 	print("BALANCE won=%s wave=%d time=%d zones=%s crew=%s" % [o.get("won", "timeout"), o.end.wave + 1, o.time, o.zones, o.end.crew.map(func(c: Dictionary) -> Array: return [c.look, c.kills, c.earned, c.spent, c.downs, c.revives])])
