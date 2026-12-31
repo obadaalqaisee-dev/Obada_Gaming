@@ -128,6 +128,6 @@ npm test      # maze/puzzles, headless races, matches, missions and city days, e
 npm start     # server + open browser
 ```
 
-## Phone and PC game: ASHTIDE · مدّ الرماد
+## Mobile game: ASHTIDE · مدّ الرماد
 
-A separate, original game for Android and PC (Windows, Linux) made with Godot 4 lives in [`mobile/ashtide`](mobile/ashtide/README.md): a third-person survival shooter prototype. It does not change the website or its games.
+A separate, original Android game made with Godot 4 lives in [`mobile/ashtide`](mobile/ashtide/README.md): a third-person survival shooter prototype. It does not change the website or its games.

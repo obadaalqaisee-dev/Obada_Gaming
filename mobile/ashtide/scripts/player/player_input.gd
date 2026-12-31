@@ -11,6 +11,9 @@ var aim := false
 var reload := false             ## edge flags are cleared after use
 var swap := false
 var dodge := false
+var grab := false               ## take the gun at your feet
+var heal := false               ## bandage yourself
+var use := false                ## held down: work that takes time, such as helping someone up
 var select := -1
 
 
@@ -19,4 +22,6 @@ func clear_edges() -> void:
 	reload = false
 	swap = false
 	dodge = false
+	grab = false
+	heal = false
 	select = -1

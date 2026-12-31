@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="EnemyData" format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/enemy_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/characters/ashen_caller.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"caller"
+models = Array[PackedScene]([ ExtResource("2")])
+health = 2300.0
+speed = 2.3
+walk_anims = Array[StringName]([&"walk_a"])
+anim_speed = 1.1
+damage = 24.0
+reach = 1.8
+attack_time = 1.1
+height = 1.87
+score = 4000
+stagger_at = 520.0
+heat = 1.0
+boss = true
+name_key = "CALLER"
+view_range = 40.0
+flank_chance = 0.0
+calls = true
+call_every = 11.0

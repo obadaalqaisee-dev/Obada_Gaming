@@ -27,3 +27,4 @@ falloff_start = 7.0
 knockback = 3.4
 muzzle = Vector3(0, 0.08, 0.69)
 flash_scale = 1.5
+ideal = Vector2(4, 7)

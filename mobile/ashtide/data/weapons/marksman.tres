@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/marksman.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+id = &"marksman"
+name_key = "WPN_MARKSMAN"
+fire_sound = &"gun_marksman"
+fire_anim = &"fire_shotgun"
+reload_anim = &"reload_rifle"
+damage = 110.0
+head_multiplier = 3.0
+rounds_per_minute = 52.0
+automatic = false
+magazine = 5
+reserve = 30
+reload_time = 2.5
+spread_hip = 3.2
+spread_aim = 0.04
+spread_kick = 0.6
+recoil = 2.4
+range_m = 95.0
+falloff_start = 60.0
+knockback = 3.0
+muzzle = Vector3(0, 0.05, 0.93)
+flash_scale = 1.3
+ideal = Vector2(15, 32)
+zoom_fov = 27.0
+move = 0.95

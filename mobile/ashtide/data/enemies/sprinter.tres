@@ -18,3 +18,5 @@ attack_time = 0.85
 score = 160
 stagger_at = 30.0
 heat = 0.45
+flank_chance = 0.6
+view_range = 28.0

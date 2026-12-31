@@ -159,3 +159,100 @@ func full_body(clip: StringName) -> void:
 func direct(clip: StringName, blend := 0.15) -> void:
 	tree.active = false
 	player.play(clip, blend)
+
+
+## Poses for being hurt and for helping, put together from what the model already has: the kneel halfway through the
+## fall, and working hands from a reload. Made once per model.
+func learn_injuries() -> void:
+	if player.has_animation(&"tend"):
+		return
+	var lib := player.get_animation_library(&"")
+	var fall := player.get_animation(&"death")
+	var hands := player.get_animation(&"reload_pistol")
+	lib.add_animation(&"down", _cut(fall, 0.0, 0.86, 12, false))
+	lib.add_animation(&"downed", _cut(fall, 0.86, 0.98, 12, true))
+	lib.add_animation(&"bleed_out", _cut(fall, 0.92, fall.length, 14, false))
+	var t := _cut(fall, 0.86, 0.94, 12, true)
+	t.length = 1.5
+	for i in t.get_track_count():
+		var bone := String(t.track_get_path(i).get_concatenated_subnames())
+		if not ["clavicle", "upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"].any(func(u: String) -> bool: return bone.begins_with(u)):
+			_squeeze(t, i, 1.5 / 2.6)
+			continue
+		var j := hands.find_track(t.track_get_path(i), t.track_get_type(i))
+		if j < 0:
+			continue
+		while t.track_get_key_count(i) > 0:
+			t.track_remove_key(i, 0)
+		for k in 17:
+			var at := 1.5 * k / 16.0
+			_key(t, i, at, hands, j, hands.length * (0.22 + 0.42 * (0.5 - 0.5 * cos(TAU * k / 16.0))))
+	lib.add_animation(&"tend", t)
+
+
+const ARMS: Array[String] = ["clavicle", "upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"]
+
+## A swimming stroke from what the model already knows: arms reach out as in a push, sweep wide as when thrown back, and
+## fold in again, over legs that run slowly.
+func learn_to_swim() -> void:
+	if player.has_animation(&"swim"):
+		return
+	var run := player.get_animation(&"run_f")
+	var push := player.get_animation(&"shove")
+	var wide := player.get_animation(&"reel")
+	var poses := [[push, 0.44], [push, 0.50], [wide, 0.18], [wide, 0.30], [push, 0.0]]      # reach, glide, sweep, press, fold
+	var when := [0.0, 0.35, 0.75, 1.0, 1.25, 1.5]
+	var out := Animation.new()
+	out.length = 1.5
+	out.loop_mode = Animation.LOOP_LINEAR
+	for i in run.get_track_count():
+		var t := out.add_track(run.track_get_type(i))
+		out.track_set_path(t, run.track_get_path(i))
+		var bone := String(run.track_get_path(i).get_concatenated_subnames())
+		if ARMS.any(func(u: String) -> bool: return bone.begins_with(u)):
+			for k in when.size():
+				var p: Array = poses[k % poses.size()]
+				var j: int = (p[0] as Animation).find_track(run.track_get_path(i), run.track_get_type(i))
+				if j >= 0:
+					_key(out, t, when[k], p[0], j, p[1])
+		else:
+			for k in 25:
+				_key(out, t, 1.5 * k / 24.0, run, i, fmod(run.length * 2.0 * k / 24.0, run.length) if k < 24 else 0.0)
+	player.get_animation_library(&"").add_animation(&"swim", out)
+
+
+func _squeeze(a: Animation, track: int, by: float) -> void:
+	for k in a.track_get_key_count(track):
+		a.track_set_key_time(track, k, a.track_get_key_time(track, k) * by)
+
+
+static func _key(to: Animation, track: int, at: float, from: Animation, source: int, time: float) -> void:
+	match to.track_get_type(track):
+		Animation.TYPE_POSITION_3D: to.position_track_insert_key(track, at, from.position_track_interpolate(source, time))
+		Animation.TYPE_ROTATION_3D: to.rotation_track_insert_key(track, at, from.rotation_track_interpolate(source, time))
+		Animation.TYPE_SCALE_3D: to.scale_track_insert_key(track, at, from.scale_track_interpolate(source, time))
+
+
+## A piece of a clip. sway: there and back slowly, for a pose that breathes.
+static func _cut(from: Animation, a: float, b: float, steps: int, sway: bool) -> Animation:
+	var out := Animation.new()
+	out.length = 2.6 if sway else b - a
+	out.loop_mode = Animation.LOOP_LINEAR if sway else Animation.LOOP_NONE
+	for i in from.get_track_count():
+		var t := out.add_track(from.track_get_type(i))
+		out.track_set_path(t, from.track_get_path(i))
+		for k in steps + 1:
+			var u := float(k) / steps
+			_key(out, t, out.length * u, from, i, lerpf(a, b, 0.5 - 0.5 * cos(TAU * u) if sway else u))
+	return out
+
+
+## Hands control back to the tree after direct().
+func revive() -> void:
+	player.speed_scale = 1.0
+	player.stop()
+	tree.active = true
+	_aim = 0.0
+	_loco = Vector2.ZERO
+	for s: String in ["fire", "reload", "full"]:
+		tree.set("parameters/%s/request" % s, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)

@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="WeaponData" format=3]
+
+[ext_resource type="Script" path="res://scripts/player/weapon_data.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/lmg.glb" id="2"]
+
+[resource]
+script = ExtResource("1")
+model = ExtResource("2")
+id = &"lmg"
+name_key = "WPN_LMG"
+fire_sound = &"gun_lmg"
+fire_anim = &"fire_rifle"
+reload_anim = &"reload_rifle"
+damage = 27.0
+head_multiplier = 2.1
+rounds_per_minute = 560.0
+magazine = 75
+reserve = 150
+reload_time = 3.6
+spread_hip = 2.4
+spread_aim = 0.8
+spread_kick = 0.22
+recoil = 0.62
+range_m = 62.0
+falloff_start = 22.0
+knockback = 1.4
+muzzle = Vector3(0, 0.072, 0.8)
+flash_scale = 1.25
+ideal = Vector2(9, 22)
+move = 0.86
