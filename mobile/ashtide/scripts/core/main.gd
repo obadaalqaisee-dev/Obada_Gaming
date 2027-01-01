@@ -19,6 +19,8 @@ var _args: PackedStringArray
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_args = OS.get_cmdline_user_args()
+	if OS.has_feature("windows") and OS.has_feature("template"):
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	hud = Hud.new()
@@ -542,6 +544,10 @@ func _result(won: bool, stats: Dictionary) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
 	var press := (e is InputEventScreenTouch or e is InputEventKey or e is InputEventMouseButton or e is InputEventJoypadButton) and e.is_pressed()
 	if opening:
 		if press:

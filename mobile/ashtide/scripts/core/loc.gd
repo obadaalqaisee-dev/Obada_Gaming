@@ -58,6 +58,7 @@ const T := {
 	"TIP_12": ["في «الليلة»، إذا سقط صاحبك فقف بجانبه لتنهضه.", "In THE NIGHT, if your friend falls, stand by him to get him up."],
 	"TIP_13": ["العب مع أصحابك أو ضدهم على نفس الواي فاي وبنفس نسخة اللعبة.", "Play with or against friends on the same Wi-Fi, with the same version of the game."],
 	"TYPE_CODE": ["اكتب الرمز", "TYPE THE CODE"], "CODE_WHERE": ["الرمز ظاهر أعلى شاشة الروم في هاتف صاحبك.", "The code is at the top of the room screen on your friend's phone."], "ERASE": ["مسح", "ERASE"], "MY_ADDRESS": ["عنوان هاتفك على الشبكة:", "This phone's address:"], "JOINING_D": ["اطلب من صاحبك أن يُبقي شاشة الروم مفتوحة أمامه.", "Ask your friend to keep the room open on the screen."],
+	"HOWTO_PC": ["الحركة: WASD • التصويب والإطلاق: الفأرة • التلقيم: R • التبديل: Q • الالتقاط: E • المراوغة: المسافة • ملء الشاشة: F11", "WASD move • mouse aim and fire • R reload • Q swap • E take • Space dodge • F11 full screen"],
 	"COMMANDER": ["القائد", "COMMANDER"], "M_TAKE": ["سيطر على المنطقة %s", "Take zone %s"], "M_HOLD": ["المناطق كلها لنا. دافع عنها", "All zones are ours. Hold them"], "M_ELIM": ["أسقط الخصوم", "Drop opponents"], "M_DUEL": ["أسقط خصمك", "Drop your rival"],
 	"M_GUN": ["خذ السلاح قرب المولّد", "Take the gun by the generator"], "M_SURVIVE": ["اصمد حتى تصل القاطرة", "Hold out until the tug arrives"],
 	"C_TAKE_A": ["سيطروا على المنطقة أ! تحركوا!", "Take zone Alpha! Move!"], "C_TAKE_B": ["سيطروا على المنطقة ب! تقدّموا!", "Take zone Bravo! Push up!"], "C_TAKE_C": ["سيطروا على المنطقة ج! هيا!", "Take zone Charlie! Go!"],

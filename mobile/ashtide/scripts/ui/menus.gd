@@ -122,7 +122,8 @@ func title() -> void:
 	s.add_child(back)
 	s.add_child(art)
 	art.set_anchors_preset(PRESET_TOP_LEFT)
-	art.position = Vector2(0.0 if Loc.rtl() else size.x - w, 0)
+	var slide := maxf(0.0, w - size.x * 0.85)      # on a squarer screen both faces stay clear of the text
+	art.position = Vector2(-slide if Loc.rtl() else size.x - w + slide, 0)
 	art.size = Vector2(w, h)
 	var g := TextureRect.new()
 	var gt := GradientTexture2D.new()
@@ -194,6 +195,13 @@ func title() -> void:
 		language_changed.emit()
 		title())
 	row.add_child(lg)
+	if not OS.has_feature("mobile"):
+		lg.custom_minimum_size.x = 110
+		st.custom_minimum_size.x = 130
+		var q := UIKit.button("QUIT", false, 19)
+		q.custom_minimum_size = Vector2(96, 48)
+		q.pressed.connect(func() -> void: get_tree().quit())
+		row.add_child(q)
 	var who := HBoxContainer.new()
 	who.add_theme_constant_override("separation", 8)
 	who.add_child(UIKit.label("R_HERO", 19, UIKit.DIM, 600))
@@ -217,7 +225,7 @@ func title() -> void:
 	v.add_child(sp2)
 	if Settings.best_score > 0:
 		v.add_child(UIKit.label("%s   %s" % [tr("BEST"), Hud._group(Settings.best_score)], 20, UIKit.PALE, 600, start))
-	v.add_child(UIKit.label("HOWTO", 16, UIKit.DIM, 500, start))
+	v.add_child(UIKit.label("HOWTO" if OS.has_feature("mobile") else "HOWTO_PC", 16, UIKit.DIM, 500, start))
 	_focus(b)
 
 
