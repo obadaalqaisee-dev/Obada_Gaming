@@ -1,6 +1,11 @@
 // The game library. Add a game here (plus js/games/<id>.js, strings and a thumbnail) to list it on the portal.
 // `verify` lets the server reject impossible scores: { max, perMinute, minSeconds } checked against a signed run token.
+// `type: 'page'` is a game on a page of its own (`url`), made with another engine; it keeps its own scores.
 export const GAMES = [
+  {
+    id: 'wrath', type: 'page', url: 'assets/wrath/index.html', titleKey: 'wrath.title', descKey: 'wrath.desc',
+    cats: ['3d', 'action', 'shooter'], badge: 'new', accent: '#ff7a1f',
+  },
   {
     id: 'apex', type: 'studio', titleKey: 'apex.title', descKey: 'apex.desc', howKey: 'apex.how', keysKey: 'apex.keys', touchKey: 'apex.touch',
     cats: ['3d', 'racing'], badge: 'new', accent: '#ff5a1f', theme: 'embers', tagline: 'apex.tagline', features: ['apex.f1', 'apex.f2', 'apex.f3'],
@@ -93,5 +98,8 @@ export const GAMES = [
 ];
 
 export const CATEGORIES = ['all', 'fav', 'shooter', 'racing', 'sports', 'action', '3d', 'arcade', 'puzzle', 'classic', 'kids'];
+
+/** Games with a leaderboard on this site. */
+export const SCORED = GAMES.filter((g) => g.type !== 'page');
 
 export const byId = (id) => GAMES.find((g) => g.id === id);

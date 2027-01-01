@@ -29,7 +29,7 @@ const photo = (id) => (ctx, w, h, t) => {
 };
 
 const ART = {
-  apex: photo('apex'), football: photo('football'), falcon: photo('falcon'), city: photo('city'),
+  wrath: photo('wrath'), apex: photo('apex'), football: photo('football'), falcon: photo('falcon'), city: photo('city'),
   strike(ctx, w, h, t) {
     const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1b2440'); g.addColorStop(0.55, '#c26b4a'); g.addColorStop(0.62, '#f0a060'); g.addColorStop(0.63, '#4a4c50'); g.addColorStop(1, '#2a2b2e');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);

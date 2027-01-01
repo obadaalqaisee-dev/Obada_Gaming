@@ -83,7 +83,7 @@ function syncFav(btn, on) {
 export function updateCards() {
   for (const a of el.grid.children) {
     const g = byId(a.dataset.id), plays = store.plays(g.id);
-    $('.card-best', a).textContent = `🏆 ${bestLabel(g) || '—'}`;
+    $('.card-best', a).textContent = g.type === 'page' ? '' : `🏆 ${bestLabel(g) || '—'}`;
     $('.card-plays', a).textContent = plays ? `▶ ${t('card.plays', { n: plays })}` : t('card.new');
     const bar = $('.progress span', a);
     if (bar) bar.style.width = `${(store.cleared() / TOTAL_STAGES) * 100}%`;

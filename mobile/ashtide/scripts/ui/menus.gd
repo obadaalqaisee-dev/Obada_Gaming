@@ -174,6 +174,7 @@ func title() -> void:
 	fr.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	fr.add_theme_stylebox_override("normal", UIKit.box(Color(0.20, 0.09, 0.03, 0.88), 8, UIKit.EMBER, 2))
 	fr.pressed.connect(friends)
+	fr.visible = not Settings.web()              # a browser cannot reach other devices on the Wi-Fi
 	v.add_child(fr)
 	var rooms_row := HBoxContainer.new()
 	rooms_row.add_theme_constant_override("separation", 12)
@@ -222,11 +223,12 @@ func title() -> void:
 	v.add_child(sp2)
 	if Settings.best_score > 0:
 		v.add_child(UIKit.label("%s   %s" % [tr("BEST"), Hud._group(Settings.best_score)], 20, UIKit.PALE, 600, start))
-	if Settings.desktop():
+	if Settings.desktop() and not Settings.web():
 		var q := UIKit.button("QUIT", false, 19)
 		q.custom_minimum_size = Vector2(110, 48)
 		q.pressed.connect(func() -> void: get_tree().quit())
 		row.add_child(q)
+	if Settings.desktop():
 		_keys(v, start)
 	else:
 		v.add_child(UIKit.label("HOWTO", 16, UIKit.DIM, 500, start))
@@ -360,6 +362,7 @@ func survival() -> void:
 		Settings.room = c.to_dict()
 		Settings.save_file()
 		friends())
+	fr.visible = not Settings.web()
 	row.add_child(fr)
 	var b := UIKit.button("BACK", false, 22)
 	b.custom_minimum_size = Vector2(180, 62)
@@ -675,7 +678,7 @@ func settings(back: Callable) -> void:
 	sc.add_child(list)
 	_choice(list, "S_DIFF", Difficulty.LEVELS, ["SKILL_easy", "SKILL_normal", "SKILL_hard"], "difficulty")
 	var pc_ui := Settings.desktop()
-	if pc_ui:
+	if pc_ui and not Settings.web():
 		_choice(list, "S_FULL", [true, false], ["ON", "OFF"], "fullscreen")
 	_choice(list, "S_QUALITY", Settings.PRESETS, ["Q_low", "Q_medium", "Q_high", "Q_ultra"], "quality")
 	var hs := Settings.available_heights()
@@ -687,7 +690,9 @@ func settings(back: Callable) -> void:
 		var w := UIKit.label("S_4K_WARN_PC" if pc_ui else "S_4K_WARN", 16, UIKit.EMBER, 500)
 		w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		list.add_child(w)
-	if pc_ui:
+	if Settings.web():
+		_choice(list, "S_FPS", [30, 60], ["30", "60"], "fps_cap")
+	elif pc_ui:
 		_choice(list, "S_FPS", [30, 60, 120, 144, 0], ["30", "60", "120", "144", "FPS_FREE"], "fps_cap")
 		_choice(list, "S_VSYNC", [true, false], ["ON", "OFF"], "vsync")
 	else:

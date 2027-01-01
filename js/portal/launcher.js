@@ -1,6 +1,8 @@
 // Opens and closes games. Exactly one game is open at a time; it owns a `session`, and every async step checks that its
 // session is still the current one, so leaving during an intro or a download can never open or close the wrong game.
-import { t } from '../i18n.js';
+import { t, getLang } from '../i18n.js';
+import { api } from '../api.js';
+import { store } from '../storage.js';
 import { sfx } from '../audio.js';
 import { byId } from '../catalog.js';
 import { Arcade } from '../arcade.js';
@@ -69,15 +71,31 @@ const fetched = new Set();
 /** Starts downloading a game's code before it is opened (hover, focus or finger down on a play button). */
 export function prefetch(id) {
   const game = byId(id);
-  if (!game || fetched.has(id)) return;
+  if (!game || game.type === 'page' || fetched.has(id)) return;
   fetched.add(id);
   const jobs = game.type === 'maze' ? [maze.warmUp()] : game.type === 'studio' ? [import('../engine/studio.js'), import(`../games3d/${id}/index.js`)] : [import(`../games/${id}.js`)];
   Promise.all(jobs).catch(() => fetched.delete(id)); // launch() reports the error
 }
 
+let left = null; // the page game the player went to; the browser may bring this page back as it was
+async function openPage(game) {
+  if (left) return;
+  left = game;
+  store.notePlay(game.id);
+  notePlayStarted();
+  await Promise.race([api.notePlay(game.id), new Promise((r) => { setTimeout(r, 400); })]); // leaving would cancel the request
+  location.href = `${game.url}?lang=${getLang()}`;
+}
+addEventListener('pageshow', (e) => {
+  if (!e.persisted || !left) return;
+  const game = left; left = null;
+  hooks.onClosed(game);
+});
+
 export async function launch(id) {
   const game = byId(id);
   if (!game || session) return;
+  if (game.type === 'page') { openPage(game); return; }
   sfx.unlock();
   const s = begin(game);
   try {

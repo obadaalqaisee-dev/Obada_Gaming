@@ -75,14 +75,14 @@ func _ready() -> void:
 	load_file()
 	if "--windowed" in OS.get_cmdline_user_args():
 		fullscreen = false
-	if desktop():
+	if desktop() and not web():
 		get_window().min_size = Vector2i(960, 540)
 	get_window().size_changed.connect(_rescale)
 	if difficulty not in Difficulty.LEVELS:
 		difficulty = "easy"
 	if tuned < 1:                                # 0.6: lighter graphics and easier shooting for everyone once
 		tuned = 1
-		auto_fire = OS.has_feature("mobile")
+		auto_fire = phone()
 		if OS.has_feature("mobile"):
 			quality = ""
 			height = 0
@@ -107,8 +107,20 @@ func _ready() -> void:
 	apply()
 
 
+## Keyboard and mouse at hand: a PC, or a browser on one.
 func desktop() -> bool:
-	return not OS.has_feature("mobile") and not OS.has_feature("web")
+	return not phone()
+
+
+## A touch screen, as an app or in a browser. An iPad's browser says it is a Mac, so it is asked about touch too.
+func phone() -> bool:
+	return OS.has_feature("mobile") or web() and (OS.has_feature("web_android") or OS.has_feature("web_ios")
+		or OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available())
+
+
+## In a browser the page owns the window, the frame rate and the way out.
+func web() -> bool:
+	return OS.has_feature("web")
 
 
 func preset() -> Dictionary:
@@ -135,6 +147,8 @@ func target_height() -> int:
 
 
 func detect_quality() -> String:
+	if web():                                    # browsers hide the graphics card; the governor lowers it further if needed
+		return "low" if phone() else "medium"
 	if desktop():                                # a laptop's built-in graphics are about as strong as a good phone's
 		match RenderingServer.get_video_adapter_type():
 			RenderingDevice.DEVICE_TYPE_DISCRETE_GPU: return "high"
@@ -183,7 +197,7 @@ func apply() -> void:
 
 
 func _apply_window() -> void:
-	if not desktop() or DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor():
+	if not desktop() or web() or DisplayServer.get_name() == "headless" or Engine.is_embedded_in_editor():
 		return
 	var w := get_window()
 	var full := w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN

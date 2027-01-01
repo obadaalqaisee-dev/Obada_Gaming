@@ -3,7 +3,7 @@ import { t } from '../i18n.js';
 import { store } from '../storage.js';
 import { api } from '../api.js';
 import { TOTAL_STAGES, formatTime } from '../maze.js';
-import { GAMES, byId } from '../catalog.js';
+import { SCORED, byId } from '../catalog.js';
 import { $, esc } from '../dom.js';
 import { ui } from './state.js';
 import { fmtDate } from './labels.js';
@@ -58,7 +58,7 @@ export function refreshHall() {
 }
 
 export function renderHall() {
-  el.tabs.replaceChildren(...GAMES.map((g) => {
+  el.tabs.replaceChildren(...SCORED.map((g) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'hof-tab'; b.dataset.id = g.id; b.setAttribute('role', 'tab');
     b.style.setProperty('--accent', g.accent);

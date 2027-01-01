@@ -15,6 +15,7 @@ var hud: Hud
 var menus: Menus
 var _fade: ColorRect
 var _busy := false
+var _held := false                ## browser: the fight had the pointer a frame ago
 var _args: PackedStringArray
 
 
@@ -645,6 +646,15 @@ func _process(_delta: float) -> void:
 	if not Settings.desktop() or hud == null or hud.controls.visible_touch or hud.controls.get_meta("bot", false):
 		return
 	var fight := game != null and hud.visible and menus.current() == "" and opening == null and not get_tree().paused
+	if Settings.web():                           # a browser gives the pointer only on a click, and Esc takes it back
+		var held := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		if fight and _held and not held:
+			_pause()
+		elif not fight and held:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			held = false
+		_held = held
+		return
 	if fight and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif not fight and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -652,7 +662,7 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and Settings.desktop() and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)):
+	if e is InputEventKey and e.pressed and not e.echo and Settings.desktop() and not Settings.web() and (e.keycode == KEY_F11 or (e.keycode == KEY_ENTER and e.alt_pressed)):
 		Settings.toggle_fullscreen()
 		if menus.current() == "settings":
 			menus.settings(menus._back)
@@ -700,7 +710,8 @@ func _notification(what: int) -> void:
 			if opening:
 				pass
 			elif menus and menus.current() == "title":
-				get_tree().quit()
+				if not Settings.web():
+					get_tree().quit()
 			elif menus:
 				_back()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:

@@ -21,7 +21,7 @@ static func font(weight := 600) -> Font:
 		var tag := TextServerManager.get_primary_interface().name_to_tag("wght")
 		v.variation_opentype = {tag: weight}
 		l.variation_opentype = {tag: weight}
-		v.fallbacks = [l]
+		v.fallbacks = [l, load("res://assets/fonts/symbols.ttf")]
 		_fonts[weight] = v
 	return _fonts[weight]
 

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeState } from '../js/storage.js';
 import { STRINGS, t } from '../js/i18n.js';
+import { GAMES } from '../js/catalog.js';
 import { FrameScaler } from '../js/engine/quality.js';
 
 test('damaged saves become a valid state instead of breaking the page', () => {
@@ -34,6 +35,19 @@ test('index.html preloads exactly the static imports of app.js', () => {
   const preloads = [...html.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(preloads.sort(), [...seen].sort());
   assert.doesNotMatch(html, /fonts\.googleapis/, 'the page loads nothing from third parties');
+});
+
+test('games on their own page are complete: cover, every file they load, and sizes that match the build', () => {
+  for (const g of GAMES.filter((x) => x.type === 'page')) {
+    assert.ok(fs.existsSync(`assets/covers/${g.id}.webp`));
+    const dir = path.dirname(g.url), html = fs.readFileSync(g.url, 'utf8');
+    for (const [, f] of html.matchAll(/(?:src|href)="([^"]+)"/g)) assert.ok(fs.existsSync(path.join(dir, f)), f);
+  }
+  const build = fs.readFileSync('assets/wrath/build.js', 'utf8'), size = (k) => Number(build.match(new RegExp(`${k}: (\\d+)`))[1]);
+  for (const k of ['pack', 'wasm']) {
+    const bytes = fs.statSync(`assets/wrath/wrath.${k === 'pack' ? 'pck' : k}`).size;
+    assert.equal(size(k), bytes); assert.ok(bytes < 100e6, 'GitHub refuses files over 100 MB');
+  }
 });
 
 test('English and Arabic strings match and unknown keys are harmless', () => {

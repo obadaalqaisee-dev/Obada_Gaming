@@ -10,7 +10,7 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from './db.js';
-import { GAMES } from '../js/catalog.js';
+import { GAMES, SCORED } from '../js/catalog.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -22,6 +22,7 @@ const DATA_DIR = path.resolve(ROOT, process.env.DATA_DIR || argVal('--data', 'da
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 const GAME_IDS = new Set(GAMES.map((g) => g.id));
+const SCORED_IDS = new Set(SCORED.map((g) => g.id));
 const MAX_SCORE = { maze: 150 }; // maze reports total stars
 const DEFAULT_MAX = 50_000_000;
 const VERIFY = Object.fromEntries(GAMES.filter((g) => g.verify).map((g) => [g.id, g.verify]));
@@ -32,6 +33,7 @@ const MIME = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
   '.glb': 'model/gltf-binary', '.exr': 'image/x-exr', '.mp3': 'audio/mpeg',
+  '.wasm': 'application/wasm', '.pck': 'application/octet-stream',
 };
 // Only these top-level paths are served — never server code, data or git internals.
 const PUBLIC = /^\/(index\.html|site\.webmanifest|robots\.txt|(css|js|assets)\/[\w\-./]+)$/;
@@ -47,7 +49,7 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
-const COMPRESSIBLE = /text|json|javascript|svg|manifest/;
+const COMPRESSIBLE = /text|json|javascript|svg|manifest|wasm/;
 const acceptsGzip = (req) => /\bgzip\b/.test(req.headers['accept-encoding'] || '');
 
 function send(req, res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
@@ -131,7 +133,7 @@ async function api(req, res, url) {
 
     case 'GET /api/scores': {
       const game = url.searchParams.get('game');
-      if (!GAME_IDS.has(game)) return json(req, res, 400, { error: 'unknown_game' });
+      if (!SCORED_IDS.has(game)) return json(req, res, 400, { error: 'unknown_game' });
       const limit = Math.min(50, Math.max(1, Number(url.searchParams.get('limit')) || 10));
       return json(req, res, 200, { game, scores: db.top(game, limit) });
     }
@@ -143,7 +145,7 @@ async function api(req, res, url) {
 
     case 'POST /api/scores': {
       const b = await readBody(req);
-      if (!GAME_IDS.has(b.game)) return json(req, res, 400, { error: 'unknown_game' });
+      if (!SCORED_IDS.has(b.game)) return json(req, res, 400, { error: 'unknown_game' });
       if (!validId(b.playerId)) return json(req, res, 400, { error: 'bad_player' });
       const score = Number(b.score);
       if (!Number.isInteger(score) || score <= 0 || score > (MAX_SCORE[b.game] ?? DEFAULT_MAX)) return json(req, res, 400, { error: 'bad_score' });
@@ -201,8 +203,8 @@ function serveStatic(req, res, url) {
     if (err || !st.isFile()) return send(req, res, 404, 'Not found', 'text/plain; charset=utf-8');
     const etag = `"${st.size.toString(36)}-${st.mtimeMs.toString(36)}"`;
     // Code is revalidated on every load, so an update never mixes old and new modules (a 304 costs almost nothing).
-    // Models, textures, sounds and fonts rarely change.
-    const headers = { ETag: etag, 'Cache-Control': p.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache' };
+    // Models, textures, sounds and fonts rarely change. The WRATH build is code too, and its parts must match each other.
+    const headers = { ETag: etag, 'Cache-Control': p.startsWith('/assets/') && !p.startsWith('/assets/wrath/') ? 'public, max-age=86400' : 'no-cache' };
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
     const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
     if (acceptsGzip(req) && COMPRESSIBLE.test(type) && st.size > 1024) {

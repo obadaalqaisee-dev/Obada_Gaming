@@ -1,6 +1,6 @@
 # Obada Gaming 👑
 
-A royal-themed games portal: **18 original browser games**, led by four large 3D games (racing, football, an FPS campaign and an open world), with an animated bilingual (Arabic / English) interface, global leaderboards and a zero-dependency Node.js backend with a database.
+A royal-themed games portal: **19 original browser games**, led by four large 3D games (racing, football, an FPS campaign and an open world), with an animated bilingual (Arabic / English) interface, global leaderboards and a zero-dependency Node.js backend with a database.
 
 ## ▶ Run it / التشغيل
 
@@ -58,10 +58,11 @@ They need a browser with **WebGL 2**. Graphics quality is chosen automatically a
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): engine, game structure, how to add a game
 - [docs/ASSETS.md](docs/ASSETS.md): source and licence of every third-party file
 
-## All games (18)
+## All games (19)
 
 | Game | Type | Idea |
 |---|---|---|
+| 🧟 **WRATH: Zombie Capital** | 3D survival | Hold the city against waves of zombies with your crew, defend the generator, story mode (Godot 4, runs in the browser) |
 | 🏁 **Apex Dominion** | 3D racing | Championship racing with tyre-slip physics, weather and night races |
 | ⚽ **Crown Football** | 3D sports | Full 11-a-side football with cup, career and shootouts |
 | 🦅 **Iron Falcon** | 3D FPS | Four-mission campaign with tactical AI |
@@ -130,4 +131,4 @@ npm start     # server + open browser
 
 ## Mobile game: ASHTIDE · مدّ الرماد
 
-A separate, original Android game made with Godot 4 lives in [`mobile/ashtide`](mobile/ashtide/README.md): a third-person survival shooter prototype. It does not change the website or its games.
+A separate, original Android game made with Godot 4 lives in [`mobile/ashtide`](mobile/ashtide/README.md): a third-person survival shooter prototype. Its browser version is on the website in `assets/wrath/`: `index.html` and `page.js` are the start page, the other files are built by `mobile/ashtide/tools/build_web.sh` (run it again after changing the game). Rooms shared over Wi-Fi are only in the app version.
